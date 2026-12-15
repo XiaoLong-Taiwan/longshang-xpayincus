@@ -5,14 +5,14 @@
 先在 Dashboard 建立宿主並取得該主機的一次性 TOKEN；於目標 Incus 宿主以 root 執行以下指令，輸入面板 HTTPS origin（例如 `https://panel.example.org`）與 TOKEN，核對資訊後確認：
 
 ```bash
-( f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/scripts/agent-menu.sh -o "$f" && bash -n "$f" && bash "$f" --action install )
+( f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/scripts/agent-menu.sh -o "$f" && bash -n "$f" && bash "$f" --action install )
 ```
 
 此互動入口會從輸入的面板下載安裝器，也可使用面板產生的主機專用安裝指令。TOKEN 僅在互動提示輸入，不要放入 URL、命令列或公開日誌。需先完成 Dashboard 部署；新裝 Agent 會準備 Incus／ZFS。`main` 入口可能領先正式 Release。詳見[面板部署](../XPayincus/README.md#最簡部署指令)及[宿主安裝指南](../XPayincus/docs-site/docs/agent/install.md)。
 
 Go Agent 部署在 Incus 宿主機，負責資源、實例狀態、流量與監控歷史回報，透過 HMAC-SHA256 認證連線面板，並建立出站 WSS 管理隧道。Agent、Incus、RFW 與 ZFS 均在宿主執行，不放進面板 Compose。
 
-本文依目前來源樹實作整理；根 [VERSION](../VERSION) 的 `v1.0.26` 是發行目標，正式可下載版本與功能以實際 GitHub Release、面板提供的安裝器及已部署的 Server／Agent 為準。`main` 腳本可能領先穩定版，不能據此推定功能已發布。新的隧道 frame 要求 Server／Agent 協調更新，沒有舊版能力協商或直連降級。操作指南另見 [Agent 安裝](../XPayincus/docs-site/docs/agent/install.md)。
+本文依目前來源樹實作整理；發行目標見根 [VERSION](../VERSION)，正式可下載版本與功能以實際 GitHub Release、面板提供的安裝器及已部署的 Server／Agent 為準。`main` 腳本可能領先穩定版，不能據此推定功能已發布。新的隧道 frame 要求 Server／Agent 協調更新，沒有舊版能力協商或直連降級。操作指南另見 [Agent 安裝](../XPayincus/docs-site/docs/agent/install.md)。
 
 ## 元件分工與需求
 
@@ -79,7 +79,7 @@ TOKEN 以 `/api/agent/install-config/:token?bootstrap=1` 兌換，目前嚴格�
   work="$(mktemp -d)" || exit 1
   trap 'rm -rf -- "$work"' EXIT
   curl -q -fsS --proto '=https' --connect-timeout 10 --max-time 60 \
-    https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/scripts/agent-menu.sh \
+    https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/scripts/agent-menu.sh \
     -o "$work/agent-menu.sh" &&
   bash "$work/agent-menu.sh"
 )
@@ -184,7 +184,7 @@ INCUDAL_AGENT_RELEASE_REPOSITORY=
 INCUDAL_AGENT_RELEASE_TAG_PREFIX=
 ```
 
-未設定時使用 `XiaoLong-Taiwan/XPayincus`。Agent repository 非空時優先；官方統一來源或與統一設定相同者使用 `v*`，其他 Agent 專用來源預設 `agent-v*`，可用 tag prefix 明確覆寫（空值為 `v*`、`agent-` 為舊格式）。私有來源另設 `INCUDAL_AGENT_RELEASE_TOKEN`。Compose 已傳入兩個 repository 變數，prefix／token 等需額外注入 API 容器。
+未設定時使用 `XiaoLong-Taiwan/longshang-xpayincus`。Agent repository 非空時優先；官方統一來源或與統一設定相同者使用 `v*`，其他 Agent 專用來源預設 `agent-v*`，可用 tag prefix 明確覆寫（空值為 `v*`、`agent-` 為舊格式）。私有來源另設 `INCUDAL_AGENT_RELEASE_TOKEN`。Compose 已傳入兩個 repository 變數，prefix／token 等需額外注入 API 容器。
 
 代理優先讀版本化 Agent manifest，缺少才用 `manifest.json`，核對雙架構檔名、大小及 SHA256；只有 manifest 缺失才允許回退兩架構未壓縮 `xpayincus-agent-${VERSION}-linux-{amd64,arm64}`，無效 manifest 不回退。也可設 `INCUDAL_AGENT_RELEASE_DIR=/opt/incudal/agent-release`，放完整舊格式 `manifest.json` 與兩架構 `.gz`，其雜湊對應壓縮位元組。tag、原始碼 zip 或 Actions artifacts 不等於可供 installer 使用的 Release 資產。
 

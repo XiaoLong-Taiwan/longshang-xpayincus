@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'scripts/manage.sh'
-RAW = 'https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/'
+RAW = 'https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/'
 BASH = os.environ.get('BASH_EXE') or shutil.which('bash')
 if os.name == 'nt' and Path('C:/Program Files/Git/bin/bash.exe').is_file():
     BASH = os.environ.get('BASH_EXE') or 'C:/Program Files/Git/bin/bash.exe'

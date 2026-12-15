@@ -1,6 +1,6 @@
 # 統一發行
 
-根層工作區包含 `XPayincus` 與 `XPayincus-Agent`，RFW／ZFS 實體來源分別位於 `XPayincus-Agent/components/rfw` 與 `XPayincus-Agent/components/zfs`。版本唯一來源為根 `VERSION`，本次發行目標為 `v1.0.41`，正式發布狀態與最新版本以 [GitHub Releases](https://github.com/XiaoLong-Taiwan/XPayincus/releases) 為準。格式必須為 canonical `vSemVer`：`vMAJOR.MINOR.PATCH[-prerelease][+build]`；核心數字與純數字預發行識別碼不得有前導零，識別碼不得為空，只接受 ASCII 英數與連字號。版本檔只允許單一版本及可選的一個 LF／CRLF 結尾，拒絕 BOM、空白或額外行。Compose 僅用於面板；Agent、RFW 與 ZFS 在宿主機執行，子目錄 workflow 僅供歷史參考。
+根層工作區包含 `XPayincus` 與 `XPayincus-Agent`，RFW／ZFS 實體來源分別位於 `XPayincus-Agent/components/rfw` 與 `XPayincus-Agent/components/zfs`。版本唯一來源為根 `VERSION`，本次發行目標為 `v1.0.41`，正式發布狀態與最新版本以 [GitHub Releases](https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases) 為準。格式必須為 canonical `vSemVer`：`vMAJOR.MINOR.PATCH[-prerelease][+build]`；核心數字與純數字預發行識別碼不得有前導零，識別碼不得為空，只接受 ASCII 英數與連字號。版本檔只允許單一版本及可選的一個 LF／CRLF 結尾，拒絕 BOM、空白或額外行。Compose 僅用於面板；Agent、RFW 與 ZFS 在宿主機執行，子目錄 workflow 僅供歷史參考。
 
 GitHub Actions 必須從統一倉庫根層 checkout，面板、Agent 與 Agent 內兩個宿主元件須納入實際來源，不能只有 gitlink 或 submodule。Git 工作區是否已提交、推送及遠端 CI 是否成功，需另以當次紀錄確認，不應把文件中的工作區描述當作即時狀態。來源碼上傳不等於建立 GitHub Release，也不代表已部署。
 
@@ -202,7 +202,7 @@ GitHub Actions 必須從統一倉庫根層 checkout，面板、Agent 與 Agent �
 - 安裝入口先顯示摘要並確認，面板地址與隱藏 TOKEN 分開輸入；UUID 宿主初始化 TOKEN 與 `ait_` Agent TOKEN 依各自流程處理。新裝準備 Incus／ZFS 後安裝 Agent，新池預設 ZFS，沿用既有 pool、不轉換 driver；重裝保留既有 Agent 設定。宿主信任更新移至確認後，Agent 安裝完成後以既有憑證刷新信任。
 - 安裝輸出改用步驟與可適應終端寬度的簡潔選單，支援無色輸出；容量輸入支援小數，區分十進位 GB 與二進位 GiB。舊含 TOKEN 的宿主腳本下載路由停用框架請求日誌；外部代理仍須遮蔽含 TOKEN 的 URL。
 - 同步三份 VERSION、四份 package.json、RFW 三個自家 crate 與 Cargo.lock、Go Agent 預設版本、Compose 映像／建置標籤及現行 fixture／文件；保留第三方依賴、歷史紀錄及既有宿主資產釘選。完整資產集合維持 30 件，最低 updater 維持 `v0.0.3`。
-- 2026-11-13 直接查核 [GitHub v1.0.13 Release](https://github.com/XiaoLong-Taiwan/XPayincus/releases/tag/v1.0.13)：`isDraft: false`、`isPrerelease: false`，發布時間為 `2026-11-12T16:51:03Z`。此證據確認正式發布，不代表本輪變更已驗收或部署，也未重新核驗該版資產與映像。
+- 2026-11-13 直接查核 [GitHub v1.0.13 Release](https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases/tag/v1.0.13)：`isDraft: false`、`isPrerelease: false`，發布時間為 `2026-11-12T16:51:03Z`。此證據確認正式發布，不代表本輪變更已驗收或部署，也未重新核驗該版資產與映像。
 - 本次僅同步版本與文件並靜態核對差異，保留工作區既有功能修改；未執行測試、型別檢查、建置或封裝，未提交、推送、發布、部署或 OTA。CI 與隔離真機驗收待後續確認；發行稿見 [v1.0.14 發行說明](XPayincus/docs-site/release-notes/v1.0.14.md)。
 
 ## v1.0.13 歷史版本準備紀錄（已正式發布）
@@ -318,9 +318,9 @@ GitHub Actions 必須從統一倉庫根層 checkout，面板、Agent 與 Agent �
 
 ## GHCR 映像發布
 
-`.github/workflows/docker.yml` 同時提供 `workflow_call` 與 `workflow_dispatch`。tag release 由 `release.yml` 在 CI／version 成功後呼叫；直接手動執行 **Publish Docker Images** 時必須選 `main`，立即按該次選定 commit 的根 `VERSION` 發布，不等待完整 CI／Release 產物，不建立 Git tag 或 GitHub Release。只允許 `xiaolong-taiwan/xpayincus` 發布到固定 GHCR namespace。
+`.github/workflows/docker.yml` 同時提供 `workflow_call` 與 `workflow_dispatch`。tag release 由 `release.yml` 在 CI／version 成功後呼叫；直接手動執行 **Publish Docker Images** 時必須選 `main`，立即按該次選定 commit 的根 `VERSION` 發布，不等待完整 CI／Release 產物，不建立 Git tag 或 GitHub Release。只允許 `xiaolong-taiwan/longshang-xpayincus` 發布到固定 GHCR namespace。
 
-API 與 web 各自在 `ubuntu-24.04`／`ubuntu-24.04-arm` 原生 runner 建置 `linux/amd64`／`linux/arm64`，不使用 QEMU。Buildx 先推送各架構 digest，再合併兩架構 OCI index 至 `ghcr.io/xiaolong-taiwan/xpayincus-{api,panel-web}:sha-<完整 commit SHA>` 及版本標籤。Web 使用新的 `xpayincus-panel-web` package 避開歷史套件權限，Docker target 與 digest artifact 名稱仍使用 `web`；API 名稱不變。映像發行標籤由根 `VERSION` 推導，發布狀態以 registry 與 Actions 為準。映像設定 OCI title、source、revision、version 等 labels，index 另設定 source／revision／version annotations，發布後檢查架構及來源。GHA cache 按 target／arch 分開；workflow 與 reusable caller 均授予 `packages: write`，使用內建 `GITHUB_TOKEN` 登入。
+API 與 web 各自在 `ubuntu-24.04`／`ubuntu-24.04-arm` 原生 runner 建置 `linux/amd64`／`linux/arm64`，不使用 QEMU。Buildx 先推送各架構 digest，再合併兩架構 OCI index 至 `ghcr.io/xiaolong-taiwan/longshang-xpayincus-{api,panel-web}:sha-<完整 commit SHA>` 及版本標籤。Web 的 Docker target 與 digest artifact 名稱為 `web`。首次推送各架構 digest 會建立新的 GHCR 套件，工作流程在合併 OCI index 前檢查既有標籤。GHCR 新套件預設為私有，提供公開拉取時須在套件設定調整可見性。已發布的 v1.0.41 及更早部署包使用各自釘選的舊映像。映像發行標籤由根 `VERSION` 推導，發布狀態以 registry 與 Actions 為準。映像設定 OCI title、source、revision、version 等 labels，index 另設定 source／revision／version annotations，發布後檢查架構及來源。GHA cache 按 target／arch 分開；workflow 與 reusable caller 均授予 `packages: write`，使用內建 `GITHUB_TOKEN` 登入。
 
 發布前同時核對 API／web：既有版本 index 的 revision、version、source 與兩種架構必須符合，且內容必須與該 commit 的 SHA index 完全一致，缺少 SHA 證據或不同 commit 一律失敗。所有 Docker workflow 共用 concurrency group 且不取消執行中的發布；重跑保留既有 SHA index，不以新建置覆寫它，再補上尚未發布的版本標籤。手動發布後，之後同版本 Git tag 必須指向相同 commit；若 main 已新增 commit，須升版，不能重新指定舊版映像。兩個 GHCR package 的標籤更新不是跨 package 原子交易，失敗可能留下部分完成標籤，可在同 commit 重跑補齊。
 
@@ -357,7 +357,7 @@ Agent 宿主元件以 [bundle／管理文件](XPayincus-Agent/components/README.
 
 Dashboard 包、最小 bundle 及來源 install 同時交付 `deploy/compose/update.py`，prepare／package 必要清單檢查缺件。宿主 `panel.sh update` 無參數時固定官方最新正式 Release，從同 tag 的 `SHA256SUMS` 取得最小 bundle checksum，驗證目標及目前官方部署檔，核對 project／路徑／bind mounts 後備份並 up；標準手動部署可納管，自訂衝突拒絕，不改私人資料與 project 識別。顯式參數介面維持僅準備；新增最小 bundle 與其 `.sha256` 後，完整集合為 30 件。此來源變更尚須正式交付，既有線上舊工具不會自動取得此功能。
 
-發行 override 僅釘選 `ghcr.io/xiaolong-taiwan/xpayincus-api:${IMAGE_TAG}` 與雙前端共用的 `ghcr.io/xiaolong-taiwan/xpayincus-panel-web:${IMAGE_TAG}`，不加入 build。`IMAGE_TAG` 為根版本，僅將 Docker tag 不接受的 `+` 轉成 `_`；例如 `v1.0.3+build.1` 對應 `v1.0.3_build.1`。不截斷、不使用 `latest`，超過 128 字元即拒絕；原始版本與包名維持完整 SemVer。有官方 release override 時，`panel.sh up` 核對釘選正式版本的 registry digest 與本機 RepoDigests，差異時強制拉取應用映像，並補齊其餘所需映像；沒有 override 的手動部署直接依既有 Compose image 執行 `pull --policy always`，不要求 Python／Buildx 或先納管。兩者成功才停舊服務，不查詢 GitHub latest，官方部署檔換版使用 `update`。`up build` 疊加 `compose.build.yaml`、加入版本建置標籤並從完整來源建置，另先下載其餘映像。所有模式啟動時均禁止臨時 build／pull。前端以啟動時產生的公開 runtime-config.js 設定網址。根 Docker workflow 負責發布兩種架構映像，Release 彙整前必須成功；來源包或 manifest 本身不代表 registry 已有映像。
+發行 override 僅釘選 `ghcr.io/xiaolong-taiwan/longshang-xpayincus-api:${IMAGE_TAG}` 與雙前端共用的 `ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:${IMAGE_TAG}`，不加入 build。`IMAGE_TAG` 為根版本，僅將 Docker tag 不接受的 `+` 轉成 `_`；例如 `v1.0.3+build.1` 對應 `v1.0.3_build.1`。不截斷、不使用 `latest`，超過 128 字元即拒絕；原始版本與包名維持完整 SemVer。有官方 release override 時，`panel.sh up` 核對釘選正式版本的 registry digest 與本機 RepoDigests，差異時強制拉取應用映像，並補齊其餘所需映像；沒有 override 的手動部署直接依既有 Compose image 執行 `pull --policy always`，不要求 Python／Buildx 或先納管。兩者成功才停舊服務，不查詢 GitHub latest，官方部署檔換版使用 `update`。`up build` 疊加 `compose.build.yaml`、加入版本建置標籤並從完整來源建置，另先下載其餘映像。所有模式啟動時均禁止臨時 build／pull。前端以啟動時產生的公開 runtime-config.js 設定網址。根 Docker workflow 負責發布兩種架構映像，Release 彙整前必須成功；來源包或 manifest 本身不代表 registry 已有映像。
 
 `panel.sh` 預設使用 `docker-compose.yml` 引用 `compose.yaml`；若有 `compose.release.yaml`，則改載入 `compose.yaml` 再疊加 override，避免 include 與 override 同名服務衝突。安裝模式透過 `BUILD_CONTEXT=./source` 定位來源，不產生 `.state/build-context.yaml`。發行 override 必須可讀且非空；`up`、`down`、`status`、`logs`、`export`、`import` 共用相同設定，不需手動補上 `--file`。在解壓後的來源包可直接執行（預設 Nginx，啟動前須準備兩站 TLS 憑證；其他模式見 Compose 文件）：
 
@@ -408,7 +408,7 @@ SHA256 由 workflow 對實際建置檔案計算。tag 流程將彙整後的 30 �
 
 ## Agent 統一 Release 來源
 
-面板預設來源為 `XiaoLong-Taiwan/XPayincus`。設定 `INCUDAL_RELEASE_REPOSITORY=owner/unified-repository` 並清空舊 `INCUDAL_AGENT_RELEASE_REPOSITORY` 可改用其他統一倉庫。Agent 專用倉庫設定非空時優先；選中官方統一倉庫或與統一設定相同的倉庫時使用 `v*`，其他明確指定的 Agent 倉庫預設為 `agent-v*`。`INCUDAL_AGENT_RELEASE_TAG_PREFIX` 未設定時自動依來源選擇，明確設空值代表使用 `v*`，設為 `agent-` 代表 `agent-v*`。這個前綴同時套用清單篩選及指定版本下載，不會在回退下載時固定改回舊 tag。
+面板預設來源為 `XiaoLong-Taiwan/longshang-xpayincus`。設定 `INCUDAL_RELEASE_REPOSITORY=owner/unified-repository` 並清空舊 `INCUDAL_AGENT_RELEASE_REPOSITORY` 可改用其他統一倉庫。Agent 專用倉庫設定非空時優先；選中官方統一倉庫或與統一設定相同的倉庫時使用 `v*`，其他明確指定的 Agent 倉庫預設為 `agent-v*`。`INCUDAL_AGENT_RELEASE_TAG_PREFIX` 未設定時自動依來源選擇，明確設空值代表使用 `v*`，設為 `agent-` 代表 `agent-v*`。這個前綴同時套用清單篩選及指定版本下載，不會在回退下載時固定改回舊 tag。
 
 Agent 安裝模板沒有固定 GitHub 倉庫，維持 `/api/agent/manifest.json` 與 `/api/agent/binary` 同源代理；宿主安裝模板也使用這條路徑。無需將 release token 注入宿主機。靜態 production readiness 現在也接受統一來源。`INCUDAL_AGENT_RELEASE_DIR`、自訂 binary URL + SHA256 及舊配置均保留。修改來源後需重啟後端；面板 OTA 倉庫另以 `SYSTEM_UPDATE_RELEASE_REPOSITORY` 設定，不會隱式變更。Compose 的 `.env` 支援 `INCUDAL_RELEASE_REPOSITORY` 與 `INCUDAL_AGENT_RELEASE_REPOSITORY`，並明確傳入 API；其他額外 API 設定仍須透過部署設定明確注入。
 

@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'XPayincus/server/templates/install.sh'
 BASH = os.environ.get('BASH_EXE') or ('C:/Program Files/Git/bin/bash.exe' if os.name == 'nt' else shutil.which('bash'))
-URL = 'https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/XPayincus/server/templates/install.sh'
+URL = 'https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/XPayincus/server/templates/install.sh'
 
 
 def shell_path(path):

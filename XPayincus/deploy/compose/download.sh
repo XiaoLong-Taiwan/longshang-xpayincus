@@ -17,7 +17,7 @@ usage() {
     'bash download.sh force-recreate DIRECTORY  (up pull --force-recreate，短暫停機，保留資料及密鑰)' \
     'bash download.sh update DIRECTORY VERSION SHA256  (僅準備部署檔案，完成後另執行 up)' \
     'bash download.sh update-bundle DIRECTORY VERSION SHA256  (僅準備最小 Compose bundle)' \
-    '來源固定為 XiaoLong-Taiwan/XPayincus 的固定版本 Release Dashboard Compose 資產。' \
+    '來源固定為 XiaoLong-Taiwan/longshang-xpayincus 的固定版本 Release Dashboard Compose 資產。' \
     'install 與固定版本 update 僅準備部署檔案，不呼叫 Docker；既有部署操作會執行所指定目錄的可信 panel.sh。'
 }
 if [[ "${1:-}" == --fetch || "${1:-}" == --resolve ]]; then
@@ -33,7 +33,7 @@ import sys
 import tempfile
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
-REPOSITORY = 'XiaoLong-Taiwan/XPayincus'
+REPOSITORY = 'XiaoLong-Taiwan/longshang-xpayincus'
 API = f'https://api.github.com/repos/{REPOSITORY}/releases'
 RELEASES = f'https://github.com/{REPOSITORY}/releases/download/'
 
@@ -635,7 +635,7 @@ trap 'exit 143' TERM
 artifact="xpayincus-dashboard-$version-compose.tar.gz"
 if [[ "$bundle" == true ]]; then artifact="xpayincus-compose-$version.tar.gz"; fi
 bash "$self" --fetch \
-  "https://github.com/XiaoLong-Taiwan/XPayincus/releases/download/$version/$artifact" \
+  "https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases/download/$version/$artifact" \
   "$scratch/source.tar.gz" 104857600 'Dashboard archive 下載'
 printf '%s  %s\n' "$checksum" "$scratch/source.tar.gz" | sha256sum --check --status || die '下載校驗失敗；部署未更新。'
 python3 - "$scratch" "$destination" "$action" "$version" "$checksum" "$artifact" <<'PY'
@@ -701,21 +701,21 @@ for name in files:
     if name.endswith('.sh'):
         import subprocess
         subprocess.run(['bash', '-n', str(release / name)], check=True)
-images = {
-    'api': f'ghcr.io/xiaolong-taiwan/xpayincus-api:{version}',
-    'user': f'ghcr.io/xiaolong-taiwan/xpayincus-panel-web:{version}',
-    'admin': f'ghcr.io/xiaolong-taiwan/xpayincus-panel-web:{version}',
-}
-expected_override = {
-    'services': {name: {'image': image} for name, image in images.items()}
-}
-if json.loads((release / 'compose.release.yaml').read_text()) != expected_override:
+def image_override(prefix):
+    return {'services': {name: {'image': f'ghcr.io/xiaolong-taiwan/{prefix}-{suffix}:{version}'}
+                         for name, suffix in [('api', 'api'), ('user', 'panel-web'), ('admin', 'panel-web')]}}
+
+allowed_overrides = [image_override('longshang-xpayincus')]
+# Previously published bundles retain their original image names.
+if tuple(map(int, version[1:].split('.'))) <= (1, 0, 41):
+    allowed_overrides.append(image_override('xpayincus'))
+if json.loads((release / 'compose.release.yaml').read_text()) not in allowed_overrides:
     raise SystemExit('Release 映像設定與要求版本不符')
 if (release / 'update.py').exists():
     compile((release / 'update.py').read_text(), 'update.py', 'exec')
     managed = (*managed, 'update.py')
 (release / 'receipt.json').write_text(json.dumps({
-    'repository': 'XiaoLong-Taiwan/XPayincus', 'version': version,
+    'repository': 'XiaoLong-Taiwan/longshang-xpayincus', 'version': version,
     'artifact': artifact, 'sha256': checksum
 }, indent=2) + '\n')
 store = destination / '.bootstrap'

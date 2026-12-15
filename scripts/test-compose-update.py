@@ -34,8 +34,9 @@ class UpdateTests(unittest.TestCase):
         for name in update.FILES:
             content = (COMPOSE / name).read_bytes() if (COMPOSE / name).exists() else json.dumps({
                 'services': {service: {'image': f'ghcr.io/xiaolong-taiwan/{image}:v1.0.5'}
-                             for service, image in [('api', 'xpayincus-api'), ('user', 'xpayincus-panel-web'),
-                                                    ('admin', 'xpayincus-panel-web')]}}).encode()
+                             for service, image in [('api', 'longshang-xpayincus-api'),
+                                                    ('user', 'longshang-xpayincus-panel-web'),
+                                                    ('admin', 'longshang-xpayincus-panel-web')]}}).encode()
             (self.base / name).write_bytes(content)
             (self.official / name).write_bytes(content)
         (self.base / '.env').write_text('COMPOSE_PROFILES=\nCOMPOSE_FILE=docker-compose.yml\n')
@@ -141,8 +142,8 @@ class UpdateTests(unittest.TestCase):
                     patch.object(update, 'fetch') as fetch, patch.dict(os.environ, {}, clear=True):
                 update.resolve_images(self.base, self.base / 'compose.yaml')
                 fetch.assert_not_called()
-            images = ['ghcr.io/xiaolong-taiwan/xpayincus-api:v1.0.5',
-                      'ghcr.io/xiaolong-taiwan/xpayincus-panel-web:v1.0.5']
+            images = ['ghcr.io/xiaolong-taiwan/longshang-xpayincus-api:v1.0.5',
+                      'ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:v1.0.5']
             self.assertEqual(commands, [
                 ['docker', 'buildx', 'imagetools', 'inspect', image, '--format', '{{json .Manifest}}']
                 for image in images])
@@ -159,6 +160,23 @@ class UpdateTests(unittest.TestCase):
         with patch.object(update, 'run') as run, patch.dict(os.environ, {}, clear=True), self.assertRaises(SystemExit):
             update.resolve_images(self.base, self.base / 'compose.yaml')
         run.assert_not_called()
+
+    def test_resolve_allows_historical_names_only_for_historical_versions(self):
+        (self.base / '.state').mkdir()
+        override = self.base / 'compose.release.yaml'
+        historical = override.read_text().replace('longshang-xpayincus-', 'xpayincus-')
+        override.write_text(historical.replace('v1.0.5', 'v1.0.41'))
+        result = subprocess.CompletedProcess([], 0, json.dumps({'digest': 'sha256:' + 'a' * 64}))
+        with patch.object(update, 'run', return_value=result) as run, \
+                patch.object(update.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '')), \
+                patch.dict(os.environ, {}, clear=True):
+            update.resolve_images(self.base, self.base / 'compose.yaml')
+            self.assertIn('ghcr.io/xiaolong-taiwan/xpayincus-api:v1.0.41', run.call_args_list[0].args[0])
+            override.write_text(historical.replace('v1.0.5', 'v1.0.42'))
+            run.reset_mock()
+            with self.assertRaises(SystemExit):
+                update.resolve_images(self.base, self.base / 'compose.yaml')
+            run.assert_not_called()
 
     def run_flow(self, failure=None, version='v1.0.5', prerelease=False, plan=False):
         def fetch(url, target):

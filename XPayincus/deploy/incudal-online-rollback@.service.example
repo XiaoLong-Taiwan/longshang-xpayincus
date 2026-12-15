@@ -1,6 +1,6 @@
 [Unit]
 Description=XPayincus online update rollback task %i
-Documentation=https://github.com/XiaoLong-Taiwan/XPayincus
+Documentation=https://github.com/XiaoLong-Taiwan/longshang-xpayincus
 After=network.target postgresql.service redis-server.service
 Requires=postgresql.service redis-server.service
 

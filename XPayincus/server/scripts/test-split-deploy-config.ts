@@ -344,20 +344,20 @@ assertIncludesAll(readme, [
   'SYSTEM_UPDATE_RELEASE_REPOSITORY=owner/unified-repository'
 ], 'README must document unified Agent releases, legacy override priority, tag prefixes, and independent panel OTA configuration')
 assert.ok(
-  agentRoute.includes("const defaultAgentReleaseRepository = 'XiaoLong-Taiwan/XPayincus'") &&
+  agentRoute.includes('const defaultAgentReleaseRepository = officialReleaseRepository') &&
     agentRoute.includes('configured || process.env.INCUDAL_RELEASE_REPOSITORY?.trim() || defaultAgentReleaseRepository') &&
     agentRoute.includes("? '' : 'agent-'") &&
     agentRoute.includes('getAgentReleaseAssetUrl(getAgentReleaseTag(validated.version), assetName)') &&
     agentRoute.includes('loadRemoteAgentRelease(input.version)') &&
     !agentRoute.includes('getAgentReleaseAssetUrl(`agent-${') &&
-    releaseDoc.includes('面板預設來源為 `XiaoLong-Taiwan/XPayincus`') &&
+    releaseDoc.includes('面板預設來源為 `XiaoLong-Taiwan/longshang-xpayincus`') &&
     agentRoute.includes('repository === defaultAgentReleaseRepository || repository === unifiedRepository'),
   'Agent releases must default to the unified repository, preserve explicit repository overrides and use the configured tag prefix for listing and fallback downloads'
 )
-assert.ok(backendServiceExample.includes('Documentation=https://github.com/XiaoLong-Taiwan/XPayincus'), 'systemd backend example must point documentation to the current repository')
+assert.ok(backendServiceExample.includes('Documentation=https://github.com/XiaoLong-Taiwan/longshang-xpayincus'), 'systemd backend example must point documentation to the current repository')
 assert.ok(
-  installPanel.includes('readonly GITHUB_REPO="XiaoLong-Taiwan/XPayincus"') &&
-    installPanel.includes('# 项目地址: https://github.com/XiaoLong-Taiwan/XPayincus'),
+  installPanel.includes('readonly GITHUB_REPO="XiaoLong-Taiwan/longshang-xpayincus"') &&
+    installPanel.includes('# 项目地址: https://github.com/XiaoLong-Taiwan/longshang-xpayincus'),
   'install script must download panel releases from the current repository'
 )
 assert.ok(verifySplitHost.includes('fetch_url "frontend proxied API" "$FRONTEND_URL/api/health"'), 'split verify script must verify frontend /api proxy')

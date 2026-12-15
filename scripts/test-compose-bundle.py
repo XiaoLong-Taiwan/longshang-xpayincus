@@ -28,7 +28,7 @@ class ComposeBundleTests(unittest.TestCase):
         shutil.copyfile(ROOT / 'VERSION', self.source / 'VERSION')
         self.compose = self.source / 'XPayincus/deploy/compose'
         shutil.copytree(COMPOSE, self.compose)
-        self.override = {'services': {name: {'image': f'ghcr.io/xiaolong-taiwan/xpayincus-{suffix}:{VERSION}'}
+        self.override = {'services': {name: {'image': f'ghcr.io/xiaolong-taiwan/longshang-xpayincus-{suffix}:{VERSION}'}
                                      for name, suffix in [('api', 'api'), ('user', 'panel-web'), ('admin', 'panel-web')]}}
         (self.compose / 'compose.release.yaml').write_text(json.dumps(self.override))
 

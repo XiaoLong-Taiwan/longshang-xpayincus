@@ -35,7 +35,7 @@ assert.ok(
 )
 
 assert.ok(
-  agentRouteSource.includes("const defaultAgentReleaseRepository = 'XiaoLong-Taiwan/XPayincus'"),
+  agentRouteSource.includes('const defaultAgentReleaseRepository = officialReleaseRepository'),
   'Agent release proxy must default to the current repository'
 )
 assert.ok(

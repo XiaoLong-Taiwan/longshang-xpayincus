@@ -2,7 +2,7 @@
 
 本配置僅部署 Dashboard／面板：使用者前端、管理端前端、單一 API 程序及 PostgreSQL 16。Agent、Incus、ZFS、RFW 與宿主機網路服務維持既有宿主機部署，不提供容器、不掛載 Docker socket、不使用 privileged 或 host network。原 systemd／Nginx 配置保留；發行入口是統一倉庫根 `.github/workflows`，子目錄 workflow 僅作歷史參考。
 
-本文件描述統一版 v1.0.26 Compose 配置（發布狀態以 GitHub Release 為準）；整體發行版本以根 `VERSION` 為準。宿主 Agent 主動連回面板 WSS，面板不直連 Incus／Caddy 管理埠；Server 與 Agent 須協調升級，反向代理須支援 `/api/agent/tunnel` 的 WebSocket Upgrade 與長連線，沒有舊 Agent 自動降級。根封裝腳本會核對新入口、Nginx 模板、支援腳本與 legacy export 工具／指南完整性。GitHub CI 包含 Compose 的 API／雙前端映像建置及 committed Dashboard 封裝，不推送 registry，也不自動部署；完整發行規則見根 [RELEASE.md](../../../RELEASE.md)。
+Compose 的映像標籤取自根 `VERSION`。各正式版的部署檔與校驗碼可在 GitHub Releases 下載。宿主 Agent 主動連回面板 WSS，面板不直連 Incus／Caddy 管理埠；Server 與 Agent 須協調升級，反向代理須支援 `/api/agent/tunnel` 的 WebSocket Upgrade 與長連線，沒有舊 Agent 自動降級。根封裝腳本會核對新入口、Nginx 模板、支援腳本與 legacy export 工具／指南完整性。GitHub CI 包含 Compose 的 API／雙前端映像建置及 committed Dashboard 封裝，不推送 registry，也不自動部署；完整發行規則見根 [RELEASE.md](../../../RELEASE.md)。
 
 ## 前置條件
 
@@ -19,7 +19,7 @@ Windows 工作區可編輯這些檔案；部署 CLI 應在 Linux 主機或具有
 
 可使用完整倉庫執行 `up` 或 `up build`，或解壓已發布的 Dashboard Compose 原始碼包 `xpayincus-dashboard-<版本>-compose.tar.gz`。使用官方發行包時保留附帶的 `compose.release.yaml`；也可只複製該包完整 `deploy/compose/` 目錄，執行 init 與預設 pull 部署。手動／自訂部署沒有該 release 檔時，`up` 與 `up pull` 直接依既有 Compose 的 image 拉取，不要求先以 `update` 納管或改用 build。只有 build 模式需要保留完整 `XPayincus/` 相對目錄；`compose.build.yaml` 的預設 build context `../..` 解析為 `XPayincus/`，安裝模式改用 `BUILD_CONTEXT=./source`。
 
-根打包腳本透過 `prepare-compose-release.mjs` 在包內產生僅含 image 的 `compose.release.yaml`。本次發行目標 API 使用 `ghcr.io/xiaolong-taiwan/xpayincus-api:v1.0.26`，user／admin 共用 `ghcr.io/xiaolong-taiwan/xpayincus-panel-web:v1.0.26`，發布狀態以 registry 與 Actions 為準；Web 的 Docker target 仍為 `web`。預設設定不含 build；`bash panel.sh up build` 才疊加 `compose.build.yaml` 並加入版本建置標籤。有官方 release 檔時，`up` 依部署釘選版本解析 GHCR registry index digest，只有本機 RepoDigests 含相同 digest 才略過應用映像 pull；缺少或不同則強制拉取，官方部署檔換版使用 `update`。無 release 檔時直接執行 Compose `pull --policy always`，拉取目前啟用服務的 image。映像須已發布且支援目標架構；官方映像由根 Docker workflow 發布。若 digest 無法解析或 pull 失敗，舊服務不會先停止。私有映像請先用安全方式登入對應 registry。
+根打包腳本透過 `prepare-compose-release.mjs` 在包內產生僅含 image 的 `compose.release.yaml`。API 使用 `ghcr.io/xiaolong-taiwan/longshang-xpayincus-api`，user／admin 共用 `ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web`。已發布的 v1.0.41 及更早部署包使用各自釘選的舊映像。預設設定不含 build；`bash panel.sh up build` 才疊加 `compose.build.yaml` 並加入版本建置標籤。有官方 release 檔時，`up` 依部署釘選版本解析 GHCR registry index digest，只有本機 RepoDigests 含相同 digest 才略過應用映像 pull；缺少或不同則強制拉取，官方部署檔換版使用 `update`。無 release 檔時直接執行 Compose `pull --policy always`，拉取目前啟用服務的 image。映像須已發布且支援目標架構；官方映像由根 Docker workflow 發布。若 digest 無法解析或 pull 失敗，舊服務不會先停止。私有映像請先用安全方式登入對應 registry。
 
 主要入口為 `docker-compose.yml`，透過 Compose `include` 引用 `compose.yaml`；所有服務、網路、secret 僅定義於 `compose.yaml`，舊的 `-f compose.yaml` 用法仍相容。缺少新入口的舊部署，CLI 與 `init` 回退使用 `compose.yaml`；已存在但損壞的入口不會被忽略。避免同時載入兩個入口。若存在 `compose.release.yaml`，CLI 使用 `compose.yaml` 再疊加該 override，避免 `include` 與 override 同名服務衝突；檔案必須可讀且非空。`init` 會寫入對應 `COMPOSE_FILE`，讓部署目錄的 `docker compose` 也採相同配置。`up`、`down`、`status`、`logs`、`export`、`import` 共用配置；`install`、`init` 與 help 不呼叫 Compose。
 
@@ -50,18 +50,18 @@ TCP／ICMP 提供可複製的公開 IP 指令，請客戶於本機或自己已�
 
 ### 安全下載入口（建議 pull 部署）
 
-Release 提供版本化的 `xpayincus-compose-vX.Y.Z.sh`（原始碼為 `download.sh`）；需要 Linux、Bash、Python 3.9 以上、curl、sha256sum、flock、find 與 mktemp。latest 僅解析官方 `XiaoLong-Taiwan/XPayincus` 正式 Release，下載前固定為 `vX.Y.Z`；不接受自訂下載 URL。Debian／Ubuntu 可先安裝 `sudo apt-get install bash python3 curl ca-certificates coreutils util-linux findutils openssl`。
+Release 提供版本化的 `xpayincus-compose-vX.Y.Z.sh`（原始碼為 `download.sh`）；需要 Linux、Bash、Python 3.9 以上、curl、sha256sum、flock、find 與 mktemp。latest 僅解析官方 `XiaoLong-Taiwan/longshang-xpayincus` 正式 Release，下載前固定為 `vX.Y.Z`；不接受自訂下載 URL。Debian／Ubuntu 可先安裝 `sudo apt-get install bash python3 curl ca-certificates coreutils util-linux findutils openssl`。
 
 先下載入口到私有暫存目錄、檢查 Bash 語法，再啟動 Dashboard 數字選單：
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; curl --fail --silent --show-error --location --proto =https --proto-redir =https --output "$d/compose.sh" https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/XPayincus/deploy/compose/download.sh; bash -n "$d/compose.sh"; bash "$d/compose.sh" menu'
+bash -c 'set -eu; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; curl --fail --silent --show-error --location --proto =https --proto-redir =https --output "$d/compose.sh" https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/XPayincus/deploy/compose/download.sh; bash -n "$d/compose.sh"; bash "$d/compose.sh" menu'
 ```
 
 wget 入口（後續下載仍需 curl）：
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; wget --https-only --timeout=30 --tries=3 -qO "$d/compose.sh" https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/XPayincus/deploy/compose/download.sh; bash -n "$d/compose.sh"; bash "$d/compose.sh" menu'
+bash -c 'set -eu; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; wget --https-only --timeout=30 --tries=3 -qO "$d/compose.sh" https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/XPayincus/deploy/compose/download.sh; bash -n "$d/compose.sh"; bash "$d/compose.sh" menu'
 ```
 
 便利入口信任官方 HTTPS 與 main 維護權限；main 只提供入口，部署內容只下載正式 Release。`bash -n` 是語法檢查，不是來源驗證；需要獨立驗證時使用下方固定版本可信 SHA256 模式。不要 source 網路正文或 `curl | bash`。選單使用 `/dev/tty`，標準輸入被管線佔用時仍可操作；無終端時使用非互動 CLI。此入口只提供 Dashboard，頂層 Dashboard／Agent 選擇由統一入口整合。
@@ -91,17 +91,17 @@ Cloudflare 接著隱藏詢問 Tunnel token，寫入 `secrets/cloudflare_tunnel_t
 固定版本可信 SHA256 模式仍相容；請從獨立可信管道確認入口與 archive 的預期值，不能下載後自行計算就視為驗證：
 
 ```bash
-VERSION=v1.0.26
+VERSION=v1.0.41
 BOOTSTRAP_SHA256='填入可信的入口腳本64位小寫SHA256'
 ARCHIVE_SHA256='填入可信的Dashboard封裝64位小寫SHA256'
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
   --output "xpayincus-compose-$VERSION.sh" \
-  "https://github.com/XiaoLong-Taiwan/XPayincus/releases/download/$VERSION/xpayincus-compose-$VERSION.sh"
+  "https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases/download/$VERSION/xpayincus-compose-$VERSION.sh"
 printf '%s  %s\n' "$BOOTSTRAP_SHA256" "xpayincus-compose-$VERSION.sh" | sha256sum --check --status && \
   bash "xpayincus-compose-$VERSION.sh" install /srv/incudal-panel "$VERSION" "$ARCHIVE_SHA256"
 ```
 
-此處使用 v1.0.26 發行目標範例；下載前確認該版本正式 Release、資產及映像均已發布。v1.0.5 工具不具備自主更新功能，舊部署須先核對工具版本。確認下載與校驗成功後初始化：
+此處以正式版 v1.0.41 為例；下載前確認該版本正式 Release、資產及映像均已發布。v1.0.5 工具不具備自主更新功能，舊部署須先核對工具版本。確認下載與校驗成功後初始化：
 
 ```bash
 cd /srv/incudal-panel
@@ -113,6 +113,8 @@ bash panel.sh setup https://pay.example.org https://admin.example.org admin@exam
 下載先驗證整包 SHA256，再核對包內根 `VERSION`、必要檔案、映像 override 與 Bash 語法。只寫入固定部署檔案清單，拒絕 traversal、重複路徑、符號／硬連結及特殊檔案，並限制下載及解壓大小。完整成功後，使用同一檔案系統內的 rename 原子切換 `.bootstrap/current`；根入口連結均固定指向該指標。版本、資產名與 checksum 記錄於 `.bootstrap/current/receipt.json`，舊 release 保留供人工檢查，不自動清理。
 
 舊 `install DIRECTORY VERSION SHA256` 仍下載完整 Dashboard archive，但只取出部署檔；選單／latest 使用最小 bundle。可信 SHA 的最小 bundle 介面為 `install-bundle DIRECTORY VERSION SHA256`，顯式 bootstrap 檔案更新為 `update-bundle DIRECTORY VERSION SHA256`。不安裝 build source 或 `.env.example`。`.env`、`secrets/`、`certs/`、`tls/`、`data/`、`backups/`、`config/`、本機 `source/` 都不在更新清單內。部署目錄須為可信、同一操作帳號獨占寫入的 Linux 目錄；請從根 `panel.sh` 連結操作，不從 `.bootstrap/` 內直接執行。SHA256 保護封裝內容；映像依版本標籤選取，須信任 GHCR 發布者不覆寫標籤。
+
+從 v1.0.41 或更早的 bootstrap 部署首次切換至新映像名稱時，請先備份部署檔與資料庫。使用目標正式版的入口與最小 bundle SHA256 執行 `update-bundle DIRECTORY VERSION SHA256`，再用部署目錄內更新後的 `panel.sh up pull` 啟動。
 
 宿主安全自主更新（需 Python 3.9 以上、Docker Buildx 及本版 `panel.sh`／`update.py`／`download.sh`／`operations.py`），在實際部署目錄執行：
 

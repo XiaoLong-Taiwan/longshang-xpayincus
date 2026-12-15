@@ -36,7 +36,7 @@ host_install() {
   printf '確認對此宿主機執行全新 Panel 安裝？輸入 INSTALL：' >&9
   IFS= read -r answer <&9 || return 1
   [[ "$answer" == INSTALL ]] || { printf '已取消宿主機安裝。\n' >&2; return 0; }
-  fetch 'https://api.github.com/repos/XiaoLong-Taiwan/XPayincus/releases/latest' "$work/release.json"
+  fetch 'https://api.github.com/repos/XiaoLong-Taiwan/longshang-xpayincus/releases/latest' "$work/release.json"
   version="$(python3 - "$work/release.json" "$arch" <<'RELEASE_PY'
 import json
 from pathlib import Path
@@ -56,9 +56,9 @@ print(tag)
 RELEASE_PY
 )"
   artifact="xpayincus-panel-$version-linux-$arch.tar.gz"
-  fetch "https://github.com/XiaoLong-Taiwan/XPayincus/releases/download/$version/$artifact" "$work/$artifact"
-  fetch "https://github.com/XiaoLong-Taiwan/XPayincus/releases/download/$version/$artifact.sha256" "$work/$artifact.sha256"
-  fetch "https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/$version/XPayincus/scripts/install-panel.sh" "$work/install-panel.sh"
+  fetch "https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases/download/$version/$artifact" "$work/$artifact"
+  fetch "https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases/download/$version/$artifact.sha256" "$work/$artifact.sha256"
+  fetch "https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/$version/XPayincus/scripts/install-panel.sh" "$work/install-panel.sh"
   python3 - "$work" "$artifact" "$version" <<'VERIFY_PY'
 import hashlib
 import json
@@ -142,10 +142,13 @@ with tarfile.open(archive, 'r:gz') as bundle:
     if metadata.get('version') != version:
         sys.exit('Panel artifact 版本不符。')
 installer = (work / 'install-panel.sh').read_text()
-checks = ('readonly GITHUB_REPO="XiaoLong-Taiwan/XPayincus"', 'verify_release_checksum "$tar_file" || return 1',
+checks = ('verify_release_checksum "$tar_file" || return 1',
           'validate_release_archive "$tar_file" || return 1', 'install_verified_root_helpers_from_archive "$tar_file" || return 1',
           'tar_file=$(obtain_release) || exit 1', 'if [[ "${BASH_SOURCE[0]}" == "$0" ]]')
-if not all(value in installer for value in checks):
+repositories = ['XiaoLong-Taiwan/longshang-xpayincus']
+if tuple(map(int, version[1:].split('.'))) <= (1, 0, 41):
+    repositories.append('XiaoLong-Taiwan/XPayincus')
+if not any(f'readonly GITHUB_REPO="{repo}"' in installer for repo in repositories) or not all(value in installer for value in checks):
     sys.exit('此正式版本安裝器不符合支援的 checksum／root helper 介面；請由維護者確認相容性。')
 start = installer.find('\nobtain_release() {\n')
 end = installer.find('\n}\n', start)
@@ -180,7 +183,7 @@ if [[ "${1:-}" == --host-install ]]; then
   host_install "$@"
   exit "$?"
 fi
-fetch 'https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/XPayincus/deploy/compose/download.sh' "$work/download.sh"
+fetch 'https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/XPayincus/deploy/compose/download.sh' "$work/download.sh"
 status=0
 bash "$work/download.sh" "$@" || status=$?
 if [[ "$status" == 20 && ( $# == 0 || "${1:-}" == menu ) ]]; then

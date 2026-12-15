@@ -33,6 +33,8 @@ export interface UpdateCheckResult {
 }
 
 const tagPattern = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
+export const officialReleaseRepository = 'XiaoLong-Taiwan/longshang-xpayincus'
+const previousReleaseRepository = 'XiaoLong-Taiwan/XPayincus'
 
 export interface OtaArtifactInfo {
   name: string
@@ -131,11 +133,20 @@ async function runGit(args: string[], cwd = getProjectRoot()): Promise<string | 
   }
 }
 
+export function canonicalReleaseRepository(repository: string): string {
+  const lower = repository.toLowerCase()
+  return lower === previousReleaseRepository.toLowerCase() || lower === officialReleaseRepository.toLowerCase()
+    ? officialReleaseRepository
+    : repository
+}
+
 function getReleaseRepository(): string {
   const configured = process.env.SYSTEM_UPDATE_RELEASE_REPOSITORY?.trim() ||
     process.env.GITHUB_REPO?.trim() ||
     ''
-  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(configured) ? configured : 'XiaoLong-Taiwan/XPayincus'
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(configured)
+    ? canonicalReleaseRepository(configured)
+    : officialReleaseRepository
 }
 
 export function getReleaseToken(): string | null {
@@ -290,16 +301,22 @@ export async function getOtaReleaseInfo(tag: string, currentVersion?: string): P
       new Set(artifacts.map(artifact => artifact.name)).size !== artifacts.length) {
       throw new Error('Missing or ambiguous panel tar artifacts')
     }
+    const historicalManifest = repository === officialReleaseRepository && compareReleaseTags(tag, 'v1.0.41') <= 0
     for (const artifact of artifacts) {
       const matchingAssets = assets.filter(asset => asset.name === artifact.name)
-      const expectedUrl = `https://github.com/${repository}/releases/download/${tag}/${artifact.name}`
-      if (matchingAssets.length !== 1 || artifact.url !== expectedUrl ||
-        matchingAssets[0]?.browser_download_url !== artifact.url ||
+      const path = `/releases/download/${tag}/${artifact.name}`
+      const expectedUrl = `https://github.com/${repository}${path}`
+      const historicalUrl = `https://github.com/${previousReleaseRepository}${path}`
+      if (matchingAssets.length !== 1 ||
+        matchingAssets[0]?.browser_download_url !== expectedUrl ||
+        (artifact.url !== expectedUrl && !(historicalManifest && artifact.url === historicalUrl)) ||
         (artifact.size !== null && matchingAssets[0]?.size !== undefined && artifact.size !== matchingAssets[0]?.size)) {
         throw new Error('Panel artifact does not match release asset')
       }
       if (matchingAssets[0]!.url !== undefined) {
         artifact.downloadUrl = getAssetDownloadUrl(matchingAssets[0]!, repository)
+      } else if (artifact.url !== expectedUrl) {
+        artifact.downloadUrl = expectedUrl
       }
     }
 

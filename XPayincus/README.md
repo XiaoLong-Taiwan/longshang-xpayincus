@@ -5,14 +5,12 @@
 在 Linux 面板主機準備 DNS、HTTPS 與 Docker Compose，以 root 下載並執行統一管理入口，再從選單選擇「安裝新面板」及 Compose：
 
 ```bash
-( f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/scripts/dashboard.sh -o "$f" && bash -n "$f" && bash "$f" )
+( f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/scripts/dashboard.sh -o "$f" && bash -n "$f" && bash "$f" )
 ```
 
 安裝流程會要求部署目錄、使用者／管理端 HTTPS origin 及代理模式。操作既有部署前，先確認路徑是自己管理且信任的部署。完整安裝與最低需求見 [根 README](../README.md#最低需求與容量規劃) 及 [Compose 說明](deploy/compose/README.md)。
 
-面向 Incus 的 NAT VPS 銷售、資源交付、支付帳務、Public API 與管理平台。此目錄是統一倉庫的 Server 端 pnpm workspace；整體版本以 [根 VERSION](../VERSION) 為準，目前來源樹目標為 `v1.0.26`（發布狀態以 GitHub Release 為準）。
-
-本輪版本摘要：Dashboard／API、Agent、Compose 映像與 OCI labels 統一升至 `v1.0.26`；最低 updater 維持 v1.0.3。GitHub Actions、已發布資產與目標環境驗收是不同證據，請分別核對對應 commit、Release 與部署紀錄。
+面向 Incus 的 NAT VPS 銷售、資源交付、支付帳務、Public API 與管理平台。此目錄是統一倉庫的 Server 端 pnpm workspace。來源樹的發行目標見 [根 VERSION](../VERSION)，可下載的正式資產見 [GitHub Releases](https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases)。
 
 ## 目錄與能力
 
@@ -53,7 +51,7 @@ Compose 只包含 PostgreSQL 16、單一 API 與雙前端，不部署 Incus、Ag
 - API 只能執行一個 Node 程序。禁止 cluster、多 worker、多容器副本，或與舊 systemd 程序同時連線至相同 DB；PG advisory lock 不會共享程序內的防重放、鎖與快取狀態。
 - DB archive 不含 `.env`、加密金鑰、Incus 客戶端憑證或實例資料，移機須另外安全保存。
 
-既有宿主部署保留 `scripts/install-panel.sh`、`deploy/` 下的 systemd 與 Nginx 模板，支援 `/opt/incudal/current -> releases/<version-timestamp>` 原子布局。安裝器已使用統一倉庫 `XiaoLong-Taiwan/XPayincus` 的 Release，並檢查 checksum 與封存內容。`scripts/dashboard.sh --host-install` 僅供最新正式版全新原生安裝，會要求 root 與互動確認，遇到既有 `/opt/incudal` 直接拒絕；既有原生部署請走 [原生 OTA](docs-site/docs/guide/ota-update.md#原生-systemd-ota)。手動部署請依 [指南](docs-site/docs/deployment/manual-install.md) 選用已發布且校驗的面板資產；反向代理見 [部署文件](docs-site/docs/deployment/nginx.md)。
+既有宿主部署保留 `scripts/install-panel.sh`、`deploy/` 下的 systemd 與 Nginx 模板，支援 `/opt/incudal/current -> releases/<version-timestamp>` 原子布局。安裝器已使用統一倉庫 `XiaoLong-Taiwan/longshang-xpayincus` 的 Release，並檢查 checksum 與封存內容。`scripts/dashboard.sh --host-install` 僅供最新正式版全新原生安裝，會要求 root 與互動確認，遇到既有 `/opt/incudal` 直接拒絕；既有原生部署請走 [原生 OTA](docs-site/docs/guide/ota-update.md#原生-systemd-ota)。手動部署請依 [指南](docs-site/docs/deployment/manual-install.md) 選用已發布且校驗的面板資產；反向代理見 [部署文件](docs-site/docs/deployment/nginx.md)。
 
 ## CLI 備份與還原
 

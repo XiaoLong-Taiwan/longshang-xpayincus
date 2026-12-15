@@ -3,6 +3,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const root = fileURLToPath(new URL('../', import.meta.url))
+export const publicationRepository = 'xiaolong-taiwan/longshang-xpayincus'
+export const imagePrefix = `ghcr.io/${publicationRepository}`
 const numeric = '(0|[1-9][0-9]*)'
 const identifier = '(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
 const semver = new RegExp(`^v${numeric}\\.${numeric}\\.${numeric}(?:-${identifier}(?:\\.${identifier})*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?![\\s\\S])`)
@@ -59,7 +61,7 @@ export const composeImageTag = version => {
   if (tag.length > 128) throw new Error('Version exceeds Docker image tag length limit')
   return tag
 }
-export const composeImages = version => Object.fromEntries(['api', 'user', 'admin'].map(service => [service, `ghcr.io/xiaolong-taiwan/xpayincus-${service === 'api' ? 'api' : 'panel-web'}:${composeImageTag(version)}`]))
+export const composeImages = version => Object.fromEntries(['api', 'user', 'admin'].map(service => [service, `${imagePrefix}-${service === 'api' ? 'api' : 'panel-web'}:${composeImageTag(version)}`]))
 
 export const composeBundleFiles = [
   'VERSION',

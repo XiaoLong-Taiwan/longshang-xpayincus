@@ -15,7 +15,7 @@ Dashboard 小型部署建議以 **2 vCPU、4 GiB RAM、40 GiB SSD** 作為起點
 
 根 `VERSION` 是統一產品版本；根 `.github/workflows/release.yml` 在相符的 `v*` tag 推送並通過驗證、封裝與映像工作後建立 GitHub Release，手動觸發不建立 Release。Actions artifacts、Release 資產、registry 映像與實際部署驗收須分別確認，workflow 不自動部署。遠端原生 artifact OTA 需要所設定 Release 中實際存在面板 tarball、雜湊及 `ota-manifest.json`；包含多元件的 `release-manifest.json` 不能取代 OTA manifest。
 
-原生 `scripts/install-panel.sh` 已使用統一倉庫 `XiaoLong-Taiwan/XPayincus`，並驗證 checksum 與 archive。根 `scripts/dashboard.sh --host-install` 只做最新正式版全新原生 Panel 安裝，需要 root 與互動確認，拒絕既有 `/opt/incudal`，不能當作既有部署更新指令。
+原生 `scripts/install-panel.sh` 已使用統一倉庫 `XiaoLong-Taiwan/longshang-xpayincus`，並驗證 checksum 與 archive。根 `scripts/dashboard.sh --host-install` 只做最新正式版全新原生 Panel 安裝，需要 root 與互動確認，拒絕既有 `/opt/incudal`，不能當作既有部署更新指令。
 
 ## Compose 一般更新
 
@@ -51,7 +51,7 @@ bash panel.sh logs api
 
 更新將進度寫入 `.state/update-journal.json`，包含版本、artifact 雜湊、備份路徑／雜湊、`backupComplete`、切換狀態與階段；舊完成 journal 另外保留。檔案不含 secret，但含部署路徑，仍須私有保存。備份位於 `backups/before-update-*/`；DB 匯出成功、非空且記錄雜湊後才切換工具，映像全部準備成功後才停舊服務。備份是一致性快照，與後續 migration 之間仍可能有新寫入。
 
-舊工具不會因短入口自動補齊新指令。標準手動部署僅在管理檔與該版官方 archive 逐位元組相符、容器／project／bind mounts 均符合標準時才可納管；自訂 override、私改入口、多副本或部署外掛載會拒絕。完整要求見 [Compose 指南](https://github.com/XiaoLong-Taiwan/XPayincus/blob/main/XPayincus/deploy/compose/README.md)。
+舊工具不會因短入口自動補齊新指令。標準手動部署僅在管理檔與該版官方 archive 逐位元組相符、容器／project／bind mounts 均符合標準時才可納管；自訂 override、私改入口、多副本或部署外掛載會拒絕。完整要求見 [Compose 指南](https://github.com/XiaoLong-Taiwan/longshang-xpayincus/blob/main/XPayincus/deploy/compose/README.md)。
 
 ### 同版容器修復與顯式版本更新
 

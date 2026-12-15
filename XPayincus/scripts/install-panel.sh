@@ -14,13 +14,13 @@
 #   升级：  sudo bash install-panel.sh --upgrade
 #   卸载：  sudo bash install-panel.sh --uninstall
 #
-# 项目地址: https://github.com/XiaoLong-Taiwan/XPayincus
+# 项目地址: https://github.com/XiaoLong-Taiwan/longshang-xpayincus
 # ============================================================================
 set -euo pipefail
 
 # ========================== 全局常量 ==========================
 readonly SCRIPT_VERSION="3.0.0"
-readonly GITHUB_REPO="XiaoLong-Taiwan/XPayincus"
+readonly GITHUB_REPO="XiaoLong-Taiwan/longshang-xpayincus"
 readonly INSTALL_DIR="/opt/incudal"
 readonly SERVICE_NAME="incudal-backend"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"

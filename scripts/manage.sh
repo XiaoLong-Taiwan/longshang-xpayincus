@@ -36,7 +36,7 @@ run_menu() {
       work="$(mktemp -d "${TMPDIR:-/tmp}/xpayincus-manage.XXXXXXXX")" || fail '無法建立私人暫存目錄。'
     fi
     entry="$work/${route}.sh"
-    url="https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/$relative"
+    url="https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/$relative"
     if command -v curl >/dev/null 2>&1; then
       if curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 60 --retry 2 -o "$entry" "$url"; then
         :

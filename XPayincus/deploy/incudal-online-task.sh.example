@@ -140,7 +140,10 @@ verify_git_control() {
   fi
   local origin
   origin="$(/usr/bin/git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null)" || fail "Git origin is missing"
-  [[ "$origin" == "https://github.com/XiaoLong-Taiwan/XPayincus.git" ]] || fail "Git origin is not the trusted repository"
+  case "$origin" in
+    https://github.com/XiaoLong-Taiwan/longshang-xpayincus.git|https://github.com/XiaoLong-Taiwan/XPayincus.git) ;;
+    *) fail "Git origin is not the trusted repository" ;;
+  esac
   if /usr/bin/git -C "$INSTALL_DIR" config --local --get-regexp \
       '^(core\.hooksPath|core\.fsmonitor|filter\..*\.(clean|smudge|process)|diff\..*\.command)$' \
       >/dev/null 2>&1; then

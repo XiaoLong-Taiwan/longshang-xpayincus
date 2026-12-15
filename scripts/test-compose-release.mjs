@@ -15,9 +15,9 @@ for (const image of Object.values(images)) assert.ok(compose.includes(`image: ${
 assert.equal((build.match(new RegExp(`org.opencontainers.image.version: ${version.replaceAll('.', '\\.')}`, 'g')) || []).length, 2)
 assert.ok(fs.readFileSync(path.join(root, 'XPayincus-Agent/cmd/incudal-agent/main.go'), 'utf8').includes(`var version = "${version}"`))
 assert.deepEqual(images, {
-  api: `ghcr.io/xiaolong-taiwan/xpayincus-api:${version}`,
-  user: `ghcr.io/xiaolong-taiwan/xpayincus-panel-web:${version}`,
-  admin: `ghcr.io/xiaolong-taiwan/xpayincus-panel-web:${version}`
+  api: `ghcr.io/xiaolong-taiwan/longshang-xpayincus-api:${version}`,
+  user: `ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:${version}`,
+  admin: `ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:${version}`
 })
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'xpayincus-compose-'))
 function run(script, directory, success = true) {

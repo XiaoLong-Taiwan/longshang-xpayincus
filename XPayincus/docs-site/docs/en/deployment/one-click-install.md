@@ -19,7 +19,7 @@ The installation creates separate user and admin frontends with a local backend 
 
 ## Unified Repository Scope
 
-This is the retained host installer. Its `GITHUB_REPO` remains fixed to the historical standalone repository `XiaoLong-Taiwan/XPayincus`; running it from the unified checkout does not change its download source. For unified releases, use [Manual Install](/en/deployment/manual-install) with actually published and verified panel assets. The root release workflow uploads Actions artifacts without publishing a GitHub Release.
+The host installer downloads panel assets from `XiaoLong-Taiwan/longshang-xpayincus`. The root release workflow publishes a GitHub Release after CI passes for a tag that matches the root `VERSION`. A manual run uploads Actions artifacts and publishes images. See [Manual Install](/en/deployment/manual-install) for asset verification.
 
 Panel Compose is available through `XPayincus/deploy/compose/panel.sh` and deploys both frontends, one API, and PostgreSQL only. Agent, Incus, RFW, and ZFS remain host components. Do not run the host installer inside containers. The core does not require Redis, although this legacy installer still installs it and generates service dependencies. All deployments require exactly one Node API process. No installation, tests, builds, or deployment were performed during this documentation update.
 

@@ -4,7 +4,7 @@ set -Eeuo pipefail
 INSTALL_DIR="${INSTALL_DIR:-/opt/incudal}"
 SERVICE_NAME="${SERVICE_NAME:-incudal-backend}"
 RUN_USER="${RUN_USER:-incudal}"
-GITHUB_REPO="${GITHUB_REPO:-XiaoLong-Taiwan/XPayincus}"
+GITHUB_REPO="${GITHUB_REPO:-XiaoLong-Taiwan/longshang-xpayincus}"
 VERIFIED_RELEASE_ARCHIVE="${VERIFIED_RELEASE_ARCHIVE:-}"
 
 log() {

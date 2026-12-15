@@ -39,13 +39,13 @@ test('publish replaces stale version tags after creating new SHA indexes', () =>
   const { run, registry, writes } = fixture()
   run.publish()
   for (const target of ['api', 'panel-web']) {
-    const ref = `ghcr.io/xiaolong-taiwan/xpayincus-${target}:v1.0.5`
+    const ref = `ghcr.io/xiaolong-taiwan/longshang-xpayincus-${target}:v1.0.5`
     registry.get(ref).annotations['org.opencontainers.image.revision'] = 'c'.repeat(40)
   }
   run.publish()
   assert.equal(writes.length, 6)
   for (const target of ['api', 'panel-web']) {
-    const ref = `ghcr.io/xiaolong-taiwan/xpayincus-${target}:v1.0.5`
+    const ref = `ghcr.io/xiaolong-taiwan/longshang-xpayincus-${target}:v1.0.5`
     assert.equal(registry.get(ref).annotations['org.opencontainers.image.revision'], sha)
   }
 })
@@ -54,9 +54,9 @@ test('stale version indexes are replaced while missing immutable evidence remain
   for (const mutation of ['commit', 'missing', 'changed', 'platform']) {
     const { run, registry, writes } = fixture()
     run.publish()
-    const ref = 'ghcr.io/xiaolong-taiwan/xpayincus-panel-web:v1.0.5'
+    const ref = 'ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:v1.0.5'
     if (mutation === 'commit') registry.get(ref).annotations['org.opencontainers.image.revision'] = 'c'.repeat(40)
-    if (mutation === 'missing') registry.delete(`ghcr.io/xiaolong-taiwan/xpayincus-panel-web:sha-${sha}`)
+    if (mutation === 'missing') registry.delete(`ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:sha-${sha}`)
     if (mutation === 'changed') registry.get(ref).manifests[0].digest = 'sha256:changed'
     if (mutation === 'platform') registry.get(ref).manifests.pop()
     if (mutation !== 'platform') {
@@ -72,7 +72,7 @@ test('stale version indexes are replaced while missing immutable evidence remain
 test('partial publication can resume using existing SHA evidence', () => {
   const { run, registry, writes } = fixture()
   run.publish()
-  registry.delete('ghcr.io/xiaolong-taiwan/xpayincus-panel-web:v1.0.5')
+  registry.delete('ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:v1.0.5')
   run.publish()
   assert.equal(writes.length, 5)
 })
@@ -84,7 +84,7 @@ test('invalid source SHA and mismatched version tag are rejected', () => {
 
 test('only registry missing-manifest errors allow creating new tags', () => {
   const result = stderr => () => ({ status: 1, stderr })
-  for (const message of ['manifest unknown', 'ghcr.io/xiaolong-taiwan/xpayincus-api:v1.0.5: not found']) {
+  for (const message of ['manifest unknown', 'ghcr.io/xiaolong-taiwan/longshang-xpayincus-api:v1.0.5: not found']) {
     assert.equal(docker(['inspect', 'image', '--raw'], result(message)), null)
   }
   for (const message of ['unauthorized: manifest unknown', 'denied', 'certificate not found', 'connection timeout', '503 Service Unavailable']) {

@@ -6,7 +6,7 @@ import { tmpdir, homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import ts from 'typescript'
 import { AgentReleaseCache, readBoundedAgentResponse, validateCachedAgentManifest, agentArtifactLimit } from '../src/lib/agent-release-cache.js'
-import { fetchRelease, readReleaseJson } from '../src/lib/system-version.js'
+import { canonicalReleaseRepository, fetchRelease, officialReleaseRepository, readReleaseJson } from '../src/lib/system-version.js'
 import { assertAgentManifest } from '../src/lib/update-contract.js'
 
 const root = await mkdtemp(join(tmpdir(), 'agent-release-cache-'))
@@ -31,7 +31,7 @@ function controller() {
     return match[0]
   }).join('\n')
   const source = `${helpers}
-const defaultAgentReleaseRepository = 'XiaoLong-Taiwan/XPayincus'
+const defaultAgentReleaseRepository = officialReleaseRepository
 const githubApiBaseUrl = 'https://api.github.com'
 const githubDownloadBaseUrl = 'https://github.com'
 const agentReleaseCacheTtlMs = 300000
@@ -43,7 +43,7 @@ let agentReleaseManifestCache = null, agentReleaseBinaryCache = null, diskAgentR
 ${route.slice(route.indexOf('function getAgentReleaseRepository()'), route.indexOf('async function getLatestAgentVersion()'))}
 return { manifest: readAgentUpgradeManifest, binary: downloadAgentReleaseBinary, repository: getAgentReleaseRepository, prefix: getAgentReleaseTagPrefix, latest: fetchLatestAgentRelease }
 `
-  const dependencies = { process: { env }, createHash, existsSync, readFileSync, statSync, isAbsolute, join, homedir, AgentReleaseCache, readBoundedAgentResponse, validateCachedAgentManifest, fetchRelease, readReleaseJson }
+  const dependencies = { process: { env }, createHash, existsSync, readFileSync, statSync, isAbsolute, join, homedir, AgentReleaseCache, readBoundedAgentResponse, validateCachedAgentManifest, canonicalReleaseRepository, officialReleaseRepository, fetchRelease, readReleaseJson }
   return new Function(...Object.keys(dependencies), ts.transpile(source, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }))(...Object.values(dependencies)) as {
     manifest: () => Promise<ReturnType<typeof fixture>>
     repository: () => string
@@ -82,10 +82,13 @@ function mock() {
 
 try {
   delete env.INCUDAL_AGENT_RELEASE_REPOSITORY
-  assert.equal(controller().repository(), 'XiaoLong-Taiwan/XPayincus')
+  assert.equal(controller().repository(), 'XiaoLong-Taiwan/longshang-xpayincus')
   assert.equal(controller().prefix(), '')
   env.INCUDAL_RELEASE_REPOSITORY = 'fixture/unified'
+  env.INCUDAL_AGENT_RELEASE_REPOSITORY = 'XiaoLong-Taiwan/longshang-xpayincus'
+  assert.equal(controller().prefix(), '')
   env.INCUDAL_AGENT_RELEASE_REPOSITORY = 'XiaoLong-Taiwan/XPayincus'
+  assert.equal(controller().repository(), 'XiaoLong-Taiwan/longshang-xpayincus')
   assert.equal(controller().prefix(), '')
   env.INCUDAL_AGENT_RELEASE_REPOSITORY = 'fixture/unified'
   assert.equal(controller().prefix(), '')

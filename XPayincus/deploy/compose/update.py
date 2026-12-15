@@ -54,7 +54,7 @@ def journal(**fields):
             os.unlink(name)
 
 
-REPOSITORY = 'XiaoLong-Taiwan/XPayincus'
+REPOSITORY = 'XiaoLong-Taiwan/longshang-xpayincus'
 RELEASES = f'https://github.com/{REPOSITORY}/releases/download'
 VERSION = re.compile(r'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 FILES = (
@@ -111,7 +111,8 @@ def stage(base, version, scratch, name):
     digest = checksum(version, scratch, bundle=bundle)
     destination = scratch / name
     try:
-        run(['bash', str(base / 'download.sh'), 'install-bundle' if bundle else 'install', str(destination), version, digest])
+        run(['bash', str(Path(__file__).with_name('download.sh')), 'install-bundle' if bundle else 'install',
+             str(destination), version, digest])
     except subprocess.CalledProcessError as error:
         fail(f'{PHASE}失敗（exit={error.returncode}）；請檢查前述下載／SHA256／封裝錯誤，原部署未切換。')
     if name == 'target' and not (destination / 'update.py').is_file():
@@ -143,7 +144,7 @@ def settings(base):
 
 
 def current_version(base):
-    images = re.findall(r'ghcr.io/xiaolong-taiwan/xpayincus-(?:api|panel-web):(v[0-9]+\.[0-9]+\.[0-9]+)',
+    images = re.findall(r'ghcr\.io/xiaolong-taiwan/(?:longshang-)?xpayincus-(?:api|panel-web):(v[0-9]+\.[0-9]+\.[0-9]+)',
                         (base / 'compose.yaml').read_text())
     if (base / 'compose.release.yaml').exists():
         override = json.loads((base / 'compose.release.yaml').read_text())
@@ -162,13 +163,18 @@ def resolve_images(base, compose_entry):
         fail('非標準 Compose 入口，拒絕解析映像。')
     settings(base)
     version = current_version(base)
-    expected = {service: {'image': f'ghcr.io/xiaolong-taiwan/xpayincus-{suffix}:{version}'}
+    def image_services(prefix):
+        return {service: {'image': f'ghcr.io/xiaolong-taiwan/{prefix}-{suffix}:{version}'}
                 for service, suffix in [('api', 'api'), ('user', 'panel-web'), ('admin', 'panel-web')]}
+
+    allowed = [{'services': image_services('longshang-xpayincus')}]
+    if tuple(map(int, version[1:].split('.'))) <= (1, 0, 41):
+        allowed.append({'services': image_services('xpayincus')})
     override = json.loads((base / 'compose.release.yaml').read_text())
-    if override != {'services': expected}:
+    if override not in allowed:
         fail('部署映像清單不是標準官方版本。')
     pull_required = False
-    for image in sorted({value['image'] for value in expected.values()}):
+    for image in sorted({value['image'] for value in override['services'].values()}):
         reference = image.rsplit(':', 1)[0]
         result = run(['docker', 'buildx', 'imagetools', 'inspect', image, '--format', '{{json .Manifest}}'],
                      capture_output=True, text=True)

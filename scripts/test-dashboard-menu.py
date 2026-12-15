@@ -323,6 +323,15 @@ esac
         result = self.run_entry('--host-install')
         self.assertEqual(result.returncode, 43, result.stderr)
 
+    def test_host_accepts_installer_from_release_before_repository_rename(self):
+        self.host_fixture()
+        installer = self.payload / 'installer'
+        installer.write_text(installer.read_text().replace(
+            'XiaoLong-Taiwan/longshang-xpayincus', 'XiaoLong-Taiwan/XPayincus'))
+        result = self.run_entry('--host-install')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('installer:' + SUPPORT.shell_path(self.base), self.calls())
+
     def test_prerelease_missing_asset_and_wrong_version_rejected(self):
         self.host_fixture()
         self.metadata['prerelease'] = True

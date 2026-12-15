@@ -18,6 +18,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
+      image-prefix: ${{ steps.version.outputs.image-prefix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +33,6 @@ jobs:
           REF: ${{ github.ref }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          test "${REPOSITORY,,}" = xiaolong-taiwan/xpayincus
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             test "$REF" = refs/heads/main
           else
@@ -40,22 +40,12 @@ jobs:
           fi
           node --input-type=module <<'NODE'
           import fs from 'node:fs'
-          import { validateVersions, composeImageTag } from './scripts/release-contract.mjs'
+          import { validateVersions, composeImageTag, publicationRepository, imagePrefix } from './scripts/release-contract.mjs'
+          if (process.env.REPOSITORY.toLowerCase() !== publicationRepository) throw new Error('Unexpected Docker publication repository')
           const version = validateVersions()
           if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== version) throw new Error('Tag must match root VERSION')
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=${composeImageTag(version)}\n`)
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=${composeImageTag(version)}\nimage-prefix=${imagePrefix}\n`)
           NODE
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Check both image tags before building
-        env:
-          IMAGE_TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: node scripts/docker-release.mjs check
   build:
     needs: prepare
     strategy:
@@ -82,7 +72,7 @@ jobs:
       - uses: docker/metadata-action@v5
         id: metadata
         with:
-          images: ghcr.io/xiaolong-taiwan/xpayincus-${{ matrix.target == 'web' && 'panel-web' || 'api' }}
+          images: ${{ needs.prepare.outputs.image-prefix }}-${{ matrix.target == 'web' && 'panel-web' || 'api' }}
           tags: type=raw,value=${{ needs.prepare.outputs.tag }}
           labels: |
             org.opencontainers.image.title=XPayincus ${{ matrix.target }}
@@ -97,7 +87,7 @@ jobs:
           target: ${{ matrix.target }}
           platforms: linux/${{ matrix.arch }}
           labels: ${{ steps.metadata.outputs.labels }}
-          outputs: type=image,name=ghcr.io/xiaolong-taiwan/xpayincus-${{ matrix.target == 'web' && 'panel-web' || 'api' }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ needs.prepare.outputs.image-prefix }}-${{ matrix.target == 'web' && 'panel-web' || 'api' }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=docker-${{ matrix.target }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=docker-${{ matrix.target }}-${{ matrix.arch }}
       - name: Save architecture digest

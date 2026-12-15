@@ -34,7 +34,7 @@ import { publishCustomerHostRealtimePoint } from '../services/customer-host-stat
 import { clampAgentHeartbeatIntervalSeconds, deriveAgentStatus, getAgentHeartbeatIntervalSeconds } from '../lib/agent-status.js'
 import { AgentReleaseCache, readBoundedAgentResponse, validateCachedAgentManifest } from '../lib/agent-release-cache.js'
 import { homedir } from 'node:os'
-import { compareReleaseTags, fetchRelease, isValidReleaseTag, readReleaseJson } from '../lib/system-version.js'
+import { canonicalReleaseRepository, compareReleaseTags, fetchRelease, isValidReleaseTag, officialReleaseRepository, readReleaseJson } from '../lib/system-version.js'
 import { agentVersionStatus } from '../lib/agent-upgrade.js'
 import { DurableAgentUpgradeRequests, ingestAgentHistory, readAgentHistory, serializeAgentHeartbeat } from '../services/agent-durable-state.js'
 import { readPanelCertificatePair } from '../lib/incus/panel-certificate.js'
@@ -155,7 +155,7 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 const agentBinaryNamePattern = /^xpayincus-agent-v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?-linux-(amd64|arm64)(?:\.gz)?$/
 const agentReleaseBinaryNamePattern = /^xpayincus-agent-v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?-linux-(amd64|arm64)$/
-const defaultAgentReleaseRepository = 'XiaoLong-Taiwan/XPayincus'
+const defaultAgentReleaseRepository = officialReleaseRepository
 const githubApiBaseUrl = 'https://api.github.com'
 const githubDownloadBaseUrl = 'https://github.com'
 const agentReleaseCacheTtlMs = 5 * 60 * 1000
@@ -438,7 +438,7 @@ function getAgentReleaseRepository(): string {
   const configured = process.env.INCUDAL_AGENT_RELEASE_REPOSITORY?.trim()
   const repository = configured || process.env.INCUDAL_RELEASE_REPOSITORY?.trim() || defaultAgentReleaseRepository
   if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(repository)) throw new Error('Invalid Agent release repository')
-  return repository
+  return canonicalReleaseRepository(repository)
 }
 
 function getAgentReleaseTagPrefix(): string {

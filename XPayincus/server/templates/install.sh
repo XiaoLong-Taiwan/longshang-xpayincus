@@ -2719,7 +2719,7 @@ set -euo pipefail
 umask 077
 [[ "$EUID" -eq 0 ]] || { printf '%s\n' '請以 root 執行 incudal / k。' >&2; exit 1; }
 SCRIPT_CACHE="/root/incudal.sh"
-SCRIPT_URL="https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/XPayincus/server/templates/install.sh"
+SCRIPT_URL="https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/XPayincus/server/templates/install.sh"
 SCRIPT_TMP=$(mktemp "${SCRIPT_CACHE}.XXXXXXXX")
 trap 'rm -f -- "$SCRIPT_TMP"' EXIT
 trap 'exit 130' INT

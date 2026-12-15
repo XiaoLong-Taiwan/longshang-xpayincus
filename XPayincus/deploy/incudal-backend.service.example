@@ -1,6 +1,6 @@
 [Unit]
 Description=XPayincus backend API
-Documentation=https://github.com/XiaoLong-Taiwan/XPayincus
+Documentation=https://github.com/XiaoLong-Taiwan/longshang-xpayincus
 After=network.target postgresql.service redis-server.service
 Wants=network.target
 

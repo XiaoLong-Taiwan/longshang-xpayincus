@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
+import { imagePrefix, publicationRepository } from './release-contract.mjs'
 
 export function docker(args, execute = spawnSync) {
   const result = execute('docker', ['buildx', 'imagetools', ...args], { encoding: 'utf8' })
@@ -17,7 +18,7 @@ export function publication(env = process.env, invoke = docker, read = file => f
   const { GITHUB_SHA: sha, IMAGE_TAG: tag, VERSION: version } = env
   if (!/^[a-f0-9]{40}$/.test(sha || '')) throw new Error('Expected full commit SHA')
   if (!/^[\w][\w.-]{0,127}$/.test(tag || '') || tag !== version?.replace('+', '_')) throw new Error('Invalid image version tag')
-  const source = 'https://github.com/xiaolong-taiwan/xpayincus'
+  const source = `https://github.com/${publicationRepository}`
   const annotations = {
     'org.opencontainers.image.revision': sha,
     'org.opencontainers.image.version': version,
@@ -38,7 +39,7 @@ export function publication(env = process.env, invoke = docker, read = file => f
     if (JSON.stringify(runtime) !== JSON.stringify(['linux/amd64', 'linux/arm64'])) throw new Error('Expected exactly amd64 and arm64 images')
   }
   const check = () => ['api', 'web'].map(target => {
-    const image = `ghcr.io/xiaolong-taiwan/xpayincus-${target === 'web' ? 'panel-web' : 'api'}`
+    const image = `${imagePrefix}-${target === 'web' ? 'panel-web' : 'api'}`
     const immutable = inspect(`${image}:sha-${sha}`)
     const existing = inspect(`${image}:${tag}`)
     if (immutable) verify(immutable)

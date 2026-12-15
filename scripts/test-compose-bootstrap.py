@@ -22,7 +22,7 @@ VERSION = 'v1.0.5'
 
 def release_override(version=VERSION):
     return json.dumps({'services': {service: {'image':
-        f'ghcr.io/xiaolong-taiwan/xpayincus-{suffix}:{version}'}
+        f'ghcr.io/xiaolong-taiwan/longshang-xpayincus-{suffix}:{version}'}
         for service, suffix in [('api', 'api'), ('user', 'panel-web'), ('admin', 'panel-web')]}}).encode()
 
 

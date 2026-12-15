@@ -83,6 +83,35 @@ try {
     assets[0]!.url = invalid
     assert.match((await getOtaReleaseInfo(tag, 'v1.0.8')).error!, /Invalid release asset API URL/)
   }
+  process.env.SYSTEM_UPDATE_RELEASE_REPOSITORY = 'XiaoLong-Taiwan/XPayincus'
+  const officialRepo = 'XiaoLong-Taiwan/longshang-xpayincus'
+  const officialApi = `https://api.github.com/repos/${officialRepo}/releases`
+  for (const version of ['v1.0.41', 'v1.0.42']) {
+    const name = `xpayincus-panel-${version}-linux-amd64.tar.gz`
+    const canonicalBase = `https://github.com/${officialRepo}/releases/download/${version}`
+    const oldUrl = `https://github.com/XiaoLong-Taiwan/XPayincus/releases/download/${version}/${name}`
+    globalThis.fetch = (async input => {
+      const url = String(input)
+      if (url === `${officialApi}/tags/${version}`) return Response.json({
+        tag_name: version,
+        assets: [
+          { name: 'ota-manifest.json', browser_download_url: `${canonicalBase}/ota-manifest.json`, url: `${officialApi}/assets/11` },
+          { name, browser_download_url: `${canonicalBase}/${name}`, size: bytes.length }
+        ]
+      })
+      if (url === `${officialApi}/assets/11`) return Response.json({
+        ...manifest, version, gitTag: version, artifacts: [{ ...panel, name, url: oldUrl }]
+      })
+      throw new Error('Unexpected download destination')
+    }) as typeof fetch
+    const renamed = await getOtaReleaseInfo(version, 'v1.0.8')
+    if (version === 'v1.0.41') {
+      assert.equal(renamed.error, null)
+      assert.equal(renamed.artifacts[0]?.downloadUrl, `${canonicalBase}/${name}`)
+    } else {
+      assert.match(renamed.error!, /Panel artifact does not match release asset/)
+    }
+  }
   const apply = source.slice(source.indexOf('async function applyArtifactUpdate('), source.indexOf('async function applyGitUpdate('))
   assert.ok(apply.indexOf('await downloadArtifact(artifact)') < apply.indexOf("await run('tar'"))
   assert.ok(apply.indexOf('await assertArtifactStaging(stagingDir)') < apply.indexOf('return await applyArtifactAtomic'))

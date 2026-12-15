@@ -92,7 +92,7 @@ TOKEN 交換端點 `/api/agent/install-config/:token?bootstrap=1` 目前提供�
   work="$(mktemp -d)" || exit 1
   trap 'rm -rf -- "$work"' EXIT
   curl -q -fsS --proto '=https' --connect-timeout 10 --max-time 60 \
-    https://raw.githubusercontent.com/XiaoLong-Taiwan/XPayincus/main/scripts/agent-menu.sh \
+    https://raw.githubusercontent.com/XiaoLong-Taiwan/longshang-xpayincus/main/scripts/agent-menu.sh \
     -o "$work/agent-menu.sh" &&
   bash "$work/agent-menu.sh"
 )
@@ -184,7 +184,7 @@ INCUDAL_AGENT_RELEASE_TAG_PREFIX=
 INCUDAL_AGENT_RELEASE_TOKEN=
 ```
 
-預設來源 `XiaoLong-Taiwan/XPayincus`。Agent repository 非空時優先；官方統一來源或與統一設定相同的來源預設 `v*`，其他 Agent 專用來源預設 `agent-v*`。prefix 明確空值使用 `v*`，`agent-` 使用舊格式。Compose 已傳入兩個 repository 設定，prefix／token 等需額外注入 API 容器。
+預設來源 `XiaoLong-Taiwan/longshang-xpayincus`。Agent repository 非空時優先；官方統一來源或與統一設定相同的來源預設 `v*`，其他 Agent 專用來源預設 `agent-v*`。prefix 明確空值使用 `v*`，`agent-` 使用舊格式。Compose 已傳入兩個 repository 設定，prefix／token 等需額外注入 API 容器。
 
 代理優先讀版本化 Agent manifest，沒有才用 `manifest.json`，驗證雙架構檔名、版本、大小與 SHA256；只有缺少 manifest 才回退雙架構未壓縮 binary，無效 manifest 不回退。GitHub 403／429 不立即重試或改匿名；只有完整驗證快取可作網路失敗回退，畫面須顯示實際快取版本，不能當作最新版本。無快取則失敗。
 
