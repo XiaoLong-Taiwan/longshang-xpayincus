@@ -66,7 +66,7 @@ services:
 
   api:
     container_name: incudal-panel-api
-    image: ghcr.io/xiaolong-taiwan/longshang-xpayincus-api:v1.0.41
+    image: ghcr.io/xiaolong-taiwan/longshang-xpayincus-api:v1.0.42
     restart: unless-stopped
     init: true
     environment:
@@ -136,7 +136,7 @@ services:
     logging: *logging
 
   user:
-    image: ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:v1.0.41
+    image: ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:v1.0.42
     restart: unless-stopped
     environment:
       PANEL_ENTRY: user
@@ -158,7 +158,7 @@ services:
     logging: *logging
 
   admin:
-    image: ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:v1.0.41
+    image: ghcr.io/xiaolong-taiwan/longshang-xpayincus-panel-web:v1.0.42
     restart: unless-stopped
     environment:
       PANEL_ENTRY: admin

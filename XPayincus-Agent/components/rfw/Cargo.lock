@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "rfw"
-version = "1.0.41"
+version = "1.0.42"
 dependencies = [
  "anyhow",
  "aya",
@@ -1012,14 +1012,14 @@ dependencies = [
 
 [[package]]
 name = "rfw-common"
-version = "1.0.41"
+version = "1.0.42"
 dependencies = [
  "aya",
 ]
 
 [[package]]
 name = "rfw-ebpf"
-version = "1.0.41"
+version = "1.0.42"
 dependencies = [
  "aya-ebpf",
  "aya-log-ebpf",
