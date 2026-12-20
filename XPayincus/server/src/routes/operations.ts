@@ -34,7 +34,7 @@ function positiveInteger(value: unknown, fallback: number): number {
 
 export default async function operationsRoutes(fastify: FastifyInstance) {
   fastify.get<{ Querystring: { page?: string; pageSize?: string } }>('/tasks', {
-    onRequest: [fastify.authenticateUser]
+    onRequest: [fastify.authenticate]
   }, async (request, reply) => {
     const page = positiveInteger(request.query.page, 1)
     const pageSize = Math.min(positiveInteger(request.query.pageSize, 20), 100)

@@ -55,6 +55,7 @@ assert.ok(tasks.includes('v-if="item.canRetry"') && tasks.includes('api.instance
 assert.ok(adminRouter.includes("path: '/admin/tasks'") && adminRouter.includes("import('@/views/TasksView.vue')"))
 assert.ok(adminNavigation.includes("path: '/admin/tasks'"))
 assert.ok(source('../../client/src/api/admin.ts').includes("http.get('/operations/tasks', { params })"))
+assert.ok(operations.includes("onRequest: [fastify.authenticate]"), 'task center must allow authenticated administrators to read their scoped task list')
 for (const path of ['../../client/src/api/index.ts', '../../client/src/api/admin.ts']) {
   const api = source(path)
   assert.ok(api.includes('`/instances/${id}/provisioning/retry`'))

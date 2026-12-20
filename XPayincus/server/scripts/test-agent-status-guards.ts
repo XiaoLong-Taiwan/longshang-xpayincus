@@ -88,6 +88,8 @@ const route = readFileSync(new URL('../src/routes/agent.ts', import.meta.url), '
 const heartbeat = route.slice(route.indexOf("fastify.post<{ Body: AgentHeartbeatBody }>('/heartbeat'"))
 assert.ok(route.includes("from '../lib/agent-status.js'"))
 assert.equal((route.match(/status: deriveAgentStatus\(agent\)/g) ?? []).length, 2)
+assert.equal((route.match(/getLatestAgentVersionSafely\(\)/g) ?? []).length, 3)
+assert.ok(route.includes('async function getLatestAgentVersionSafely()'))
 assert.ok(heartbeat.includes('agentModel.updateMany(') && heartbeat.includes('enabled: true'))
 assert.ok(heartbeat.includes('lastSeenAt: { lte: now }') && heartbeat.includes('heartbeatResult.count !== 1'))
 const scheduler = readFileSync(new URL('../src/services/status-scheduler.ts', import.meta.url), 'utf8')

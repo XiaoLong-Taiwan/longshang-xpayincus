@@ -372,7 +372,11 @@ function derivePanelUrl(request: FastifyRequest, explicitBaseUrl?: string): stri
     return explicit
   }
 
-  const frontendUrl = normalizeBaseUrl(process.env.FRONTEND_URL?.split(',')[0])
+  const frontendUrl = normalizeBaseUrl(
+    process.env.SITE_URL?.split(',')[0] ||
+    process.env.FRONTEND_URL?.split(',')[0] ||
+    process.env.ADMIN_FRONTEND_URL?.split(',')[0]
+  )
   if (frontendUrl) {
     return frontendUrl
   }
@@ -861,6 +865,16 @@ async function getLatestAgentVersion(): Promise<string | null> {
   return sanitizeShortString((await readAgentUpgradeManifest())?.version, 128)
 }
 
+async function getLatestAgentVersionSafely(): Promise<string | null> {
+  try {
+    return await getLatestAgentVersion()
+  } catch {
+    // Agent status and credential rotation must remain available when GitHub or
+    // the configured release source is temporarily unavailable.
+    return null
+  }
+}
+
 function getAgentVersionStatus(agentVersion: string | null, latestVersion: string | null): 'latest' | 'outdated' | 'unknown' {
   return agentVersionStatus(agentVersion, latestVersion)
 }
@@ -934,7 +948,7 @@ function normalizeAgentMetrics(metrics: Record<string, unknown> | undefined): Re
 }
 
 async function serializeAgent(agent: HostAgentRecord) {
-  const latestVersion = await getLatestAgentVersion()
+  const latestVersion = await getLatestAgentVersionSafely()
   const versionStatus = getAgentVersionStatus(agent.version, latestVersion)
 
   return {
@@ -957,7 +971,7 @@ async function serializeAgent(agent: HostAgentRecord) {
 }
 
 async function serializeAgentStatus(agent: HostAgentRecord) {
-  const latestVersion = await getLatestAgentVersion()
+  const latestVersion = await getLatestAgentVersionSafely()
   const versionStatus = getAgentVersionStatus(agent.version, latestVersion)
 
   return {
