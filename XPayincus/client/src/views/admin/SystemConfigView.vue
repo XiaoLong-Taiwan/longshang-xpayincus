@@ -943,7 +943,7 @@ async function sendTestEmail() {
             <div class="space-y-2">
               <label class="block text-sm text-themed-secondary">礼品卡管理员 UID</label>
               <input v-model="form.xpayincus_gift_card_admin_ids" type="text" class="input font-mono" placeholder="1,2,3" />
-              <p class="text-xs text-themed-muted">生产环境建议必须配置；未在白名单内的管理员不能生成、禁用或删除礼品卡。</p>
+              <p class="text-xs text-themed-muted">留空时允许所有管理员管理礼品卡，无须设置 2FA。配置后仅允许指定 UID 的管理员操作。</p>
             </div>
           </div>
         </div>

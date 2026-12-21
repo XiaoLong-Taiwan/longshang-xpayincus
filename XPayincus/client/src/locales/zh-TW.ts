@@ -582,7 +582,7 @@ const zhTW = {
 
     giftCardsAdmin: {
         title: '禮品卡管理',
-        description: '產生和管理可兌換到帳戶餘額的禮品卡。生產環境需要配置 XPAYINCUS_GIFT_CARD_ADMIN_IDS 後才能操作。',
+        description: '管理員可產生和管理禮品卡，無須設定 2FA。XPAYINCUS_GIFT_CARD_ADMIN_IDS 留空時允許所有管理員，設定後僅允許指定 UID。',
         stats: {
             active: '可用禮品卡',
             used: '已兌換',

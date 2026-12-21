@@ -571,7 +571,7 @@ export default {
 
     giftCardsAdmin: {
         title: 'Gift Card Management',
-        description: 'Create and manage gift cards that can be redeemed into account balance. Production operations require XPAYINCUS_GIFT_CARD_ADMIN_IDS to be configured.',
+        description: 'Administrators can create and manage gift cards without setting up 2FA. Leave XPAYINCUS_GIFT_CARD_ADMIN_IDS empty to allow all administrators, or set it to restrict access to specific UIDs.',
         stats: {
             active: 'Available Gift Cards',
             used: 'Redeemed',

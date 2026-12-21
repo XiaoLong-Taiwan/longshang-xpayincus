@@ -121,7 +121,7 @@ assert(
     route.includes('normalizeIdList') &&
     db.includes('maskGiftCardCode(code)') &&
     db.includes('revealCode: options.revealCode === true'),
-  'admin gift card routes must require an explicit production allowlist, normalize batch IDs, and mask list codes by default'
+  'admin gift card routes must support an optional allowlist, normalize batch IDs, and mask list codes by default'
 )
 
 const adminGenerateSection = route.slice(
@@ -148,7 +148,7 @@ assert(
     !adminBatchSection.includes('turnstileRequired') &&
     !adminView.includes('useTurnstile') &&
     !adminView.includes('turnstileToken'),
-  'admin gift card generation must rely on admin auth, explicit allowlist, and rate limits, not frontend Turnstile tokens'
+  'admin gift card generation must retain admin auth, optional allowlist, and rate limits'
 )
 
 assert(
@@ -263,3 +263,4 @@ assert(
 )
 
 console.log('gift card guard checks passed')
+await import('./test-gift-card-admin-routes.js')

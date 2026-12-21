@@ -91,8 +91,7 @@ async function requireGiftCardManager(request: FastifyRequest, reply: FastifyRep
     'xpayincus_gift_card_admin_ids',
     'XPAYINCUS_GIFT_CARD_ADMIN_IDS'
   )
-  const requiresAllowlist = configured || process.env.NODE_ENV === 'production'
-  if (requiresAllowlist && !allowedIds.has(user.id)) {
+  if (configured && !allowedIds.has(user.id)) {
     return reply.code(403).send(apiError(ErrorCode.FORBIDDEN, 'Gift card management requires gift card admin allowlist'))
   }
 }

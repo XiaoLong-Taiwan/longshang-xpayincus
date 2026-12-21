@@ -633,7 +633,7 @@ export default {
 
     giftCardsAdmin: {
         title: '礼品卡管理',
-        description: '生成和管理可兑换到账户余额的礼品卡。生产环境需要配置 XPAYINCUS_GIFT_CARD_ADMIN_IDS 后才能操作。',
+        description: '管理员可生成和管理礼品卡，无须设置 2FA。XPAYINCUS_GIFT_CARD_ADMIN_IDS 留空时允许所有管理员，配置后仅允许指定 UID。',
         stats: {
             active: '可用礼品卡',
             used: '已兑换',
