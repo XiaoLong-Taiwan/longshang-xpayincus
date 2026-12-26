@@ -750,7 +750,7 @@ async function sendTestEmail() {
         v-for="item in systemSettingsNavigationItems"
         :key="item.path"
         :to="item.path"
-        class="min-w-0 rounded-lg border px-3 py-2 text-center text-xs font-medium transition-colors sm:shrink-0 sm:rounded-none sm:border-0 sm:border-b-2 sm:px-4 sm:py-3 sm:text-left sm:text-sm"
+        class="min-w-0 rounded-lg border px-3 py-2 text-center text-xs font-medium transition-colors sm:shrink-0 sm:border-0 sm:border-b-2 sm:px-4 sm:py-3 sm:text-left sm:text-sm"
         :class="route.path === item.path
           ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-400 sm:bg-transparent sm:border-primary-500'
           : 'border-themed text-themed-muted hover:text-themed sm:border-transparent'"

@@ -2403,11 +2403,11 @@ function formatShortDate(dateStr: string | null | undefined): string {
           </RouterLink>
 
           <div class="relative flex-shrink-0">
-            <div class="nimbus-icon-glow absolute inset-0 rounded-[1.4rem] blur-xl" />
+            <div class="nimbus-icon-glow absolute inset-0 rounded blur-xl" />
             <button
               v-if="!isAdminEntry"
               type="button"
-              class="nimbus-icon-btn relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-[1.4rem] border border-themed bg-themed-surface shadow-sm transition-all duration-200 hover:bg-themed-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60"
+              class="nimbus-icon-btn relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded border border-themed bg-themed-surface shadow-sm transition-all duration-200 hover:bg-themed-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60"
               :aria-label="$t('instance.badgeModal.open')"
               :title="$t('instance.badgeModal.open')"
               @click="showInstanceBadgeModal = true"
@@ -2421,7 +2421,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
             </button>
             <div
               v-else
-              class="relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-[1.4rem] border border-themed bg-themed-surface shadow-sm"
+              class="relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded border border-themed bg-themed-surface shadow-sm"
             >
               <InstanceDisplayIcon
                 :badge-id="instance.iconBadgeId"
@@ -3827,7 +3827,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
   display: inline-block;
   width: 0.4rem;
   height: 0.4rem;
-  border-radius: 9999px;
+  border-radius: var(--radius-ui);
   flex-shrink: 0;
   background: currentColor;
 }
@@ -3845,8 +3845,8 @@ function formatShortDate(dateStr: string | null | undefined): string {
 }
 .nimbus-tab:focus-visible {
   outline: none;
-  border-top-left-radius: 6px;
-  border-top-right-radius: 6px;
+  border-top-left-radius: var(--radius-ui);
+  border-top-right-radius: var(--radius-ui);
   box-shadow: inset 0 0 0 2px rgba(79, 70, 229, 0.45);
 }
 
@@ -3918,7 +3918,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
     gap: 0.25rem;
     padding: 0.375rem;
     border: 1px solid var(--kawaii-line);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-ui);
     background: var(--kawaii-surface);
     box-shadow: var(--kawaii-shadow);
   }

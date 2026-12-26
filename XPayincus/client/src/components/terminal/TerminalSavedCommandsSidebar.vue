@@ -213,7 +213,7 @@ onMounted(() => {
     <div
       class="bg-[linear-gradient(180deg,rgba(17,17,19,0.98),rgba(10,10,11,0.98))]"
       :class="props.mobile
-        ? 'relative h-[78vh] w-full max-w-xl rounded-t-[28px] border border-neutral-800 shadow-2xl'
+        ? 'relative h-[78vh] w-full max-w-xl rounded-t border border-neutral-800 shadow-2xl'
         : ['h-full w-[22rem] border-l border-neutral-800 transition-all duration-300 ease-out', expanded ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0 pointer-events-none']"
     >
       <div class="flex h-full flex-col">

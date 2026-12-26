@@ -436,7 +436,7 @@ function getProviderInfo(provider: string): ProviderInfo {
 .admin-auth-logo {
   display: inline-flex;
   padding: 6px;
-  border-radius: 1.35rem;
+  border-radius: var(--radius-ui);
   background: color-mix(in srgb, var(--kawaii-primary) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kawaii-primary) 32%, transparent);
 }
@@ -462,7 +462,7 @@ function getProviderInfo(provider: string): ProviderInfo {
   gap: 0.5rem;
   width: 100%;
   padding: 0.625rem 1rem;
-  border-radius: 0.6rem;
+  border-radius: var(--radius-ui);
   font-size: 0.875rem;
   font-weight: 600;
   color: #fff;
@@ -490,7 +490,7 @@ function getProviderInfo(provider: string): ProviderInfo {
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.625rem 0.75rem;
-  border-radius: 0.55rem;
+  border-radius: var(--radius-ui);
   font-size: 0.8125rem;
   line-height: 1.35;
   color: #dc2626;
@@ -520,7 +520,7 @@ function getProviderInfo(provider: string): ProviderInfo {
 }
 
 .admin-auth-demo {
-  border-radius: 0.65rem;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface-soft);
   padding: 0.75rem;
@@ -530,7 +530,7 @@ function getProviderInfo(provider: string): ProviderInfo {
 .admin-auth-spinner {
   width: 0.9rem;
   height: 0.9rem;
-  border-radius: 9999px;
+  border-radius: var(--radius-ui);
   border: 2px solid rgba(255, 255, 255, 0.4);
   border-top-color: #fff;
   animation: adminAuthSpin 0.7s linear infinite;

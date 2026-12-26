@@ -2055,7 +2055,7 @@ function getSeriesTitle(seriesId: string): string {
   justify-content: center;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-ui);
   color: var(--kawaii-primary);
   background: color-mix(in srgb, var(--kawaii-primary) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kawaii-primary) 28%, transparent);
@@ -2074,7 +2074,7 @@ function getSeriesTitle(seriesId: string): string {
   width: 2.25rem;
   height: 2px;
   background: var(--kawaii-primary);
-  border-radius: 0 0 2px 0;
+  border-radius: var(--radius-ui);
 }
 
 .nimbus-stat-label {
@@ -2118,7 +2118,7 @@ function getSeriesTitle(seriesId: string): string {
   align-items: center;
   gap: 0.375rem;
   padding: 0.125rem 0.5rem;
-  border-radius: 9999px;
+  border-radius: var(--radius-ui);
   font-size: 0.75rem;
   font-weight: 500;
   white-space: nowrap;
@@ -2129,7 +2129,7 @@ function getSeriesTitle(seriesId: string): string {
 .nimbus-pill .dot {
   width: 0.375rem;
   height: 0.375rem;
-  border-radius: 9999px;
+  border-radius: var(--radius-ui);
   background: currentColor;
 }
 

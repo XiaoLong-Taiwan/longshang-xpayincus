@@ -220,12 +220,12 @@ onUnmounted(() => {
             >
               <div
                 v-if="langMenuOpen"
-                class="kawaii-menu-panel absolute right-0 mt-2 w-36 overflow-hidden rounded-[24px] border p-1 shadow-xl"
+                class="kawaii-menu-panel absolute right-0 mt-2 w-36 overflow-hidden rounded border p-1 shadow-xl"
               >
                 <button
                   v-for="lang in supportedLocales"
                   :key="lang.code"
-                  class="kawaii-menu-item flex w-full items-center justify-between rounded-[18px] px-3 py-2 text-sm transition-[background-color,color]"
+                  class="kawaii-menu-item flex w-full items-center justify-between rounded px-3 py-2 text-sm transition-[background-color,color]"
                   :class="locale === lang.code ? 'is-active' : ''"
                   @click="changeLocale(lang.code)"
                 >

@@ -888,7 +888,7 @@ function getInstanceRowClass(): string {
 .nimbus-card {
   position: relative;
   border: 1px solid var(--nb-line);
-  border-radius: 14px;
+  border-radius: var(--radius-ui);
   background: var(--nb-surface);
   box-shadow: var(--kawaii-shadow);
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease,
@@ -926,14 +926,14 @@ function getInstanceRowClass(): string {
   flex-shrink: 0;
   width: 7px;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   background: var(--nb-green);
 }
 .nimbus-live-dot::after {
   content: "";
   position: absolute;
   inset: -4px;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--nb-green);
   opacity: 0;
   animation: nimbusPing 2.2s ease-out infinite;
@@ -953,7 +953,7 @@ function getInstanceRowClass(): string {
   justify-content: center;
   width: 38px;
   height: 38px;
-  border-radius: 11px;
+  border-radius: var(--radius-ui);
   color: var(--nb-accent);
   background: var(--nb-tint);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nb-accent) 10%, transparent);
@@ -1024,7 +1024,7 @@ function getInstanceRowClass(): string {
 /* delta 绿色 chip（↑ 运行占比） */
 .nimbus-metric-delta--up .nimbus-delta-chip {
   padding: 0.05rem 0.42rem 0.05rem 0.3rem;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   background: var(--nb-green-tint);
   color: var(--nb-green);
   font-weight: 600;
@@ -1061,14 +1061,14 @@ function getInstanceRowClass(): string {
 /* --- 内层面板：柔和二级底 --- */
 .nimbus-inner {
   border: 1px solid var(--nb-line);
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   background: var(--nb-surface-soft);
 }
 
 /* --- 进度条（会员成长 / 状态分布） --- */
 .nimbus-bar {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   overflow: hidden;
   background: color-mix(in srgb, var(--nb-muted) 15%, transparent);
 }
@@ -1077,7 +1077,7 @@ function getInstanceRowClass(): string {
 }
 .nimbus-bar-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   background: var(--nb-accent);
   transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -1121,7 +1121,7 @@ function getInstanceRowClass(): string {
   flex-shrink: 0;
   width: 7px;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
 }
 .nimbus-sdot--ok {
   background: var(--nb-green);
@@ -1189,7 +1189,7 @@ function getInstanceRowClass(): string {
 /* --- 最近实例行 --- */
 .nimbus-row {
   border-color: var(--nb-line);
-  border-radius: 12px !important;
+  border-radius: var(--radius-ui) !important;
   background: var(--nb-surface);
   transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease,
     background-color 0.18s ease;
@@ -1241,13 +1241,13 @@ function getInstanceRowClass(): string {
 /* --- 实例负载条：CPU 真实占用，>85% 转红，>60% 转琥珀 --- */
 .nimbus-load {
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   overflow: hidden;
   background: color-mix(in srgb, var(--nb-muted) 14%, transparent);
 }
 .nimbus-load-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   background: var(--nb-accent);
   transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
 }

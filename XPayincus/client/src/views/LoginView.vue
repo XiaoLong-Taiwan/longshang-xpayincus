@@ -494,7 +494,7 @@ function getProviderInfo(provider: string): ProviderInfo {
   margin: 0 auto 0.9rem;
   display: grid;
   place-items: center;
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   background: var(--kawaii-surface);
   border: 1px solid var(--kawaii-line);
   box-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 10px 26px rgb(79 70 229 / 0.12);
@@ -503,7 +503,7 @@ function getProviderInfo(provider: string): ProviderInfo {
 .nimbus-logo-tile img {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-ui);
 }
 
 .nimbus-title {
@@ -522,7 +522,7 @@ function getProviderInfo(provider: string): ProviderInfo {
 
 /* ============ Card ============ */
 .nimbus-card {
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   padding: 1.75rem;
 }
 
@@ -551,7 +551,7 @@ function getProviderInfo(provider: string): ProviderInfo {
   font-size: 0.6875rem;
   font-weight: 500;
   padding: 0.05rem 0.45rem;
-  border-radius: 9999px;
+  border-radius: var(--radius-ui);
   color: var(--kawaii-muted);
   background: var(--kawaii-surface-soft);
   border: 1px solid var(--kawaii-line);
@@ -578,7 +578,7 @@ function getProviderInfo(provider: string): ProviderInfo {
 
 /* ============ Turnstile shell ============ */
 .nimbus-turnstile {
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface-soft);
   padding: 0.75rem;
@@ -599,7 +599,7 @@ function getProviderInfo(provider: string): ProviderInfo {
   color: var(--error);
   background: color-mix(in srgb, var(--error) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--error) 26%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius-ui);
   padding: 0.6rem 0.75rem;
 }
 
@@ -609,7 +609,7 @@ function getProviderInfo(provider: string): ProviderInfo {
 
 /* ============ Demo panel ============ */
 .nimbus-demo {
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface-soft);
   padding: 0.85rem;
@@ -631,7 +631,7 @@ function getProviderInfo(provider: string): ProviderInfo {
 
 .nimbus-demo-btn {
   padding: 0.35rem 0.75rem;
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   font-size: 0.75rem;
   font-weight: 600;
   color: #fff;

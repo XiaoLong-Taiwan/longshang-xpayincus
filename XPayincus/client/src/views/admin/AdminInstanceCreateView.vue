@@ -867,7 +867,7 @@ async function handleSubmit(): Promise<void> {
   justify-content: center;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-ui);
   color: var(--kawaii-primary);
   background: color-mix(in srgb, var(--kawaii-primary) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kawaii-primary) 28%, transparent);
@@ -885,7 +885,7 @@ async function handleSubmit(): Promise<void> {
   align-items: center;
   gap: 0.625rem;
   padding: 0.875rem 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface);
   cursor: pointer;

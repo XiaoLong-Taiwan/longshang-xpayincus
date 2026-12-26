@@ -276,6 +276,6 @@ watch(() => props.modelValue, (newVal) => {
 
 /* 确保轨道容器有圆角 */
 .slider-track-container {
-  border-radius: 9999px;
+  border-radius: var(--radius-ui);
 }
 </style>

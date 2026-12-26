@@ -168,7 +168,7 @@ void props.language
   justify-content: center;
   gap: 0.375rem;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   padding: 0.25rem 0.625rem;
   font-size: 0.75rem;
   font-weight: 700;
@@ -178,7 +178,7 @@ void props.language
 .turnstile-status-dot {
   width: 0.45rem;
   height: 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   background: currentColor;
 }
 

@@ -414,7 +414,7 @@ function handleLinkClick() {
 
 /* Brand -------------------------------------------------- */
 .nimbus-brand-logo {
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   object-fit: cover;
   background: linear-gradient(
     135deg,
@@ -463,7 +463,7 @@ function handleLinkClick() {
   justify-content: space-between;
   gap: 8px;
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-ui);
   font-family: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
   font-size: 0.6875rem;
   font-weight: 600;
@@ -501,7 +501,7 @@ function handleLinkClick() {
   align-items: center;
   gap: 11px;
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-ui);
   color: var(--kawaii-muted);
   font-size: 0.84375rem;
   font-weight: 520;
@@ -537,7 +537,7 @@ function handleLinkClick() {
   width: 3px;
   height: 18px;
   transform: translateY(-50%);
-  border-radius: 3px;
+  border-radius: var(--radius-ui);
   background: var(--kawaii-primary);
   opacity: 0;
   transition: opacity 160ms ease;
@@ -604,7 +604,7 @@ function handleLinkClick() {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 7px !important;
+  border-radius: var(--radius-ui) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

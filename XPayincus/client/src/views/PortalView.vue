@@ -586,7 +586,7 @@ onMounted(() => {
   align-items: center;
   gap: 0.5rem;
   padding: 0.4rem 0.85rem;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   border: 1px solid color-mix(in srgb, var(--kawaii-primary) 30%, var(--kawaii-line));
   background: color-mix(in srgb, var(--kawaii-primary) 8%, var(--kawaii-surface));
   color: var(--kawaii-primary-strong);
@@ -598,14 +598,14 @@ onMounted(() => {
   position: relative;
   width: 0.4rem;
   height: 0.4rem;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   background: var(--kawaii-primary);
 }
 .nimbus-eyebrow-dot::after {
   content: '';
   position: absolute;
   inset: -3px;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-primary);
   opacity: 0;
   animation: nimbus-eyebrow-ping 2.6s ease-out infinite;
@@ -651,7 +651,7 @@ onMounted(() => {
 }
 .nimbus-trust-chip {
   padding: 0.35rem 0.75rem;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface);
   color: var(--kawaii-muted);
@@ -669,7 +669,7 @@ onMounted(() => {
   gap: 0.5rem;
   height: 2.85rem;
   padding: 0 1.6rem;
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   font-size: 0.9rem;
   font-weight: 600;
   white-space: nowrap;
@@ -698,7 +698,7 @@ onMounted(() => {
   grid-template-columns: repeat(2, 1fr);
   gap: 1px;
   border: 1px solid var(--kawaii-line);
-  border-radius: 18px;
+  border-radius: var(--radius-ui);
   overflow: hidden;
   background: var(--kawaii-line);
 }
@@ -732,7 +732,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   padding: 1.75rem;
-  border-radius: 20px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface);
   box-shadow: var(--kawaii-shadow);
@@ -762,7 +762,7 @@ onMounted(() => {
 }
 .nimbus-choice-badge {
   padding: 0.3rem 0.6rem;
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface-soft);
   color: var(--kawaii-muted);
@@ -802,7 +802,7 @@ onMounted(() => {
   width: 0.4rem;
   height: 0.4rem;
   flex-shrink: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-ui);
   background: var(--kawaii-primary);
 }
 .nimbus-choice-action {
@@ -812,7 +812,7 @@ onMounted(() => {
   align-items: center;
   gap: 0.4rem;
   padding: 0.55rem 1.1rem;
-  border-radius: 10px;
+  border-radius: var(--radius-ui);
   background: var(--kawaii-primary);
   color: #fff;
   font-size: 0.82rem;
@@ -836,7 +836,7 @@ onMounted(() => {
   justify-content: center;
   width: 2.75rem;
   height: 2.75rem;
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   border: 1px solid color-mix(in srgb, var(--kawaii-primary) 22%, transparent);
   background: color-mix(in srgb, var(--kawaii-primary) 12%, var(--kawaii-surface));
   color: var(--kawaii-primary);
@@ -855,7 +855,7 @@ onMounted(() => {
   flex-direction: column;
   gap: 1rem;
   padding: 1.5rem;
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface);
 }
@@ -891,7 +891,7 @@ onMounted(() => {
 }
 .nimbus-plan-skeleton {
   height: 11rem;
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
 }
 .nimbus-plan-card {
   position: relative;
@@ -900,7 +900,7 @@ onMounted(() => {
   gap: 0.7rem;
   min-height: 11rem;
   padding: 1.5rem;
-  border-radius: 16px !important;
+  border-radius: var(--radius-ui) !important;
   border: 1px solid var(--kawaii-line) !important;
   background: var(--kawaii-surface) !important;
   box-shadow: none !important;
@@ -961,7 +961,7 @@ onMounted(() => {
 .nimbus-empty {
   grid-column: 1 / -1;
   padding: 2.5rem 1rem;
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   border: 1px dashed var(--kawaii-line-strong);
   text-align: center;
   font-size: 0.9rem;
@@ -972,7 +972,7 @@ onMounted(() => {
 .nimbus-cta-band {
   position: relative;
   overflow: hidden;
-  border-radius: 24px;
+  border-radius: var(--radius-ui);
   padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.5rem, 5vw, 4rem);
   /* 固定深靛蓝，双主题下白字对比稳定 */
   background: linear-gradient(135deg, #4f46e5 0%, #4338ca 52%, #3730a3 100%);

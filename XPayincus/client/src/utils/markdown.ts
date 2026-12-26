@@ -304,7 +304,7 @@ export const markdownStyles = `
 /* 图片 */
 .markdown-body img {
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
 }
 
 .markdown-body figure {
@@ -345,7 +345,7 @@ export const markdownStyles = `
 .markdown-body code {
   background: var(--bg-tertiary);
   padding: 0.2em 0.4em;
-  border-radius: 4px;
+  border-radius: var(--radius-ui);
   font-size: 0.9em;
   font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
 }
@@ -354,7 +354,7 @@ export const markdownStyles = `
 .markdown-body pre {
   background: var(--bg-tertiary);
   padding: 1em;
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   overflow-x: auto;
   margin: 1em 0;
   border: 1px solid var(--border-color);
@@ -433,7 +433,7 @@ export const markdownStyles = `
   font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
   background: var(--bg-tertiary);
   border: 1px solid var(--border-color);
-  border-radius: 4px;
+  border-radius: var(--radius-ui);
   box-shadow: 0 1px 0 var(--border-color);
 }
 
@@ -444,7 +444,7 @@ export const markdownStyles = `
   gap: 0.75rem;
   padding: 1rem;
   margin: 1rem 0;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-ui);
   border-width: 1px;
 }
 

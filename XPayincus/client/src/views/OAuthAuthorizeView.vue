@@ -259,7 +259,7 @@ onMounted(() => {
 }
 
 .nimbus-card {
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   padding: 1.75rem;
 }
 
@@ -274,7 +274,7 @@ onMounted(() => {
   height: 48px;
   display: grid;
   place-items: center;
-  border-radius: 14px;
+  border-radius: var(--radius-ui);
   margin: 0 auto;
 }
 
@@ -296,7 +296,7 @@ onMounted(() => {
 }
 
 .nimbus-consent-hint {
-  border-radius: 10px;
+  border-radius: var(--radius-ui);
   border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
   background: color-mix(in srgb, var(--warning) 10%, transparent);
   color: color-mix(in srgb, var(--warning) 82%, var(--kawaii-text));
@@ -317,7 +317,7 @@ onMounted(() => {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface-soft);
   padding: 0.75rem 0.85rem;
@@ -329,7 +329,7 @@ onMounted(() => {
   height: 22px;
   display: grid;
   place-items: center;
-  border-radius: 7px;
+  border-radius: var(--radius-ui);
   color: var(--kawaii-primary);
   background: color-mix(in srgb, var(--kawaii-primary) 14%, transparent);
 }
@@ -342,7 +342,7 @@ onMounted(() => {
 .nimbus-scope-badge {
   flex-shrink: 0;
   align-self: center;
-  border-radius: 9999px;
+  border-radius: var(--radius-ui);
   padding: 0.15rem 0.55rem;
   font-size: 0.6875rem;
   font-weight: 500;

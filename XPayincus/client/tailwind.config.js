@@ -45,6 +45,8 @@ const dangerRamp = {
   950: '#450a0a'
 }
 
+const uiRadius = 'var(--radius-ui)'
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -194,11 +196,14 @@ export default {
         '2xs': ['0.6875rem', { lineHeight: '1rem' }],
       },
       borderRadius: {
-        DEFAULT: '6px',
-        'lg': '8px',
-        'xl': '10px',
-        '2xl': '12px',
-        '3xl': '16px'
+        DEFAULT: uiRadius,
+        sm: uiRadius,
+        md: uiRadius,
+        lg: uiRadius,
+        xl: uiRadius,
+        '2xl': uiRadius,
+        '3xl': uiRadius,
+        full: uiRadius
       },
       boxShadow: {
         'sm': '0 1px 2px 0 rgb(0 0 0 / 0.05)',

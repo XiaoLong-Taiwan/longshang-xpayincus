@@ -1136,14 +1136,14 @@ onUnmounted(() => {
 /* 克制版空状态 */
 .market-empty {
   border: 1px dashed var(--kawaii-line-strong) !important;
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   padding: 36px 24px !important;
   text-align: center;
 }
 .market-empty-ic {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   background: var(--kawaii-surface-soft);
   padding: 10px;
   color: var(--kawaii-muted);

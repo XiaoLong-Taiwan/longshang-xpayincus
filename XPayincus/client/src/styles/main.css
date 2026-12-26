@@ -10,6 +10,7 @@
 
   /* 暗色主题变量 (默认) · Nimbus 深色（白色为主的暗面 + 靛蓝信号） */
   :root {
+    --radius-ui: 4px;
     --bg-primary: #08090c;
     --bg-secondary: #111319;
     --bg-tertiary: #171a21;
@@ -54,6 +55,11 @@
     transition: background-color 0.2s ease, color 0.2s ease;
   }
 
+  :where(button, input, select, textarea, fieldset, dialog, details, img, video, iframe, [role='button'], [role='switch']),
+  ::file-selector-button {
+    border-radius: var(--radius-ui);
+  }
+
   /* Linear 式标题字距收紧 */
   h1,
   h2,
@@ -94,6 +100,10 @@
 }
 
 @layer components {
+
+  input.form-input {
+    border-radius: var(--radius-ui);
+  }
 
   /* ============ 按钮 - Vercel 风格 ============ */
   .btn {
@@ -505,7 +515,7 @@
   @apply animate-spin;
   border: 2px solid transparent;
   border-top-color: currentColor;
-  border-radius: 50%;
+  border-radius: var(--radius-ui);
 }
 
 /* ============ 页面过渡动画 ============ */
@@ -1331,7 +1341,7 @@
 .modal-content,
 .kawaii-auth-card,
 .kawaii-page-header {
-  border-radius: 8px !important;
+  border-radius: var(--radius-ui) !important;
 }
 
 /* 9) 关闭花哨关键帧动画 */
@@ -1492,7 +1502,7 @@
     #3b82f6 80%, 
     transparent 100%
   );
-  border-radius: 1px;
+  border-radius: var(--radius-ui);
   animation: creating-scan 1.8s ease-in-out infinite;
   box-shadow: 0 0 8px rgba(59, 130, 246, 0.6), 0 0 16px rgba(59, 130, 246, 0.3);
 }
@@ -1554,7 +1564,7 @@
   appearance: none;
   width: 100%;
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-ui);
   outline: none;
   cursor: pointer;
 }
@@ -1572,7 +1582,7 @@
   appearance: none;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: var(--radius-ui);
   background: #fff;
   border: 2px solid #3b82f6;
   cursor: grab;
@@ -1595,7 +1605,7 @@
 .vercel-slider::-moz-range-thumb {
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: var(--radius-ui);
   background: #fff;
   border: 2px solid #3b82f6;
   cursor: grab;
@@ -1604,7 +1614,7 @@
 
 .vercel-slider::-moz-range-track {
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-ui);
 }
 
 .dark .vercel-slider::-moz-range-track {
@@ -1617,12 +1627,12 @@
 
 .dark .vercel-slider::-moz-range-progress {
   background: #3b82f6;
-  border-radius: 3px;
+  border-radius: var(--radius-ui);
 }
 
 .light .vercel-slider::-moz-range-progress {
   background: #3b82f6;
-  border-radius: 3px;
+  border-radius: var(--radius-ui);
 }
 
 /* 隐藏滚动条工具类 */

@@ -269,12 +269,12 @@ watch(
 
             <template v-else>
               <div v-if="activeTab === 'details'" class="space-y-5">
-                <div class="rounded-[28px] border border-themed bg-themed p-4 sm:rounded-[32px] sm:p-7">
+                <div class="rounded border border-themed bg-themed p-4 sm:p-7">
                   <div class="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)] lg:items-center">
                     <div class="flex justify-center">
                       <div class="relative flex h-36 w-36 items-center justify-center sm:h-48 sm:w-48">
-                        <div class="absolute inset-3 rounded-[1.5rem] bg-blue-500/10 blur-2xl sm:inset-4 sm:rounded-[2rem]" />
-                        <div class="relative flex h-28 w-28 items-center justify-center rounded-[1.5rem] border border-themed bg-themed-tertiary shadow-xl sm:h-36 sm:w-36 sm:rounded-[2rem]">
+                        <div class="absolute inset-3 rounded bg-blue-500/10 blur-2xl sm:inset-4" />
+                        <div class="relative flex h-28 w-28 items-center justify-center rounded border border-themed bg-themed-tertiary shadow-xl sm:h-36 sm:w-36">
                           <InstanceDisplayIcon
                             :badge-id="currentBadgeId"
                             :fallback-icon="props.fallbackIcon"
@@ -379,11 +379,11 @@ watch(
                   <article
                     v-for="ownership in sortedOwnerships"
                     :key="ownership.id"
-                    class="rounded-[20px] border p-3 sm:p-4 transition-colors"
+                    class="rounded border p-3 sm:p-4 transition-colors"
                     :class="getOwnershipCardClass(ownership)"
                   >
                     <div class="flex h-full items-start gap-3">
-                      <div class="shrink-0 rounded-[16px] border border-themed bg-themed-tertiary p-2 shadow-inner sm:rounded-[18px] sm:p-2.5">
+                      <div class="shrink-0 rounded border border-themed bg-themed-tertiary p-2 shadow-inner sm:p-2.5">
                         <BadgeImage
                           :badge-id="ownership.badgeId"
                           :alt="ownership.badgeLabel"

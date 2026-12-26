@@ -782,7 +782,7 @@ function riskToneClass(severity: string): string {
 .chart-bar {
   width: min(70%, 1.6rem);
   min-height: 0;
-  border-radius: 0.45rem 0.45rem 0 0;
+  border-radius: var(--radius-ui);
   background-image: linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0));
   transform-origin: bottom;
   transition: height 0.25s ease, opacity 0.15s ease;
@@ -848,7 +848,7 @@ function riskToneClass(severity: string): string {
   z-index: 10;
   transform: translateX(-50%);
   white-space: nowrap;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-ui);
   padding: 0.25rem 0.5rem;
   font-size: 0.75rem;
   line-height: 1rem;
@@ -884,7 +884,7 @@ function riskToneClass(severity: string): string {
   width: 0.625rem;
   height: 0.625rem;
   flex-shrink: 0;
-  border-radius: 0.1875rem;
+  border-radius: var(--radius-ui);
 }
 
 @media (prefers-reduced-motion: reduce) {

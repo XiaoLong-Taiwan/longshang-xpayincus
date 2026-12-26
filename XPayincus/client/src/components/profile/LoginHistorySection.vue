@@ -240,7 +240,7 @@ onMounted(loadRecords)
 
 <style scoped>
 .nimbus-section {
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   padding: 1.5rem;
 }
 

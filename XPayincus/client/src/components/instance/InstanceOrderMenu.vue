@@ -243,13 +243,13 @@ onBeforeUnmount(() => {
 .instance-order-trigger {
   height: 2rem;
   width: 2rem;
-  border-radius: 0.625rem;
+  border-radius: var(--radius-ui);
 }
 
 .instance-order-action {
   height: 1.75rem;
   width: 1.75rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-ui);
   background: transparent;
   border-color: transparent;
 }
@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
   gap: 0.25rem;
   overflow: hidden;
   border: 1px solid rgb(229 231 235);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-ui);
   background: rgb(255 255 255 / 0.96);
   box-shadow: 0 10px 26px rgb(15 23 42 / 0.1);
   opacity: 0;

@@ -1590,15 +1590,14 @@ function getWheelTextTransform(index: number, total: number): string {
               <div
                 v-for="particle in confettiParticles"
                 :key="particle.id"
-                class="absolute"
+                class="absolute rounded"
                 :style="{
                   left: `${particle.x}%`,
                   top: '-10%',
                   width: `${particle.size}px`,
                   height: `${particle.size}px`,
                   backgroundColor: particle.color,
-                  animationDelay: `${particle.delay}s`,
-                  borderRadius: Math.random() > 0.5 ? '50%' : '0'
+                  animationDelay: `${particle.delay}s`
                 }"
               ></div>
             </div>

@@ -72,8 +72,8 @@ const primaryActionLabel = computed(() =>
           </div>
 
           <div class="modal-body relative pt-4">
-            <div class="rounded-[32px] border border-themed bg-themed-tertiary p-6 text-center">
-              <div class="mx-auto flex h-32 w-32 items-center justify-center rounded-[28px] border border-blue-500/20 bg-gradient-to-br from-blue-500/10 via-cyan-500/10 to-transparent shadow-[0_0_40px_rgba(59,130,246,0.16)]">
+            <div class="rounded border border-themed bg-themed-tertiary p-6 text-center">
+              <div class="mx-auto flex h-32 w-32 items-center justify-center rounded border border-blue-500/20 bg-gradient-to-br from-blue-500/10 via-cyan-500/10 to-transparent shadow-[0_0_40px_rgba(59,130,246,0.16)]">
                 <BadgeImage
                   :badge-id="ownership.badgeId"
                   :alt="ownership.badgeLabel"

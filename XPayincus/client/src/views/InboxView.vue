@@ -439,7 +439,7 @@ watch(() => route.path, () => {
   display: inline-flex;
   align-items: center;
   padding: 0.0625rem 0.375rem;
-  border-radius: 0.3125rem;
+  border-radius: var(--radius-ui);
   font-size: 0.625rem;
   font-weight: 600;
   line-height: 1rem;

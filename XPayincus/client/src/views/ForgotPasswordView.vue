@@ -437,7 +437,7 @@ function backToEmail() {
   margin: 0 auto 0.9rem;
   display: grid;
   place-items: center;
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   background: var(--kawaii-surface);
   border: 1px solid var(--kawaii-line);
   box-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 10px 26px rgb(79 70 229 / 0.12);
@@ -446,7 +446,7 @@ function backToEmail() {
 .nimbus-logo-tile img {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-ui);
 }
 
 .nimbus-title {
@@ -490,7 +490,7 @@ function backToEmail() {
   height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--radius-ui);
   font-size: 0.75rem;
   font-weight: 600;
   border: 1px solid var(--kawaii-line-strong);
@@ -524,7 +524,7 @@ function backToEmail() {
 .nimbus-step-line {
   width: 32px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-ui);
   background: var(--kawaii-line-strong);
   transition: background 0.2s ease;
 }
@@ -535,7 +535,7 @@ function backToEmail() {
 
 /* ============ Card ============ */
 .nimbus-card {
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   padding: 1.75rem;
 }
 
@@ -575,7 +575,7 @@ function backToEmail() {
 
 /* ============ Turnstile shell ============ */
 .nimbus-turnstile {
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface-soft);
   padding: 0.75rem;
@@ -596,7 +596,7 @@ function backToEmail() {
   color: var(--error);
   background: color-mix(in srgb, var(--error) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--error) 26%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius-ui);
   padding: 0.6rem 0.75rem;
 }
 
@@ -606,7 +606,7 @@ function backToEmail() {
   color: var(--success);
   background: color-mix(in srgb, var(--success) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--success) 26%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius-ui);
   padding: 0.6rem 0.75rem;
 }
 

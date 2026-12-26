@@ -820,7 +820,7 @@ const close = () => {
 
 /* 彩色纸屑动画 */
 .confetti-particle {
-  border-radius: 2px;
+  border-radius: var(--radius-ui);
   animation: confetti-fall 3s ease-out forwards;
   top: -10px;
 }

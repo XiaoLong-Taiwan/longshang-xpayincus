@@ -87,7 +87,7 @@ useReveal(revealRoot)
   margin: -0.5rem auto 0;
   display: grid;
   place-items: center;
-  border-radius: 13px;
+  border-radius: var(--radius-ui);
   color: var(--kawaii-primary);
   background: color-mix(in srgb, var(--kawaii-primary) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--kawaii-primary) 22%, transparent);

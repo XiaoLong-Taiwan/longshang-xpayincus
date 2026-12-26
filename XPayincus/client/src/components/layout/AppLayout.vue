@@ -384,7 +384,7 @@ onUnmounted(() => {
   height: 32px;
   min-width: 32px;
   padding: 0 7px;
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   border: 1px solid transparent;
   color: var(--kawaii-muted) !important;
   transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;

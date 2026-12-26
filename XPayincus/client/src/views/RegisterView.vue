@@ -655,7 +655,7 @@ async function handleRegister(): Promise<void> {
   margin: 0 auto 0.9rem;
   display: grid;
   place-items: center;
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   background: var(--kawaii-surface);
   border: 1px solid var(--kawaii-line);
   box-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 10px 26px rgb(79 70 229 / 0.12);
@@ -664,7 +664,7 @@ async function handleRegister(): Promise<void> {
 .nimbus-logo-tile img {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-ui);
 }
 
 .nimbus-title {
@@ -683,7 +683,7 @@ async function handleRegister(): Promise<void> {
 
 /* ============ Card ============ */
 .nimbus-card {
-  border-radius: 16px;
+  border-radius: var(--radius-ui);
   padding: 1.75rem;
 }
 
@@ -707,7 +707,7 @@ async function handleRegister(): Promise<void> {
   height: 52px;
   display: grid;
   place-items: center;
-  border-radius: 14px;
+  border-radius: var(--radius-ui);
   margin-bottom: 0.25rem;
 }
 
@@ -729,7 +729,7 @@ async function handleRegister(): Promise<void> {
 .nimbus-spinner {
   width: 30px;
   height: 30px;
-  border-radius: 50%;
+  border-radius: var(--radius-ui);
   border: 3px solid var(--kawaii-line);
   border-top-color: var(--kawaii-primary);
   animation: nimbus-spin 0.8s linear infinite;
@@ -787,7 +787,7 @@ async function handleRegister(): Promise<void> {
 .nimbus-checkbox {
   height: 1rem;
   width: 1rem;
-  border-radius: 5px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line-strong);
   background: var(--kawaii-surface);
   accent-color: var(--kawaii-primary);
@@ -801,7 +801,7 @@ async function handleRegister(): Promise<void> {
 
 /* ============ Turnstile shell ============ */
 .nimbus-turnstile {
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   border: 1px solid var(--kawaii-line);
   background: var(--kawaii-surface-soft);
   padding: 0.75rem;
@@ -822,7 +822,7 @@ async function handleRegister(): Promise<void> {
   color: var(--error);
   background: color-mix(in srgb, var(--error) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--error) 26%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius-ui);
   padding: 0.6rem 0.75rem;
 }
 

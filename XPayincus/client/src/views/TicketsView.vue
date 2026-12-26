@@ -1567,7 +1567,7 @@ function formatDateShort(dateString: string) {
   align-items: center;
   gap: 0.375rem;
   padding: 0.125rem 0.5rem;
-  border-radius: 9999px;
+  border-radius: var(--radius-ui);
   font-size: 0.6875rem;
   font-weight: 500;
   line-height: 1.1rem;
@@ -1577,7 +1577,7 @@ function formatDateShort(dateString: string) {
 .nimbus-dot {
   width: 0.375rem;
   height: 0.375rem;
-  border-radius: 9999px;
+  border-radius: var(--radius-ui);
   background: currentColor;
   opacity: 0.7;
   flex: none;

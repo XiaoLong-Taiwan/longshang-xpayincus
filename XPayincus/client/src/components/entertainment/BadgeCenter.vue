@@ -495,7 +495,7 @@ watch(() => props.initialTab, value => {
           <article
             v-for="ownership in ownershipCards"
             :key="ownership.id"
-            class="relative overflow-visible rounded-[24px] border p-4"
+            class="relative overflow-visible rounded border p-4"
             :class="getOwnershipCardClass(ownership.applicationTarget)"
           >
             <div class="absolute inset-x-0 top-0 h-20 blur-3xl opacity-70" :class="getOwnershipGlowClass(ownership.applicationTarget)" />
@@ -516,7 +516,7 @@ watch(() => props.initialTab, value => {
               </div>
 
               <div class="flex items-center gap-3 min-w-0">
-                <div class="rounded-[18px] border border-themed bg-themed-tertiary p-2.5 shadow-inner">
+                <div class="rounded border border-themed bg-themed-tertiary p-2.5 shadow-inner">
                   <BadgeImage :badge-id="ownership.badgeId" :alt="ownership.badgeLabel" :size="72" variant="icon" />
                 </div>
 

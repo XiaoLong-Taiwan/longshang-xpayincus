@@ -80,7 +80,7 @@ void configStore.loadPublicConfig()
 
     <div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       <div
-        class="kawaii-footer-panel rounded-[32px] border p-6 shadow-sm sm:p-8"
+        class="kawaii-footer-panel rounded border p-6 shadow-sm sm:p-8"
       >
         <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div class="max-w-2xl">

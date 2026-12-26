@@ -877,7 +877,7 @@ function formatDate(dateStr: string | null | undefined): string {
 /* 图片 */
 .markdown-body img {
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
 }
 
 .markdown-body figure {
@@ -918,7 +918,7 @@ function formatDate(dateStr: string | null | undefined): string {
 .markdown-body code {
   background: var(--bg-tertiary);
   padding: 0.2em 0.4em;
-  border-radius: 4px;
+  border-radius: var(--radius-ui);
   font-size: 0.9em;
   font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
 }
@@ -927,7 +927,7 @@ function formatDate(dateStr: string | null | undefined): string {
 .markdown-body pre {
   background: var(--bg-tertiary);
   padding: 1em;
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   overflow-x: auto;
   margin: 1em 0;
   border: 1px solid var(--border-color);
@@ -996,7 +996,7 @@ function formatDate(dateStr: string | null | undefined): string {
   gap: 0.75rem;
   padding: 1rem;
   margin: 1rem 0;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-ui);
   border-width: 1px;
 }
 
