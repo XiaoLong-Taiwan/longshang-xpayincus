@@ -10,7 +10,7 @@
 
   /* 暗色主题变量 (默认) · Nimbus 深色（白色为主的暗面 + 靛蓝信号） */
   :root {
-    --radius-ui: 4px;
+    --radius-ui: 8px;
     --bg-primary: #08090c;
     --bg-secondary: #111319;
     --bg-tertiary: #171a21;

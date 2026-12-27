@@ -8,7 +8,7 @@
    ============================================================ */
 
 :root {
-  --radius-ui: 4px;
+  --radius-ui: 8px;
 
   /* VitePress tokens — light */
   --vp-c-brand-1: #0a6a61;
