@@ -31,4 +31,4 @@ install -m 600 -o node -g node /deployment/.env /run/incudal-backup/.env
 find /opt/incudal/server/certs -type d -exec chown node:node {} + -exec chmod 700 {} +
 find /opt/incudal/server/certs -type f -exec chown node:node {} + -exec chmod 600 {} +
 gosu node node dist/scripts/ensure-panel-certificate.js
-exec gosu node sh -eu -c 'pnpm exec prisma migrate deploy; exec node dist/app.js'
+exec gosu node sh -eu -c './node_modules/.bin/prisma migrate deploy; exec node dist/app.js'

@@ -155,7 +155,8 @@ assert.ok(
     startupCertificate.includes('readPanelCertificatePair(certPath, keyPath)') &&
     startupCertificate.includes('do not delete a partial pair to regenerate') &&
     startupCertificate.includes('process.exit(1)') &&
-    apiEntrypoint.indexOf('gosu node node dist/scripts/ensure-panel-certificate.js') < apiEntrypoint.indexOf('pnpm exec prisma migrate deploy'),
+    apiEntrypoint.includes("exec gosu node sh -eu -c './node_modules/.bin/prisma migrate deploy; exec node dist/app.js'") &&
+    apiEntrypoint.indexOf('gosu node node dist/scripts/ensure-panel-certificate.js') < apiEntrypoint.indexOf('./node_modules/.bin/prisma migrate deploy'),
   'Compose must reject missing, unreadable and invalid pairs as the API user before migrations and app startup'
 )
 

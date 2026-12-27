@@ -24,13 +24,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
     && apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 \
     && pg_dump --version | grep -E 'PostgreSQL\) 16\.' \
     && rm -rf /var/lib/apt/lists/*
-RUN corepack enable && corepack prepare pnpm@9.14.2 --activate
 WORKDIR /opt/incudal/app
 COPY --from=build /opt/incudal/app/package.json /opt/incudal/app/pnpm-lock.yaml /opt/incudal/app/pnpm-workspace.yaml ./
 COPY --from=build /opt/incudal/app/node_modules ./node_modules
 COPY --from=build /opt/incudal/app/server ./server
 COPY deploy/compose/api-entrypoint.sh /usr/local/bin/panel-api
-RUN install -d -m 700 -o node -g node /opt/incudal/server/certs /opt/incudal/config /opt/incudal/backups
+RUN test -x server/node_modules/.bin/prisma \
+    && install -d -m 700 -o node -g node /opt/incudal/server/certs /opt/incudal/config /opt/incudal/backups
 WORKDIR /opt/incudal/app/server
 ENTRYPOINT ["sh", "/usr/local/bin/panel-api"]
 

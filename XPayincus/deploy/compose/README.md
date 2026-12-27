@@ -38,7 +38,7 @@ OAuth 管理頁的供應商 callback 顯示為使用者 origin 下的 `/api/oaut
 | `origin-entrypoint.sh`、`edge-nginx.conf.template`、`tunnel-nginx.conf.template` | 選用入口的 hostname 產生與可信來源 IP 轉送 |
 | `https-proxy.conf.example` | 使用既有宿主 Nginx 的範例 |
 
-API 映像保留根 `node_modules` 的 pnpm store、`server/node_modules` 連結、已產生的 Prisma client 與 Prisma CLI；不要只複製 `server/dist/`。建置用的 `DATABASE_URL` 為無實際資料庫的佔位 URL，供 Prisma generate 載入設定；建置不執行 migration、不需要正式 DB 密碼。
+API 映像保留根 `node_modules` 的 pnpm store、`server/node_modules` 連結、已產生的 Prisma client 與 Prisma CLI；不要只複製 `server/dist/`。API 啟動時以封裝的 Prisma CLI 執行 migration，無須在執行期向 npm 下載套件管理器。建置用的 `DATABASE_URL` 為無實際資料庫的佔位 URL，供 Prisma generate 載入設定；建置不執行 migration、不需要正式 DB 密碼。
 
 Agent Release 首次被 manifest／安裝或更新下載請求使用時，API 會從已設定的可信 GitHub repository 按需下載 manifest 與雙架構 binary，全部通過版本、大小及 SHA-256 驗證後才原子發布。Compose 設定 `INCUDAL_AGENT_CACHE_DIR=/opt/incudal/config/agent-cache`，沿用既有 `./config` 持久掛載與 UID 1000 寫入權限，不需新增 volume；首次請求較慢且需連線 GitHub，後續 binary 由本地提供。每五分鐘按請求檢查最新 Release；探索 GitHub 失敗時可繼續使用已驗證快取，無效 manifest／資產不會被舊版繞過。原生部署可設定同一環境變數為服務帳號可寫的絕對目錄，預設為 `$XDG_CACHE_HOME/xpayincus-agent`（未設定 XDG 時為服務帳號的 `~/.cache/xpayincus-agent`）。快取按 repository、tag prefix 及版本分開，保留舊版供已發出的更新 URL 使用，目前不自動清除舊版。`INCUDAL_AGENT_RELEASE_DIR` 仍優先讀取手動／本機建置的完整資產，設定後不自動覆寫；無效本地 manifest 直接拒絕。安裝腳本 URL 仍為 `/api/agent/install.sh`；此快取改善後續資產下載，不能修正代理本身造成的腳本 404。
 
