@@ -21,18 +21,23 @@ binary=''
 sha256=''
 token_file=''
 assume_yes=''
+case "${1:-}" in
+  install|reinstall|update|local|status|logs) action="$1"; shift ;;
+esac
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --yes) assume_yes=1; shift ;;
     --action|--panel-url|--version|--binary|--sha256|--token-file)
       [ "$#" -ge 2 ] && [ -n "$2" ] || fail '參數缺少值'
       case "$1" in
-        --action) action="$2" ;; --panel-url) panel="$2" ;; --version) version="$2" ;;
+        --action) [ -z "$action" ] || fail '請只指定一個操作'; action="$2" ;;
+        --panel-url) panel="$2" ;; --version) version="$2" ;;
         --binary) binary="$2" ;; --sha256) sha256="$2" ;; --token-file) token_file="$2" ;;
       esac
       shift 2 ;;
     --help|-h)
-      printf '%s\n' 'agent-menu.sh [--action install|reinstall|update|local|status|logs] [--panel-url ORIGIN] [--version latest|vSemVer] [--binary FILE] [--sha256 HASH] [--token-file FILE] [--yes]' \
+      printf '%s\n' 'agent-menu.sh [install|reinstall|update|local|status|logs] [--panel-url ORIGIN] [--version latest|vSemVer] [--binary FILE] [--sha256 HASH] [--token-file FILE] [--yes]' \
+        '  仍可使用 --action ACTION；update 預設保留設定並更新至最新正式版。' \
         '  --sha256 HASH：僅適用 local；請提供可信來源的 64 位十六進位 SHA-256，以驗證本地 binary。'
       exit 0 ;;
     *) fail '未知參數' ;;

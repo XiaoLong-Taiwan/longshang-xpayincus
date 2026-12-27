@@ -152,6 +152,55 @@ class HostShortcutTests(unittest.TestCase):
         result = subprocess.run([BASH, '-n', shell_path(SOURCE)], capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_host_agent_update_forwards_only_reinstall_and_returns_installer_status(self):
+        payload = self.source.replace('[[ "$EUID" -ne 0 ]]', '[[ "${TEST_UID:-0}" -ne 0 ]]')
+        payload = payload.replace(
+            '\nmain "$@"', '\ndetect_system() { exit 99; }\nmain "$@"')
+        source = self.base / 'host-installer.sh'
+        source.write_text(payload, encoding='utf-8')
+        self.env.update(
+            HOST_INSTALLER=shell_path(source),
+            INCUDAL_AGENT_CONFIG_FILE=shell_path(self.base / 'agent.yaml'),
+            INCUDAL_AGENT_BIN=shell_path(self.base / 'agent'),
+            TMPDIR=shell_path(self.base),
+            INSTALLER='printf "installer:%s\\n" "$@" "$INCUDAL_CONFIG_FILE" "$INCUDAL_AGENT_BIN"\nexit 37\n')
+        config = self.base / 'agent.yaml'
+        config.write_text('panel_url: "https://panel.example.org"\nagent_id: test\nagent_secret: fixture\n', encoding='utf-8')
+        original = config.read_bytes()
+        self.tool('curl', '''target=''
+url=''
+printf '%s\\n' "$@" > "$TEST_BASE/curl-args"
+while (($#)); do
+    case "$1" in
+        -o) target="$2"; shift 2 ;;
+        https://*) url="$1"; shift ;;
+        *) shift ;;
+    esac
+done
+case "$url" in
+    */api/agent/install.sh) printf '%s' "$INSTALLER" > "$target" ;;
+    *) cp -- "$HOST_INSTALLER" "$target" ;;
+esac
+''')
+        result = self.run_script(self.wrapper, '--agent-update')
+        self.assertEqual(result.returncode, 37, result.stdout + result.stderr)
+        self.assertEqual([line for line in result.stdout.splitlines() if line.startswith('installer:')], [
+            'installer:--reinstall', 'installer:' + shell_path(config), 'installer:' + shell_path(self.base / 'agent')])
+        self.assertIn('https://panel.example.org/api/agent/install.sh', (self.base / 'curl-args').read_text())
+        self.assertEqual(config.read_bytes(), original)
+        self.assertFalse(list(self.base.glob('incudal-agent-installer.*')))
+
+        self.env['INSTALLER'] = ''
+        result = self.run_script(self.wrapper, '--agent-update')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('下載的 Agent 安裝器為空', result.stdout + result.stderr)
+        self.assertFalse(list(self.base.glob('incudal-agent-installer.*')))
+
+        result = self.run_script(self.wrapper, '--agent-update', '--yes')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('不接受其他參數', result.stdout + result.stderr)
+        self.assertNotIn('/api/agent/install.sh', (self.base / 'curl-args').read_text())
+
 
 class AgentMenuTests(unittest.TestCase):
     tool = HostShortcutTests.tool
@@ -236,6 +285,16 @@ class AgentMenuTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.installer_args(), ['--panel-url', 'https://new.example.org', '--token-file',
                                                 token, '--version', 'latest', '--yes'])
+
+    def test_positional_update_matches_existing_action_and_supports_fixed_version(self):
+        for args, version in [(['update'], 'latest'), (['update', '--version', 'v1.2.3'], 'v1.2.3')]:
+            with self.subTest(args=args):
+                result = self.run_menu(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.installer_args(), ['--reinstall', '--version', version])
+        result = self.run_menu('update', '--action', 'install')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('請只指定一個操作', result.stderr)
 
     def test_checksum_rejects_other_actions_before_download_or_status(self):
         for action in ['install', 'reinstall', 'update', 'status', 'logs']:

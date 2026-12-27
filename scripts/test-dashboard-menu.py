@@ -27,13 +27,13 @@ class DashboardTests(unittest.TestCase):
         self.entry.write_text(SOURCE.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
         self.env['CHILD_SCRIPT'] = 'printf "cwd:%s\\narg:%s\\n" "$PWD" "$*" >>"$CALLS"\nexit "$CHILD_STATUS"\n'
 
-    def run_entry(self, *args, substitution=False):
+    def run_entry(self, *args, substitution=False, cwd=None):
         command = [SUPPORT.BASH, '-c', 'cd -- "$TEST_CWD"; bash "$1" "${@:2}"',
                    'dashboard-test', SUPPORT.shell_path(self.entry), *args]
         if substitution:
             command = [SUPPORT.BASH, '-c', 'cd -- "$TEST_CWD"; bash <(/usr/bin/cat "$1") "${@:2}"',
                        'dashboard-test', SUPPORT.shell_path(self.entry), *args]
-        self.env['TEST_CWD'] = SUPPORT.shell_path(self.base)
+        self.env['TEST_CWD'] = SUPPORT.shell_path(cwd or self.base)
         result = subprocess.run(command, input='', capture_output=True, text=True, encoding='utf-8',
                                 env=self.env, cwd=self.base, timeout=20)
         self.assertEqual(list(self.scratch.iterdir()), [], result.stderr)
@@ -164,6 +164,22 @@ esac
         self.assertEqual((self.deployment / '.env').read_text(), 'private fixture')
         self.assertFalse((self.deployment / '.state').exists())
         self.assertFalse((self.deployment / '.bootstrap').exists())
+
+    @unittest.skipIf(os.name == 'nt', 'The current-deployment updater runs on Linux')
+    def test_short_update_uses_current_deployment_and_still_checks_its_config(self):
+        self.deployment_fixture()
+        for command in ['update', 'update-plan']:
+            with self.subTest(command=command):
+                self.log.unlink(missing_ok=True)
+                result = self.run_entry(command, cwd=self.deployment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('panel:' + command + '\n', self.calls())
+        self.log.unlink()
+        (self.deployment / '.env').unlink()
+        result = self.run_entry('update', cwd=self.deployment)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('缺少 .env', result.stderr)
+        self.assertNotIn('panel:', self.calls())
 
     def test_readonly_menu_through_top_entry_does_not_execute_local_panel(self):
         self.deployment_fixture()
@@ -407,7 +423,7 @@ esac
         for option in ['--help', '-h', 'help']:
             result = self.run_entry(option)
             self.assertEqual(result.returncode, 0, result.stderr)
-            for command in ['update DIRECTORY', 'update-plan DIRECTORY', 'doctor DIRECTORY',
+            for command in ['update [DIRECTORY]', 'update-plan [DIRECTORY]', 'doctor DIRECTORY',
                             'recover DIRECTORY', 'force-recreate DIRECTORY', '--retry-preflight', '--resume-up']:
                 self.assertIn(command, result.stdout)
         self.assertEqual(self.calls(), '')

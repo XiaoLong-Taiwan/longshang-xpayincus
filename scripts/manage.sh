@@ -7,8 +7,9 @@ fail() { printf '錯誤：%s\n' "$*" >&2; exit 1; }
 usage() {
   printf '%s\n' \
     'bash scripts/manage.sh                              數字選單' \
-    'bash scripts/manage.sh --dashboard [menu [DIRECTORY]|install DIRECTORY latest|...]' \
-    'bash scripts/manage.sh --agent [--action install|reinstall|update|local|status|logs ...]' \
+    'bash scripts/manage.sh dashboard [menu [DIRECTORY]|update [DIRECTORY]|install DIRECTORY latest|...]' \
+    'bash scripts/manage.sh agent [install|reinstall|update|local|status|logs ...]' \
+    '亦可使用 --dashboard 或 --agent。' \
     '路由後的參數原樣傳給子入口；不自動 sudo，Agent 安裝／更新需自行以 root 執行。'
 }
 work=''
@@ -59,7 +60,7 @@ run_menu() {
   bash "$entry" "$@"
 }
 case "${1:-}" in
-  --dashboard|--agent)
+  dashboard|agent|--dashboard|--agent)
     route="${1#--}"
     shift
     run_menu "$route" "$@"
@@ -67,9 +68,9 @@ case "${1:-}" in
     ;;
   --help|-h) usage; exit 0 ;;
   '') (($# == 0)) || fail '無效的空參數。' ;;
-  *) usage >&2; fail '未知參數；請使用 --dashboard 或 --agent。' ;;
+  *) usage >&2; fail '未知參數；請使用 dashboard 或 agent。' ;;
 esac
-{ exec 8<>/dev/tty; } 2>/dev/null || fail '數字選單需要可用的 /dev/tty；無終端請使用 --dashboard 或 --agent 加子入口參數。'
+{ exec 8<>/dev/tty; } 2>/dev/null || fail '數字選單需要可用的 /dev/tty；無終端請使用 dashboard 或 agent 加子入口參數。'
 while true; do
   printf '\nXPayincus\n1) Dashboard / Compose 選單\n2) Agent 選單\n0) 退出\n請選擇：' >&8
   IFS= read -r choice <&8 || exit 0

@@ -84,6 +84,8 @@ TOKEN 交換端點 `/api/agent/install-config/:token?bootstrap=1` 目前提供�
 
 根 `scripts/agent-menu.sh` 提供數字選單：安裝 Incus／ZFS 與 Agent、保留設定重裝、更新至最新穩定版、本機 binary 重裝、狀態及最近 100 行日誌。選單只下載面板 `/api/agent/install.sh`，實際初始化由 installer 執行；互動讀 `/dev/tty`，無控制終端則用參數。
 
+能取得新版宿主入口的 `incudal` 捷徑可執行 `sudo incudal --agent-update`。它會使用既有設定的 HTTPS 面板與認證，並在更新前要求確認。已有 Agent 的宿主也可使用下方的獨立入口。
+
 以下是 **main 來源樹入口，可能有尚未發布能力**。要固定版本，改用已確認含腳本且與面板相容的 tag／commit：
 
 ```bash
@@ -103,7 +105,7 @@ TOKEN 交換端點 `/api/agent/install-config/:token?bootstrap=1` 目前提供�
 ```bash
 bash /root/agent-menu.sh --action status
 bash /root/agent-menu.sh --action logs
-bash /root/agent-menu.sh --action update --version latest
+bash /root/agent-menu.sh update
 bash /root/agent-menu.sh --action reinstall --version v1.0.26
 bash /root/agent-menu.sh --action local --binary /root/build/incudal-agent \
   --sha256 '<可信的64位SHA256>'

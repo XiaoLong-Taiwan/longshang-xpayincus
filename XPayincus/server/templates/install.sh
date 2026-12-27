@@ -2622,18 +2622,26 @@ update_incudal_agent_from_config() {
     fi
 
     if [[ "$automatic" == "true" ]]; then
-        [[ "$panel_url" =~ ^https://([a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\])(:[0-9]{1,5})?/?$ ]] || return 1
-        local installer_file
-        installer_file=$(mktemp /tmp/incudal-agent-installer.XXXXXX) || return 1
-        if ! curl -q -fsS --proto '=https' --connect-timeout 10 --max-time 120 "${panel_url%/}/api/agent/install.sh" -o "$installer_file"; then
-            rm -f "$installer_file"
-            return 1
-        fi
-        local result=0
-        INCUDAL_CONFIG_FILE="$AGENT_CONFIG_FILE" INCUDAL_AGENT_BIN="$AGENT_BIN_PATH" \
-            bash "$installer_file" --reinstall || result=$?
-        rm -f "$installer_file"
-        return "$result"
+        (
+            [[ "$panel_url" =~ ^https://([a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\])(:[0-9]{1,5})?/?$ ]] || {
+                error 'Agent 設定中的面板網址須為 HTTPS origin。'
+                exit 1
+            }
+            local installer_file
+            installer_file=$(mktemp "${TMPDIR:-/tmp}/incudal-agent-installer.XXXXXX") || exit 1
+            trap 'rm -f -- "$installer_file"' EXIT
+            trap 'exit 130' INT
+            trap 'exit 143' TERM
+            curl -q -fsS --proto '=https' --connect-timeout 10 --max-time 120 \
+                "${panel_url%/}/api/agent/install.sh" -o "$installer_file" || exit 1
+            [[ -s "$installer_file" ]] && bash -n "$installer_file" || {
+                error '下載的 Agent 安裝器為空或 Bash 語法無效。'
+                exit 1
+            }
+            INCUDAL_CONFIG_FILE="$AGENT_CONFIG_FILE" INCUDAL_AGENT_BIN="$AGENT_BIN_PATH" \
+                bash "$installer_file" --reinstall
+        )
+        return $?
     fi
     prompt_agent_heartbeat_interval "$heartbeat_interval"
     run_incudal_agent_installer "$panel_url" "" "$agent_id" "$agent_secret" "$AGENT_HEARTBEAT_INTERVAL_SECONDS" "$AGENT_BINARY_URL" "$AGENT_BINARY_SHA256"
@@ -3909,6 +3917,15 @@ main() {
         exit 1
     fi
 
+    if [[ "${1:-}" == --agent-update ]]; then
+        if (($# != 1)); then
+            error '--agent-update 不接受其他參數。'
+            return 1
+        fi
+        update_incudal_agent_from_config true
+        return $?
+    fi
+
     # ---- 解析命令行参数（兼容非交互模式）----
     local ACTION="install"   # 默认动作为安装
     INSTALL_ASSUME_YES=false
@@ -4025,6 +4042,7 @@ main() {
                 echo "储存：INCUS_STORAGE_POOL、INCUS_STORAGE_DRIVER=auto|zfs|dir、INCUS_STORAGE_SIZE=10GiB"
                 echo "自动优先沿用 profile root、现有 default、名称排序首池；仅无池时新建，不清理磁盘"
                 echo "  --agent                 打开 Agent 安装 / 更新菜单"
+                echo "  --agent-update          由原面板更新 Agent，保留既有設定並在安裝前確認"
                 echo "  --install-shortcuts     僅修復 incudal / k 快捷入口，保留既有其他 k 命令"
                 echo "  --help, -h              显示帮助信息"
                 echo ""

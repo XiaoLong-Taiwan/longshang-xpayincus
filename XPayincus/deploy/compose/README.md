@@ -114,7 +114,30 @@ bash panel.sh setup https://pay.example.org https://admin.example.org admin@exam
 
 舊 `install DIRECTORY VERSION SHA256` 仍下載完整 Dashboard archive，但只取出部署檔；選單／latest 使用最小 bundle。可信 SHA 的最小 bundle 介面為 `install-bundle DIRECTORY VERSION SHA256`，顯式 bootstrap 檔案更新為 `update-bundle DIRECTORY VERSION SHA256`。不安裝 build source 或 `.env.example`。`.env`、`secrets/`、`certs/`、`tls/`、`data/`、`backups/`、`config/`、本機 `source/` 都不在更新清單內。部署目錄須為可信、同一操作帳號獨占寫入的 Linux 目錄；請從根 `panel.sh` 連結操作，不從 `.bootstrap/` 內直接執行。SHA256 保護封裝內容；映像依版本標籤選取，須信任 GHCR 發布者不覆寫標籤。
 
-從 v1.0.41 或更早的 bootstrap 部署首次切換至新映像名稱時，請先備份部署檔與資料庫。使用目標正式版的入口與最小 bundle SHA256 執行 `update-bundle DIRECTORY VERSION SHA256`，再用部署目錄內更新後的 `panel.sh up pull` 啟動。
+v1.0.42 起的標準部署可直接執行 `bash panel.sh update`。v1.0.41 的舊入口只接受原映像名稱，首次升級時，已由 bootstrap 管理的部署可在備份部署檔、私人設定及資料庫後，使用目標正式版的入口與最小 bundle SHA256。以下以 v1.0.44 為例，可換成已發布的較新正式版：
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  version=v1.0.44
+  deploy=/srv/incudal-panel
+  release="https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases/download/$version"
+  script="xpayincus-compose-$version.sh"
+  bundle="xpayincus-compose-$version.tar.gz"
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  cd "$work"
+  curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$script" "$release/$script"
+  curl -q -fsSL --proto '=https' --proto-redir '=https' -o SHA256SUMS "$release/SHA256SUMS"
+  awk -v name="$script" '$2 == name' SHA256SUMS | sha256sum --check --strict
+  bundle_sha=$(awk -v name="$bundle" '$2 == name { print $1 }' SHA256SUMS)
+  [[ "$bundle_sha" =~ ^[0-9a-f]{64}$ ]]
+  bash "$script" update-bundle "$deploy" "$version" "$bundle_sha"
+)
+```
+
+成功準備部署檔後，再從部署目錄執行 `bash panel.sh up pull`。如果先前的更新已留下失敗 journal，請先執行 `bash panel.sh recover`，依 `backupComplete` 與切換狀態選擇下節的恢復命令。此橋接命令適用於已存在 `.bootstrap/current` 的標準部署。
 
 宿主安全自主更新（需 Python 3.9 以上、Docker Buildx 及本版 `panel.sh`／`update.py`／`download.sh`／`operations.py`），在實際部署目錄執行：
 

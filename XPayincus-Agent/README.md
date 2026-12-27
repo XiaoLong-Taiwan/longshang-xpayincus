@@ -73,6 +73,8 @@ TOKEN 以 `/api/agent/install-config/:token?bootstrap=1` 兌換，目前嚴格�
 
 根 `scripts/agent-menu.sh` 提供 install、reinstall、update、local、status、logs 六個動作，可由統一管理入口呼叫或獨立執行。選單從指定面板取得 `/api/agent/install.sh`，實際宿主準備由 installer 執行。使用已審閱且與面板相容的版本；以下 **main 是來源樹入口，可能含尚未發布能力**，若要固定版本，改用已確認含此腳本的 Release tag／commit。
 
+能取得新版宿主入口的 `incudal` 捷徑可執行 `sudo incudal --agent-update`。它會由既有設定指定的 HTTPS 面板下載安裝器，保留設定與認證，並在重裝前要求確認。已有 Agent 的宿主也可使用下方的獨立入口。
+
 ```bash
 (
   umask 077
@@ -90,7 +92,7 @@ TOKEN 以 `/api/agent/install-config/:token?bootstrap=1` 兌換，目前嚴格�
 ```bash
 bash /root/agent-menu.sh --action status
 bash /root/agent-menu.sh --action logs
-bash /root/agent-menu.sh --action update --version latest
+bash /root/agent-menu.sh update
 bash /root/agent-menu.sh --action reinstall --version v1.0.26
 bash /root/agent-menu.sh --action local --binary /root/build/incudal-agent \
   --sha256 '<可信的64位SHA256>'

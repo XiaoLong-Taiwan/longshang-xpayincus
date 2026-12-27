@@ -113,6 +113,18 @@ exit "$FETCH_STATUS"
         for value in ['fetch:--proto\nfetch:=https', 'fetch:--proto-redir\nfetch:=https', '-q', '-fsSL', 'mode:700', 'child:latest']:
             self.assertIn(value, calls)
 
+    def test_positional_shortcuts_route_update_to_the_requested_component(self):
+        for route, args in [('dashboard', ['update', '/srv/panel space']), ('agent', ['update'])]:
+            with self.subTest(route=route):
+                self.log.unlink(missing_ok=True)
+                child = self.local_child(route)
+                result = self.run_entry(route, *args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('child:' + shell_path(child), self.calls())
+                for arg in args:
+                    self.assertIn('child:' + arg + '\n', self.calls())
+                self.assertNotIn('fetch:', self.calls())
+
     def test_wget_fallback(self):
         (self.bin / 'curl').unlink()
         self.fetcher('wget')
@@ -200,7 +212,7 @@ exit "$FETCH_STATUS"
                               encoding='utf-8', newline='\n')
         result = self.run_entry()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('--dashboard 或 --agent', result.stderr)
+        self.assertIn('dashboard 或 agent', result.stderr)
         self.assertEqual(self.calls(), '')
 
     def test_help_and_invalid_arguments_do_not_download(self):

@@ -90,7 +90,9 @@ bash deploy/compose/panel.sh up build
 
 ## 更新、強制修復與失敗恢復
 
-先核對 Release、相容性與磁碟空間，備份 DB、設定、金鑰及憑證。下列指令假設位於完整倉庫根；遠端入口也支援相同 Dashboard 參數。既有部署操作會執行目標目錄自己的 `panel.sh`，因此路徑必須由您管理且可信。
+先核對 Release、相容性與磁碟空間，備份 DB、設定、金鑰及憑證。既有標準 Compose 部署可在部署目錄執行 `bash panel.sh update`。已有 `incudal` 捷徑的 Agent 宿主可執行 `sudo incudal --agent-update`，使用既有面板來源與 Agent 設定，安裝前會請您確認。
+
+下列指令假設位於完整倉庫根。已下載 Dashboard 入口時，可從可信的部署目錄執行 `bash /path/to/dashboard.sh update`，或傳入部署絕對路徑；`update-plan` 也接受相同用法。既有部署操作會執行目標目錄自己的 `panel.sh`。統一入口同時接受 `bash scripts/manage.sh dashboard update /srv/incudal-panel` 與 `sudo bash scripts/manage.sh agent update`。
 
 | 操作 | 指令 | 行為 |
 | --- | --- | --- |
@@ -99,10 +101,10 @@ bash deploy/compose/panel.sh up build
 | Dashboard 一般更新 | `bash scripts/dashboard.sh update /srv/incudal-panel` | 固定官方 latest、核驗 SHA256、備份、持鎖更新與啟動 |
 | Dashboard 同版強制重建 | `bash scripts/dashboard.sh force-recreate /srv/incudal-panel` | 執行 `up pull --force-recreate`，重建目前釘選版本容器，會短暫停機；請先備份 |
 | 中斷狀態檢查 | `bash scripts/dashboard.sh recover /srv/incudal-panel` | 預設唯讀；判讀結果後才選 `--retry-preflight` 或 `--resume-up` |
-| Agent 一般更新 | `sudo bash scripts/agent-menu.sh --action update --version latest` | 保留設定與認證，驗證後更新 binary／unit |
+| Agent 一般更新 | `sudo bash scripts/agent-menu.sh update` | 保留設定與認證，驗證後更新 binary／unit |
 | Agent 同版強制修復 | `sudo bash scripts/agent-menu.sh --action reinstall --version v1.0.26` | 指定已發布版本重裝，可覆寫同版；沒有 `--force` |
 
-Dashboard `force-recreate` 不選新版、不跳過校驗，也不還原 DB。固定版本 `update DIRECTORY VERSION SHA256` 僅準備部署檔，完成後另行備份及 `up`，與無版本的自動更新不同。舊部署的 `panel.sh` 若沒有新指令，需先依 Compose 文件核對工具更新方式，不能只更新入口就推定舊核心支援。
+Dashboard `force-recreate` 不選新版、不跳過校驗，也不還原 DB。固定版本 `update DIRECTORY VERSION SHA256` 僅準備部署檔，請先備份再準備檔案及 `up`。v1.0.41 的 bootstrap 部署首次切換映像名稱，請使用目標正式版入口及 SHA256 橋接流程。[Compose 更新說明](XPayincus/deploy/compose/README.md)
 
 Agent 同版重裝不重做 Incus／ZFS 初始化、不兌換 TOKEN；面板授權自升級只接受較新相容版本，只更新 Agent binary。可信本地 binary 修復可用 `--action local --binary FILE --sha256 HASH`，HASH 須為可信來源 64 位 SHA256；本機模式不提供遠端 manifest 的防降版保障。
 
