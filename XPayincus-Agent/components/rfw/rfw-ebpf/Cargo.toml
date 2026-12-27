@@ -1,6 +1,6 @@
 [package]
 name = "rfw-ebpf"
-version = "1.0.44"
+version = "1.0.45"
 edition.workspace = true
 
 [dependencies]
