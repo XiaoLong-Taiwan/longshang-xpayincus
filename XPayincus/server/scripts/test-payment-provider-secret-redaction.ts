@@ -11,6 +11,7 @@ process.env.DATABASE_URL ||= 'postgresql://test:test@127.0.0.1:5432/xpayincus_te
 const {
   MASKED_PAYMENT_SECRET_VALUE,
   mergePaymentProviderConfigForUpdate,
+  normalizeEpayProductName,
   sanitizePaymentProviderForResponse,
   validatePaymentProviderFinancialInput
 } = await import('../src/db/payment-providers.js')
@@ -23,6 +24,7 @@ const rawConfig = {
   merchant_private_key: 'rsa-private-secret',
   platform_public_key: 'platform-public',
   api_key: 'heleket-secret',
+  productName: '雲端服務充值',
   methodFees: {
     alipay: { feeRate: 0.03 }
   }
@@ -43,7 +45,19 @@ assert.equal(sanitized.config.merchant_private_keyConfigured, true, 'merchant pr
 assert.equal(sanitized.config.api_key, '', 'API key must be redacted')
 assert.equal(sanitized.config.api_keyConfigured, true, 'API key configured flag missing')
 assert.equal(sanitized.config.platform_public_key, 'platform-public', 'public keys should remain visible')
+assert.equal(sanitized.config.productName, rawConfig.productName, 'Epay product name must remain visible to admins')
 assert.deepEqual(sanitized.config.methodFees, rawConfig.methodFees, 'non-secret config must remain visible')
+
+assert.equal(normalizeEpayProductName('  雲端服務充值  '), rawConfig.productName)
+assert.equal(normalizeEpayProductName(undefined), '')
+assert.equal(normalizeEpayProductName('   '), '')
+assert.equal(normalizeEpayProductName('雲'.repeat(100)), '雲'.repeat(100))
+for (const invalid of [42, null, '雲'.repeat(101), '雲\n端', '雲\u2028端', '雲\uD800端', '雲 & 端', '雲=端']) {
+  assert.equal(normalizeEpayProductName(invalid), null)
+}
+assert.equal(mergePaymentProviderConfigForUpdate({}, rawConfig, 'yipay').productName, rawConfig.productName)
+assert.equal(mergePaymentProviderConfigForUpdate({ productName: '' }, rawConfig, 'yipay').productName, '')
+assert.equal(mergePaymentProviderConfigForUpdate({}, rawConfig, 'antom').productName, undefined)
 
 const mergedFromEmpty = mergePaymentProviderConfigForUpdate(
   {
@@ -122,6 +136,8 @@ const invalidMaxAmount = validatePaymentProviderFinancialInput({
 assert.equal(invalidMaxAmount.valid, false, 'maxAmount below minAmount must be rejected')
 
 const routeSource = readFileSync(resolve(__dirname, '../src/routes/recharge.ts'), 'utf8')
+assert.ok(routeSource.includes("name: db.normalizeEpayProductName(config.productName) || '账户充值'"))
+assert.equal(routeSource.match(/await createRechargePayUrl\(/g)?.length, 2, 'recharge and repay must share the payment link builder')
 const adminProviderListIndex = routeSource.indexOf("app.get('/api/admin/payment-providers'")
 assert.notEqual(adminProviderListIndex, -1, 'admin payment provider list route not found')
 const nextRouteIndex = routeSource.indexOf("app.post('/api/admin/payment-providers'", adminProviderListIndex)

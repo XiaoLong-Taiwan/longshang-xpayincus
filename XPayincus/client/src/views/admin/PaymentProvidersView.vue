@@ -26,12 +26,7 @@ const formData = ref({
   id: 0,
   name: '',
   type: 'yipay',
-  config: {
-    apiurl: '',
-    pid: '',
-    platform_public_key: '',
-    merchant_private_key: ''
-  } as Record<string, unknown>,
+  config: getDefaultConfig('yipay', 'v2'),
   methods: [] as string[],
   minAmount: 1,
   maxAmount: null as number | null,
@@ -42,7 +37,18 @@ const formData = ref({
 
 const DEFAULT_YIPAY_METHODS = ['alipay', 'wxpay']
 const YIPAY_METHODS = ['alipay', 'wxpay', 'qqpay']
+const YIPAY_PRODUCT_NAME_MAX_LENGTH = 100
 const IMPLEMENTED_PROVIDER_TYPES = new Set(['yipay', 'heleket', 'antom', 'manual'])
+
+const yipayProductName = computed({
+  get() {
+    const value = formData.value.config.productName
+    return typeof value === 'string' ? value : ''
+  },
+  set(value: string) {
+    formData.value.config.productName = value
+  }
+})
 
 function getConfigMethodFees(config: Record<string, unknown>): Record<string, { feeRate?: number; feeFixed?: number }> {
   const raw = (config as any).methodFees
@@ -166,6 +172,7 @@ function getDefaultConfig(type: string, version?: string): Record<string, unknow
           version: 'v1',
           apiurl: '',
           pid: '',
+          productName: '',
           key: '',
           methodFees: {}
         }
@@ -174,6 +181,7 @@ function getDefaultConfig(type: string, version?: string): Record<string, unknow
         version: 'v2',
         apiurl: '',
         pid: '',
+        productName: '',
         platform_public_key: '',
         merchant_private_key: '',
         methodFees: {}
@@ -247,6 +255,13 @@ function handleProviderTypeChange(type: string) {
   formData.value.methods = getDefaultMethods(type)
 }
 
+function handleYipayVersionChange(version: string) {
+  formData.value.config = {
+    ...getDefaultConfig('yipay', version),
+    productName: yipayProductName.value
+  }
+}
+
 function openCreateModal() {
   isEditing.value = false
   formData.value = {
@@ -286,7 +301,7 @@ function openEditModal(provider: any) {
   showModal.value = true
 }
 
-function buildConfigForSave(): Record<string, unknown> {
+function buildConfigForSave(productName: string): Record<string, unknown> {
   if (formData.value.type !== 'yipay') {
     return formData.value.config
   }
@@ -310,6 +325,7 @@ function buildConfigForSave(): Record<string, unknown> {
 
   return {
     ...formData.value.config,
+    productName,
     methodFees
   }
 }
@@ -319,13 +335,20 @@ async function saveProvider() {
     toast.error(t('admin.paymentProviders.nameRequired'))
     return
   }
+
+  const productName = yipayProductName.value.trim()
+  if (formData.value.type === 'yipay' &&
+    (productName.length > YIPAY_PRODUCT_NAME_MAX_LENGTH || /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}&=]/u.test(productName))) {
+    toast.error(t('admin.paymentProviders.config.yipayProductNameInvalid', { max: YIPAY_PRODUCT_NAME_MAX_LENGTH }))
+    return
+  }
   
   modalLoading.value = true
   try {
     const data = {
       name: formData.value.name.trim(),
       type: formData.value.type,
-      config: buildConfigForSave(),
+      config: buildConfigForSave(productName),
       methods: formData.value.methods,
       minAmount: formData.value.minAmount,
       maxAmount: formData.value.maxAmount,
@@ -541,7 +564,7 @@ function togglePaymentMethod(method: string) {
                 <select 
                   v-model="(formData.config as any).version" 
                   class="input w-full"
-                  @change="formData.config = getDefaultConfig('yipay', (formData.config as any).version)"
+                  @change="handleYipayVersionChange(($event.target as HTMLSelectElement).value)"
                 >
                   <option value="v1">{{ $t('admin.paymentProviders.config.yipayVersionV1') }}</option>
                   <option value="v2">{{ $t('admin.paymentProviders.config.yipayVersionV2') }}</option>
@@ -562,6 +585,18 @@ function togglePaymentMethod(method: string) {
               <div>
                 <label class="label">{{ $t('admin.paymentProviders.config.pid') }} *</label>
                 <input v-model="(formData.config as any).pid" type="text" class="input w-full" :placeholder="$t('admin.paymentProviders.config.yipayPidPlaceholder')" />
+              </div>
+              <div>
+                <label class="label" for="yipay-product-name">{{ $t('admin.paymentProviders.config.yipayProductName') }}</label>
+                <input
+                  id="yipay-product-name"
+                  v-model="yipayProductName"
+                  type="text"
+                  class="input w-full"
+                  :maxlength="YIPAY_PRODUCT_NAME_MAX_LENGTH"
+                  aria-describedby="yipay-product-name-hint"
+                />
+                <p id="yipay-product-name-hint" class="text-xs text-themed-muted mt-1">{{ $t('admin.paymentProviders.config.yipayProductNameHint') }}</p>
               </div>
 
               <!-- V1 版本: MD5密钥 -->

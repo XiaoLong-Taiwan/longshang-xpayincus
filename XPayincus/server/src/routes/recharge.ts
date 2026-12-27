@@ -651,7 +651,7 @@ async function createRechargePayUrl(
     return epay.getPayLink({
       type: paymentMethod || 'alipay',
       out_trade_no: orderNo,
-      name: '账户充值',
+      name: db.normalizeEpayProductName(config.productName) || '账户充值',
       money: amount.toFixed(2),
       notify_url: urls.notifyUrl,
       return_url: urls.successUrl
@@ -782,12 +782,22 @@ async function validatePaymentProviderAdminInput(
     if (!methodFeesValidation.valid) {
       return { ...methodFeesValidation, config: normalizedConfig }
     }
-  }
 
-  if (providerType === 'yipay') {
     const { valid, error } = buildEpayConfig(normalizedConfig)
     if (!valid) {
       return { valid: false, error, config: normalizedConfig }
+    }
+
+    const productName = db.normalizeEpayProductName(normalizedConfig.productName)
+    if (productName === null) {
+      return {
+        valid: false,
+        error: '易支付商品名称须为不超过 100 字的单行文字，且不得包含 & 或 =',
+        config: normalizedConfig
+      }
+    }
+    if (normalizedConfig.productName !== undefined) {
+      normalizedConfig.productName = productName
     }
   }
 
@@ -2227,7 +2237,7 @@ export default async function rechargeRoutes(app: FastifyInstance): Promise<void
 
       const existingConfig = (existing.config as Record<string, unknown>) ?? {}
       const mergedConfig = input.config !== undefined
-        ? db.mergePaymentProviderConfigForUpdate(input.config, existingConfig)
+        ? db.mergePaymentProviderConfigForUpdate(input.config, existingConfig, existing.type)
         : existingConfig
       const mergedStatus = (input.status ?? existing.status) as 'active' | 'disabled' | 'testing'
       const validation = await validatePaymentProviderAdminInput(existing.type, mergedConfig, mergedStatus)

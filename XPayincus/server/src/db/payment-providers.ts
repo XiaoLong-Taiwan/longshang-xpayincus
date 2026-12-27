@@ -56,6 +56,19 @@ export interface NormalizedPaymentProviderFinancialInput {
 
 export const MASKED_PAYMENT_SECRET_VALUE = '__SECRET_SET__'
 
+const MAX_EPAY_PRODUCT_NAME_LENGTH = 100
+
+export function normalizeEpayProductName(value: unknown): string | null {
+  if (value === undefined) return ''
+  if (typeof value !== 'string') return null
+
+  const name = value.trim()
+  // 易支付使用 & 和 = 分隔请求参数。
+  return name.length <= MAX_EPAY_PRODUCT_NAME_LENGTH && !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}&=]/u.test(name)
+    ? name
+    : null
+}
+
 const PAYMENT_PROVIDER_SECRET_KEYS = new Set([
   'key',
   'api_key',
@@ -255,9 +268,14 @@ function maskProviderConfig(config: Record<string, unknown>): Record<string, unk
 
 export function mergePaymentProviderConfigForUpdate(
   nextConfig: Record<string, unknown>,
-  existingConfig: Record<string, unknown>
+  existingConfig: Record<string, unknown>,
+  providerType?: PaymentProviderType
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...nextConfig }
+
+  if (providerType === 'yipay' && !Object.hasOwn(nextConfig, 'productName') && Object.hasOwn(existingConfig, 'productName')) {
+    merged.productName = existingConfig.productName
+  }
 
   for (const key of PAYMENT_PROVIDER_SECRET_KEYS) {
     if (shouldPreserveSecretValue(nextConfig[key]) && hasExistingSecretValue(existingConfig[key])) {
