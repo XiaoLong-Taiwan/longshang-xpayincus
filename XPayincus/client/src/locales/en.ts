@@ -1,4 +1,6 @@
+import { en as orderCenter } from './orderCenter'
 export default {
+    orderCenter,
     listControls: { pagination: 'Pagination', total: '{count} records' },
     operations: {
         provisioningRetry: 'Retry provisioning', retrying: 'Retrying…', retrySuccess: 'Provisioning retry queued.', requestId: 'Request ID', provisioningRetryConfirm: 'Have you checked instance and remote resource ownership? Continue this task without repeating completed creation or billing.',

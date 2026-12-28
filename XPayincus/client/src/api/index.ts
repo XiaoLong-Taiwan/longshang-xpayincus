@@ -8,6 +8,15 @@ export type { InstanceHistory, InstanceMonitoringSample, InstanceMonitoringSnaps
 
 import type { LoginRequest, LoginResponse, RegisterRequest, RegisterResponse, UpdateUserResponse, GenerateInviteRequest, InviteListResponse, User, BadgeOverview, BadgeMultiDrawResponse, BadgeOwnership, BadgeCatalogItem, BadgeSeriesItem, UpdateUserRequest, Instance, InstanceWithDetails, InstanceStats, CreateInstanceRequest, CreateInstanceResponse, UpdateInstanceRequest, ChangeHostOptionsResponse, PortMapping, CreatePortMappingRequest, IpAddress, Ipv6Subnet, HostAgentStatusResponse, HostAgentInstallCommandResponse, HostAgentUpgradeRequestResponse, Snapshot, Backup, CreateSnapshotRequest, CreateBackupRequest, SnapshotPolicy, BackupPolicy, UpdateSnapshotPolicyRequest, UpdateBackupPolicyRequest, Host, HostWithDetails, AvailableHost, CreateHostRequest, UpdateHostRequest, Package, CreatePackageRequest, UpdatePackageRequest, SshKey, CreateSshKeyRequest, NotificationChannel, CreateNotificationChannelRequest, UpdateNotificationChannelRequest, UserOAuthBinding, HelpArticle, HostImagePolicy, SystemImage, Log, PaginatedResponse, Ticket, TicketMessage, TicketStatus, TicketObjectLink, TicketObjectLinkType, TicketSupportContext, TicketInternalNote, CreateTicketRequest, PaginatedTickets, PaginatedTicketMessages, TerminalSavedCommand, CreateTerminalSavedCommandRequest, UpdateTerminalSavedCommandRequest, TelegramBindingStatus, TelegramBindTokenResponse, UserInvite, UserInviteSummary, PublicApiScope, PublicApiScopeMetadata, PublicApiToken, CreatePublicApiTokenRequest, CreatePublicApiTokenResponse, OAuthProviderConsentResponse, OAuthProviderAuthorizeRequest, OAuthProviderAuthorizeResponse, OAuthProviderAuthorization, GiftCardListResponse, GiftCardRecord } from '@/types/api.js'
 
+export interface OrderFilters {
+  type?: string
+  status?: string
+  keyword?: string
+  instanceQuery?: string
+  createdFrom?: string
+  createdTo?: string
+}
+
 export type VipRuleType = 'user' | 'hosting'
 export type VipConditionMode = 'any' | 'all'
 export type UserVipMetric = 'totalRecharge' | 'totalConsume'
@@ -3134,7 +3143,7 @@ const api = {
         expiredAt?: string | null
         completedAt?: string | null
       }
-    }> => http.post(`/recharge/orders/${orderNo}/verify`),
+    }> => http.post(`/recharge/orders/${encodeURIComponent(orderNo)}/verify`),
 
     // 获取套餐方案列表
     getPackagePlans: (packageId: number): Promise<{
@@ -3698,7 +3707,9 @@ const api = {
   },
 
   orders: {
-    list: (params?: { page?: number; pageSize?: number; type?: string; status?: string }): Promise<{
+    exportCsv: (params: OrderFilters & { locale: string }): Promise<Blob> =>
+      http.get('/orders/export', { params, responseType: 'blob', timeout: TIMEOUT.LONG }),
+    list: (params?: OrderFilters & { page?: number; pageSize?: number }): Promise<{
       orders: Array<{
         id: string
         sourceType: 'recharge' | 'instance_billing'

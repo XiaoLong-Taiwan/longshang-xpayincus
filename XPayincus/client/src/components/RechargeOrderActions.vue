@@ -1,0 +1,30 @@
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import { isOrderExpired, type RechargePayment } from '@/composables/useRechargePayment'
+
+const { t } = useI18n()
+defineProps<{
+  payment: RechargePayment
+  orderNo: string
+  status: string
+  expiredAt: string | null
+  providerName?: string
+}>()
+</script>
+
+<template>
+  <div v-if="status === 'pending' || status === 'paid'" class="flex flex-wrap items-center gap-2" :aria-busy="payment.busyOrderNo === orderNo">
+    <template v-if="status === 'pending' && !isOrderExpired(expiredAt)">
+      <button class="btn btn-sm btn-primary" :disabled="!!payment.busyOrderNo" @click="payment.run('repay', orderNo, providerName)">
+        {{ payment.busyOrderNo === orderNo && payment.action === 'repay' ? t('common.processing') : t('operations.repay') }}
+      </button>
+      <button class="btn btn-sm btn-ghost text-rose-600" :disabled="!!payment.busyOrderNo" @click="payment.run('cancel', orderNo)">
+        {{ payment.busyOrderNo === orderNo && payment.action === 'cancel' ? t('common.processing') : t('operations.cancel') }}
+      </button>
+    </template>
+    <span v-else-if="status === 'pending'" class="text-sm text-rose-600">{{ t('wallet.orderExpired') }}</span>
+    <button class="btn btn-sm btn-secondary" :disabled="!!payment.busyOrderNo" @click="payment.run('verify', orderNo)">
+      {{ payment.busyOrderNo === orderNo && payment.action === 'verify' ? t('wallet.verifyingPayment') : t('orderCenter.verify') }}
+    </button>
+  </div>
+</template>

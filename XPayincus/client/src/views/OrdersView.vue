@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import api from '@/api'
+import ListPagination from '@/components/ListPagination.vue'
+import ManualPaymentModal from '@/components/ManualPaymentModal.vue'
+import RechargeOrderActions from '@/components/RechargeOrderActions.vue'
+import { useRechargePayment } from '@/composables/useRechargePayment'
+import { formatDate, formatMoney as formatAmount } from '@/utils/formatters'
 import { useI18n } from 'vue-i18n'
 import { useReveal } from '@/composables/useReveal'
 import { instanceDetailPath } from '@/utils/app-paths'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const revealRoot = ref<HTMLElement | null>(null)
 useReveal(revealRoot)
@@ -42,90 +47,64 @@ interface OrderItem {
   expiredAt: string | null
 }
 
-const allOrders = ref<OrderItem[]>([])
+const orders = ref<OrderItem[]>([])
+const selectedOrder = ref<OrderItem | null>(null)
+const page = ref(1)
+const pageSize = 10
+const total = ref(0)
+const type = ref('')
+const status = ref('')
 const keyword = ref('')
 const fromDate = ref('')
 const toDate = ref('')
 const instanceQuery = ref('')
-const loadedTotal = ref(0)
-const incomplete = ref(false)
-const paymentBusy = ref(false)
-const paymentInstructions = ref('')
-const paymentUrl = ref('')
-const paymentOrderNo = ref('')
-let detailSequence = 0
-let loadSequence = 0
-const filteredOrders = computed(() => allOrders.value.filter(order => {
-  const created = new Date(order.createdAt).getTime()
-  const instanceText = `${order.instance?.id || ''} ${order.instance?.name || ''} ${order.instance?.displayName || ''}`.toLowerCase()
-  return (!type.value || order.sourceType === type.value)
-    && (!status.value || order.rawStatus === status.value || order.status === status.value)
-    && order.orderNo.toLowerCase().includes(keyword.value.trim().toLowerCase())
-    && (!instanceQuery.value.trim() || instanceText.includes(instanceQuery.value.trim().toLowerCase()))
-    && (!fromDate.value || created >= new Date(`${fromDate.value}T00:00:00`).getTime())
-    && (!toDate.value || created <= new Date(`${toDate.value}T23:59:59.999`).getTime())
-}))
-const orders = computed(() => filteredOrders.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
-const selectedOrder = ref<OrderItem | null>(null)
 const loading = ref(false)
 const detailLoading = ref(false)
-const error = ref('')
-const page = ref(1)
-const pageSize = ref(10)
-const total = computed(() => filteredOrders.value.length)
-const type = ref('')
-const status = ref('')
+const exporting = ref(false)
+const listError = ref(false)
+const detailError = ref(false)
+const exportError = ref(false)
+const invalidDates = computed(() => !!fromDate.value && !!toDate.value && fromDate.value > toDate.value)
+let detailSequence = 0
+let loadSequence = 0
+let debounce: ReturnType<typeof setTimeout> | undefined
+let disposed = false
 
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
-
-const typeOptions = [
-  { value: '', label: '全部类型' },
-  { value: 'recharge', label: '余额充值' },
-  { value: 'instance_billing', label: '实例账单' }
-]
-
-const statusOptions = computed(() => {
-  if (type.value === 'instance_billing') {
-    return [
-      { value: '', label: '全部状态' },
-      { value: 'newPurchase', label: '新购' },
-      { value: 'renew', label: '续费' },
-      { value: 'upgrade', label: '升级' },
-      { value: 'downgrade', label: '降级' },
-      { value: 'refund', label: '退款' },
-      { value: 'transfer_fee', label: '转移手续费' }
-    ]
-  }
-
-  return [
-    { value: '', label: '全部状态' },
-    { value: 'pending', label: '待支付' },
-    { value: 'paid', label: '处理中' },
-    { value: 'completed', label: '已完成' },
-    { value: 'failed', label: '失败' },
-    { value: 'cancelled', label: '已取消' },
-    { value: 'refunded', label: '已退款' }
-  ]
+const payment = useRechargePayment(async orderNo => {
+  const current = selectedOrder.value
+  await Promise.all([loadOrders(), current?.orderNo === orderNo ? openDetail(current) : undefined])
 })
 
-function formatMoney(value: number | null | undefined): string {
-  return `¥${Number(value || 0).toFixed(2)}`
+const filters = computed(() => ({
+  type: type.value || undefined,
+  status: status.value || undefined,
+  keyword: keyword.value.trim() || undefined,
+  instanceQuery: instanceQuery.value.trim() || undefined,
+  createdFrom: fromDate.value ? new Date(`${fromDate.value}T00:00:00`).toISOString() : undefined,
+  createdTo: toDate.value ? new Date(`${toDate.value}T23:59:59.999`).toISOString() : undefined
+}))
+
+const billingTypes = ['newPurchase', 'renew', 'upgrade', 'downgrade', 'refund', 'transfer_fee']
+const rechargeStatuses = ['pending', 'paid', 'completed', 'failed', 'cancelled', 'refunded']
+const statusOptions = computed(() => type.value === 'instance_billing'
+  ? billingTypes.map(value => ({ value, label: t(`orderCenter.${value}`) }))
+  : rechargeStatuses.map(value => ({ value, label: payment.statusLabel(value) })))
+
+function formatMoney(value: number | null | undefined) {
+  return value == null ? '-' : `¥${formatAmount(value, locale.value)}`
 }
 
-function formatTime(value: string | null | undefined): string {
-  if (!value) return '-'
-  return new Date(value).toLocaleString('zh-CN', { hour12: false })
+function formatTime(value: string | null | undefined) {
+  return formatDate(value, locale.value)
 }
 
-function statusLabel(order: OrderItem): string {
-  const labels: Record<string, string> = {
-    completed: '已完成',
-    pending: '待处理',
-    failed: '失败',
-    cancelled: '已取消',
-    refunded: '已退款'
-  }
-  return labels[order.status] || order.rawStatus
+function statusLabel(order: OrderItem) {
+  return payment.statusLabel(order.sourceType === 'recharge' ? order.rawStatus : order.status)
+}
+
+function orderTitle(order: OrderItem) {
+  return order.sourceType === 'instance_billing' && billingTypes.includes(order.rawStatus)
+    ? t(`orderCenter.${order.rawStatus}`) : sourceLabel(order.sourceType)
 }
 
 function statusClass(statusValue: string): string {
@@ -137,7 +116,7 @@ function statusClass(statusValue: string): string {
 }
 
 function sourceLabel(sourceType: OrderSourceType): string {
-  return sourceType === 'recharge' ? '充值订单' : '实例账单'
+  return sourceType === 'recharge' ? t('orderCenter.recharge') : t('orderCenter.billing')
 }
 
 function instanceName(order: OrderItem): string {
@@ -145,73 +124,48 @@ function instanceName(order: OrderItem): string {
   return order.instance.displayName || order.instance.name
 }
 
-async function loadOrders() {
+async function loadOrders(): Promise<void> {
+  clearTimeout(debounce)
   const sequence = ++loadSequence
   loading.value = true
-  error.value = ''
-  incomplete.value = true
-  allOrders.value = []
-  loadedTotal.value = 0
-  page.value = 1
-  const unique = new Map<string, OrderItem>()
+  listError.value = false
+  exportError.value = false
   try {
-    for (let requestPage = 1; requestPage <= 50; requestPage++) {
-      const res = await api.orders.list({ page: requestPage, pageSize: 100 })
-      if (sequence !== loadSequence) return
-      loadedTotal.value = res.total
-      for (const order of res.orders as OrderItem[]) unique.set(order.id, order)
-      allOrders.value = [...unique.values()]
-      if (requestPage * 100 >= res.total || res.orders.length < 100) break
+    if (invalidDates.value) return
+    const res = await api.orders.list({ ...filters.value, page: page.value, pageSize })
+    if (sequence !== loadSequence) return
+    total.value = res.total
+    const lastPage = Math.max(1, Math.ceil(res.total / pageSize))
+    if (page.value > lastPage) {
+      page.value = lastPage
+      await loadOrders()
+      return
     }
-    incomplete.value = unique.size < loadedTotal.value
-  } catch (err: any) {
-    if (sequence === loadSequence) error.value = err?.message || t('operations.error')
+    orders.value = res.orders
+  } catch {
+    if (sequence === loadSequence) listError.value = true
   } finally {
     if (sequence === loadSequence) loading.value = false
   }
 }
 
-function exportOrders() {
-  const cell = (value: unknown) => {
-    let text = String(value ?? '')
-    if (/^\s*[=+@-]|^[\t\r\n]/.test(text)) text = `'${text}`
-    return `"${text.replace(/"/g, '""')}"`
-  }
-  const rows = [
-    [t('operations.keyword'), t('operations.type'), t('operations.status'), t('operations.price'), t('operations.instance'), t('operations.from')],
-    ...filteredOrders.value.map(order => [order.orderNo, order.sourceType, order.rawStatus, order.amount, instanceName(order), order.createdAt])
-  ]
-  const url = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = incomplete.value ? 'orders-partial.csv' : 'orders.csv'
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
-async function orderPayment(order: OrderItem, cancel = false) {
-  if (paymentBusy.value || (cancel && !window.confirm(t('operations.cancelConfirm')))) return
-  paymentBusy.value = true
-  paymentOrderNo.value = order.orderNo
-  paymentInstructions.value = ''
-  paymentUrl.value = ''
+async function exportOrders() {
+  if (exporting.value || loading.value || invalidDates.value) return
+  exporting.value = true
+  exportError.value = false
   try {
-    if (cancel) {
-      await api.billing.cancelRechargeOrder(order.orderNo)
-    } else {
-      const result = await api.billing.repayRechargeOrder(order.orderNo)
-      paymentInstructions.value = result.manualPayment?.instructions || ''
-      if (result.payUrl) {
-        const url = new URL(result.payUrl, window.location.origin)
-        if (url.protocol === 'https:' || url.protocol === 'http:') paymentUrl.value = url.href
-      }
-    }
-    await loadOrders()
-    if (selectedOrder.value?.id === order.id) await openDetail(order)
-  } catch (err: any) {
-    error.value = err?.message || t('operations.error')
+    const csv = await api.orders.exportCsv({ ...filters.value, locale: locale.value })
+    if (disposed) return
+    const url = URL.createObjectURL(csv)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'orders.csv'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch {
+    exportError.value = true
   } finally {
-    paymentBusy.value = false
+    exporting.value = false
   }
 }
 
@@ -219,18 +173,29 @@ async function openDetail(order: OrderItem) {
   const sequence = ++detailSequence
   selectedOrder.value = order
   detailLoading.value = true
+  detailError.value = false
   try {
     const res = await api.orders.detail(order.sourceType, order.sourceId)
-    if (sequence === detailSequence && selectedOrder.value?.id === order.id) selectedOrder.value = res.order as OrderItem
-  } catch (err: any) {
-    if (sequence === detailSequence) error.value = err?.message || t('operations.error')
+    if (sequence === detailSequence) selectedOrder.value = res.order
+  } catch {
+    if (sequence === detailSequence) detailError.value = true
   } finally {
     if (sequence === detailSequence) detailLoading.value = false
   }
 }
 
-function applyFilters() {
+function closeDetail() {
+  detailSequence++
+  selectedOrder.value = null
+}
+
+function applyFilters(delay = 0) {
+  clearTimeout(debounce)
+  ++loadSequence
   page.value = 1
+  loading.value = true
+  if (delay) debounce = setTimeout(loadOrders, delay)
+  else void loadOrders()
 }
 
 function clearFilters() {
@@ -244,71 +209,81 @@ function clearFilters() {
 }
 
 function goPage(nextPage: number) {
-  if (nextPage < 1 || nextPage > totalPages.value || nextPage === page.value) return
+  if (loading.value || nextPage < 1 || nextPage > Math.ceil(total.value / pageSize)) return
   page.value = nextPage
+  void loadOrders()
 }
 
 onMounted(loadOrders)
-onUnmounted(() => { loadSequence++; detailSequence++ })
+onUnmounted(() => {
+  disposed = true
+  clearTimeout(debounce)
+  loadSequence++
+  detailSequence++
+})
 </script>
 
 <template>
   <div ref="revealRoot" class="space-y-5 animate-fade-in">
     <header data-reveal class="page-header flex-col gap-4 sm:flex-row sm:items-center sm:gap-0">
       <div>
-        <h1 class="page-title">订单中心</h1>
-        <p class="page-description">查看充值订单、实例新购、续费和退款账单。</p>
+        <h1 class="page-title">{{ t('orderCenter.title') }}</h1>
+        <p class="page-description">{{ t('orderCenter.description') }}</p>
       </div>
       <button class="btn btn-secondary w-full justify-center gap-2 sm:w-auto" :disabled="loading" @click="loadOrders">
         <svg class="h-4 w-4" :class="{ 'animate-spin': loading }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-2.64-6.36" />
           <polyline points="21 3 21 9 15 9" />
         </svg>
-        刷新
+        {{ t('common.refresh') }}
       </button>
     </header>
 
-    <section class="space-y-3 rounded-xl border border-themed p-4">
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label class="text-sm">{{ t('operations.keyword') }}<input v-model="keyword" class="input w-full" @input="applyFilters" /></label>
-        <label class="text-sm">{{ t('operations.instanceSearch') }}<input v-model="instanceQuery" class="input w-full" @input="applyFilters" /></label>
-        <label class="text-sm">{{ t('operations.from') }}<input v-model="fromDate" type="date" class="input w-full" @change="applyFilters" /></label>
-        <label class="text-sm">{{ t('operations.to') }}<input v-model="toDate" type="date" class="input w-full" @change="applyFilters" /></label>
+    <form data-reveal class="nimbus-lift space-y-4 rounded-lg border border-themed bg-themed-surface p-4 shadow-sm" @submit.prevent="applyFilters()">
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label class="text-sm">{{ t('orderCenter.keyword') }}<input v-model="keyword" type="search" maxlength="128" class="input mt-1 w-full" @input="applyFilters(300)" /></label>
+        <label class="text-sm">{{ t('operations.instanceSearch') }}<input v-model="instanceQuery" type="search" maxlength="128" class="input mt-1 w-full" @input="applyFilters(300)" /></label>
+        <label class="text-sm">{{ t('wallet.type') }}
+          <select v-model="type" class="input mt-1 w-full" @change="status = ''; applyFilters()">
+            <option value="">{{ t('orderCenter.allTypes') }}</option>
+            <option value="recharge">{{ t('orderCenter.recharge') }}</option>
+            <option value="instance_billing">{{ t('orderCenter.billing') }}</option>
+          </select>
+        </label>
+        <label class="text-sm">{{ t('operations.from') }}<input v-model="fromDate" type="date" class="input mt-1 w-full" :aria-invalid="invalidDates" @change="applyFilters()" /></label>
+        <label class="text-sm">{{ t('operations.to') }}<input v-model="toDate" type="date" class="input mt-1 w-full" :aria-invalid="invalidDates" @change="applyFilters()" /></label>
+        <label class="text-sm">{{ t('common.status') }}
+          <select v-model="status" class="input mt-1 w-full" @change="applyFilters()">
+            <option value="">{{ t('orderCenter.allStatuses') }}</option>
+            <option v-for="item in statusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+          </select>
+        </label>
       </div>
-      <p class="text-sm text-themed-muted" role="status">{{ t(incomplete ? 'operations.incomplete' : 'operations.complete', { count: allOrders.length, total: loadedTotal }) }}</p>
-      <button class="btn btn-secondary" :disabled="loading || !filteredOrders.length" @click="exportOrders">{{ t('operations.export') }}</button>
-    </section>
-    <section data-reveal class="nimbus-lift rounded-xl border border-themed bg-themed-surface p-4 shadow-sm">
-      <div class="grid gap-3 md:grid-cols-[180px_180px_auto]">
-        <select v-model="type" class="input" @change="status = ''; applyFilters()">
-          <option v-for="item in typeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-        </select>
-        <select v-model="status" class="input" @change="applyFilters">
-          <option v-for="item in statusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-        </select>
-        <button class="btn btn-secondary justify-self-start" @click="clearFilters">重置</button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="btn btn-primary" :disabled="invalidDates || loading">{{ t('common.search') }}</button>
+        <button type="button" class="btn btn-secondary" @click="clearFilters">{{ t('common.reset') }}</button>
+        <button type="button" class="btn btn-secondary sm:ml-auto" :disabled="exporting || loading || listError || invalidDates || !total" @click="exportOrders">
+          {{ exporting ? t('orderCenter.exporting') : t('operations.export') }}
+        </button>
       </div>
-    </section>
+      <p v-if="invalidDates" role="alert" class="text-sm text-rose-600">{{ t('orderCenter.badDates') }}</p>
+      <p v-if="exportError" role="alert" class="text-sm text-rose-600">{{ t('orderCenter.exportFailed') }}</p>
+    </form>
 
-    <div v-if="error" class="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">
-      <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" />
-        <line x1="12" y1="8" x2="12" y2="12" />
-        <line x1="12" y1="16" x2="12.01" y2="16" />
-      </svg>
-      <span>{{ error }}</span>
-    </div>
-
-    <section data-reveal class="overflow-hidden rounded-xl border border-themed bg-themed-surface shadow-sm">
-      <div v-if="loading" class="p-10 text-center text-sm text-themed-muted">正在加载订单...</div>
+    <section v-show="!invalidDates" data-reveal class="overflow-hidden rounded-lg border border-themed bg-themed-surface shadow-sm">
+      <div v-if="loading" role="status" class="p-10 text-center text-sm text-themed-muted">{{ t('common.loading') }}</div>
+      <div v-else-if="listError" role="alert" class="flex flex-wrap items-center justify-center gap-3 p-6">
+        {{ t('orderCenter.loadFailed') }}
+        <button class="btn btn-secondary" @click="loadOrders">{{ t('common.retry') }}</button>
+      </div>
       <div v-else-if="orders.length === 0" class="flex flex-col items-center gap-3 px-6 py-14 text-center">
-        <div class="flex h-14 w-14 items-center justify-center rounded-2xl border border-themed bg-themed-secondary text-themed-muted">
+        <div class="flex h-14 w-14 items-center justify-center rounded-lg border border-themed bg-themed-secondary text-themed-muted">
           <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 4h11l3 3v13H5z" />
             <path d="M9 12h6M9 16h6M9 8h3" />
           </svg>
         </div>
-        <div class="text-sm text-themed-muted">暂无订单记录</div>
+        <div class="text-sm text-themed-muted">{{ t('orderCenter.empty') }}</div>
       </div>
       <div v-else class="space-y-3 p-4 lg:hidden">
         <div
@@ -318,130 +293,126 @@ onUnmounted(() => { loadSequence++; detailSequence++ })
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <div class="truncate text-sm font-semibold text-themed" :title="order.title">{{ order.title }}</div>
+              <div class="truncate text-sm font-semibold text-themed" :title="orderTitle(order)">{{ orderTitle(order) }}</div>
               <div class="mt-1 truncate font-mono text-xs text-themed-muted" :title="order.orderNo">{{ order.orderNo }}</div>
             </div>
-            <span :class="['inline-flex shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium', statusClass(order.status)]">
+            <span :class="['inline-flex shrink-0 rounded-lg border px-2 py-0.5 text-xs font-medium', statusClass(order.status)]">
               {{ statusLabel(order) }}
             </span>
           </div>
 
           <div class="mt-4 grid grid-cols-2 gap-2 text-sm">
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
-              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">类型</div>
+              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('wallet.type') }}</div>
               <div class="mt-1 truncate text-themed">{{ sourceLabel(order.sourceType) }}</div>
             </div>
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
-              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">金额</div>
+              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('wallet.amount') }}</div>
               <div class="mt-1 font-mono font-semibold tabular-nums text-themed">{{ formatMoney(order.amount) }}</div>
             </div>
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
-              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">关联实例</div>
+              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('operations.instance') }}</div>
               <div class="mt-1 truncate text-themed" :title="instanceName(order)">{{ instanceName(order) }}</div>
             </div>
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
-              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">时间</div>
+              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('wallet.time') }}</div>
               <div class="mt-1 text-xs text-themed">{{ formatTime(order.createdAt) }}</div>
             </div>
           </div>
 
           <div class="mt-4 flex justify-end">
-            <button class="btn btn-sm btn-secondary" @click="openDetail(order)">详情</button>
+            <button class="btn btn-sm btn-secondary max-w-full whitespace-normal" @click="openDetail(order)">{{ t('common.details') }}</button>
           </div>
         </div>
       </div>
-      <div v-if="orders.length > 0" class="hidden overflow-hidden lg:block">
+      <div v-if="!loading && !listError && orders.length > 0" class="hidden overflow-hidden lg:block">
         <table class="w-full table-fixed divide-y divide-themed">
           <thead class="bg-themed-tertiary">
             <tr class="text-left text-xs font-semibold uppercase tracking-wide text-themed-muted">
-              <th class="w-[25%] px-4 py-3">订单</th>
-              <th class="w-[12%] px-4 py-3">类型</th>
-              <th class="w-[11%] px-4 py-3">金额</th>
-              <th class="w-[11%] px-4 py-3">状态</th>
-              <th class="w-[17%] px-4 py-3">关联实例</th>
-              <th class="w-[16%] px-4 py-3">时间</th>
-              <th class="w-[8%] px-4 py-3 text-right">操作</th>
+              <th class="w-[22%] px-4 py-3">{{ t('orderCenter.order') }}</th>
+              <th class="w-[12%] px-4 py-3">{{ t('wallet.type') }}</th>
+              <th class="w-[11%] px-4 py-3">{{ t('wallet.amount') }}</th>
+              <th class="w-[11%] px-4 py-3">{{ t('common.status') }}</th>
+              <th class="w-[17%] px-4 py-3">{{ t('operations.instance') }}</th>
+              <th class="w-[16%] px-4 py-3">{{ t('wallet.time') }}</th>
+              <th class="w-[11%] px-4 py-3 text-right">{{ t('common.actions') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-themed">
             <tr v-for="order in orders" :key="order.id" class="text-sm transition-colors hover:bg-themed-hover">
               <td class="px-4 py-3">
-                <div class="truncate font-medium text-themed" :title="order.title">{{ order.title }}</div>
+                <div class="truncate font-medium text-themed" :title="orderTitle(order)">{{ orderTitle(order) }}</div>
                 <div class="truncate font-mono text-xs text-themed-muted" :title="order.orderNo">{{ order.orderNo }}</div>
               </td>
               <td class="px-4 py-3 text-themed-muted">
                 <div class="truncate">{{ sourceLabel(order.sourceType) }}</div>
               </td>
-              <td class="px-4 py-3 font-mono font-medium tabular-nums text-themed whitespace-nowrap">{{ formatMoney(order.amount) }}</td>
+              <td class="px-4 py-3 font-mono font-medium tabular-nums text-themed break-words">{{ formatMoney(order.amount) }}</td>
               <td class="px-4 py-3">
-                <span :class="['inline-flex max-w-full rounded-full border px-2 py-0.5 text-xs font-medium', statusClass(order.status)]">{{ statusLabel(order) }}</span>
+                <span :class="['inline-flex max-w-full rounded-lg border px-2 py-0.5 text-xs font-medium', statusClass(order.status)]">{{ statusLabel(order) }}</span>
               </td>
               <td class="px-4 py-3 text-themed-muted">
                 <div class="truncate" :title="instanceName(order)">{{ instanceName(order) }}</div>
               </td>
-              <td class="px-4 py-3 text-themed-muted whitespace-nowrap">{{ formatTime(order.createdAt) }}</td>
-              <td class="px-4 py-3 text-right whitespace-nowrap">
-                <button class="btn btn-sm btn-secondary" @click="openDetail(order)">详情</button>
+              <td class="px-4 py-3 text-themed-muted break-words">{{ formatTime(order.createdAt) }}</td>
+              <td class="px-2 py-3 text-right break-words">
+                <button class="btn btn-sm btn-secondary max-w-full whitespace-normal" @click="openDetail(order)">{{ t('common.details') }}</button>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <div class="flex flex-col items-stretch justify-between gap-3 border-t border-themed px-4 py-3 text-sm text-themed-muted sm:flex-row sm:items-center">
-        <span>共 <span class="font-mono tabular-nums text-themed">{{ total }}</span> 条记录</span>
-        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:flex">
-          <button class="btn btn-sm btn-secondary justify-center" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
-          <span class="min-w-[72px] text-center font-mono tabular-nums">{{ page }} / {{ totalPages }}</span>
-          <button class="btn btn-sm btn-secondary justify-center" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页</button>
-        </div>
-      </div>
+      <ListPagination v-if="!listError" class="border-t border-themed px-4" :page="page" :total="total"
+        :page-size="pageSize" :disabled="loading" @change="goPage" />
     </section>
 
-    <div v-if="selectedOrder" class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm" @click.self="selectedOrder = null">
-      <aside class="flex h-full w-full max-w-xl flex-col overflow-y-auto border-l border-themed bg-themed-surface shadow-2xl">
+    <div v-if="selectedOrder" class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm" @click.self="closeDetail">
+      <aside v-dialog-focus role="dialog" aria-modal="true" aria-labelledby="order-detail-title" @keydown.esc.stop="closeDetail"
+        class="flex h-full w-full max-w-xl flex-col overflow-y-auto rounded-lg border-l border-themed bg-themed-surface shadow-2xl">
         <div class="flex items-start justify-between gap-4 border-b border-themed bg-themed p-6">
           <div class="min-w-0">
-            <h2 class="truncate text-xl font-semibold text-themed">{{ selectedOrder.title }}</h2>
+            <h2 id="order-detail-title" class="truncate text-xl font-semibold text-themed">{{ orderTitle(selectedOrder) }}</h2>
             <p class="mt-1 truncate font-mono text-sm text-themed-muted">{{ selectedOrder.orderNo }}</p>
           </div>
-          <button class="btn btn-sm btn-secondary gap-1.5" @click="selectedOrder = null">
+          <button class="btn btn-sm btn-secondary gap-1.5" @click="closeDetail">
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
-            关闭
+            {{ t('common.close') }}
           </button>
         </div>
 
-        <div class="space-y-3 p-4">
-          <div v-if="selectedOrder.sourceType === 'recharge' && selectedOrder.rawStatus === 'pending'" class="flex flex-wrap gap-2">
-            <button class="btn btn-secondary" :disabled="paymentBusy" @click="orderPayment(selectedOrder)">{{ t('operations.repay') }}</button>
-            <button class="btn btn-secondary" :disabled="paymentBusy" @click="orderPayment(selectedOrder, true)">{{ t('operations.cancel') }}</button>
-          </div>
-          <a v-if="paymentUrl && paymentOrderNo === selectedOrder.orderNo" class="btn btn-primary" :href="paymentUrl" rel="noopener noreferrer">{{ t('operations.repay') }}</a>
-          <p v-if="paymentInstructions && paymentOrderNo === selectedOrder.orderNo" class="whitespace-pre-wrap break-words text-sm">{{ t('operations.manual') }}: {{ paymentInstructions }}</p>
-          <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+        <div v-if="detailLoading" role="status" class="p-6 text-sm text-themed-muted">{{ t('common.loading') }}</div>
+        <div v-else-if="detailError" role="alert" class="flex flex-wrap items-center gap-3 p-6">
+          {{ t('orderCenter.detailFailed') }}
+          <button class="btn btn-secondary" @click="openDetail(selectedOrder)">{{ t('common.retry') }}</button>
         </div>
-        <div v-if="detailLoading" class="p-6 text-sm text-themed-muted">正在加载详情...</div>
-        <dl v-else class="grid gap-px bg-themed-secondary p-px text-sm">
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">状态</dt><dd class="col-span-2 text-themed"><span :class="['inline-flex rounded-full border px-2 py-0.5 text-xs font-medium', statusClass(selectedOrder.status)]">{{ statusLabel(selectedOrder) }}</span></dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">金额</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.amount) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">实际到账</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ selectedOrder.actualAmount === null ? '-' : formatMoney(selectedOrder.actualAmount) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">手续费</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.fee) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">支付渠道</dt><dd class="col-span-2 text-themed">{{ selectedOrder.provider?.name || selectedOrder.paymentMethod || '-' }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">交易号</dt><dd class="col-span-2 break-all font-mono text-themed">{{ selectedOrder.tradeNo || '-' }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">关联实例</dt><dd class="col-span-2 text-themed"><RouterLink v-if="selectedOrder.instance" class="underline break-words" :to="instanceDetailPath(selectedOrder.instance.id)">{{ instanceName(selectedOrder) }}</RouterLink><span v-else>-</span></dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">账期</dt><dd class="col-span-2 text-themed">{{ selectedOrder.months ? `${selectedOrder.months} 个月` : '-' }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">开始时间</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.periodStart) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">结束时间</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.periodEnd) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">创建时间</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.createdAt) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">完成时间</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.completedAt) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">失败原因</dt><dd class="col-span-2 text-themed">{{ selectedOrder.failReason || '-' }}</dd></div>
-          <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">备注</dt><dd class="col-span-2 text-themed">{{ selectedOrder.remark || '-' }}</dd></div>
-        </dl>
+        <template v-else>
+          <RechargeOrderActions v-if="selectedOrder.sourceType === 'recharge'" class="p-4"
+            :payment="payment" :order-no="selectedOrder.orderNo" :status="selectedOrder.rawStatus"
+            :expired-at="selectedOrder.expiredAt" :provider-name="selectedOrder.provider?.name" />
+          <dl class="grid gap-px break-words bg-themed-secondary p-px text-sm">
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('common.status') }}</dt><dd class="col-span-2 text-themed"><span :class="['inline-flex rounded-lg border px-2 py-0.5 text-xs font-medium', statusClass(selectedOrder.status)]">{{ statusLabel(selectedOrder) }}</span></dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.amount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.amount) }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ selectedOrder.status === 'pending' ? t('wallet.estimatedAmount') : t('wallet.actualAmount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ selectedOrder.actualAmount === null ? '-' : formatMoney(selectedOrder.actualAmount) }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.feeNote') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.fee) }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.paymentChannel') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.provider?.name || (selectedOrder.paymentMethod === 'balance' ? t('wallet.currentBalance') : selectedOrder.paymentMethod) || '-' }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.tradeNo') }}</dt><dd class="col-span-2 break-all font-mono text-themed">{{ selectedOrder.tradeNo || '-' }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('operations.instance') }}</dt><dd class="col-span-2 text-themed"><RouterLink v-if="selectedOrder.instance" class="underline break-words" :to="instanceDetailPath(selectedOrder.instance.id)">{{ instanceName(selectedOrder) }}</RouterLink><span v-else>-</span></dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.period') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.months ? t('orderCenter.months', { months: selectedOrder.months }) : '-' }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.start') }}</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.periodStart) }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.end') }}</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.periodEnd) }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('common.createdAt') }}</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.createdAt) }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.completedAt') }}</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.completedAt) }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.failure') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.failReason || '-' }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.remark') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.remark || '-' }}</dd></div>
+          </dl>
+        </template>
       </aside>
     </div>
+    <ManualPaymentModal :payment="payment" />
   </div>
 </template>
 

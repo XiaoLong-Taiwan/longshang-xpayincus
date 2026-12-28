@@ -991,7 +991,9 @@ assert.ok(
     ordersViewSource.includes('class="w-full table-fixed divide-y divide-themed"') &&
     ordersViewSource.includes('class="rounded-lg border border-themed bg-themed-surface p-4 shadow-sm"') &&
     ordersViewSource.includes('@click="openDetail(order)"') &&
-    ordersViewSource.includes('class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:flex"') &&
+    ordersViewSource.includes('<ListPagination') &&
+    ordersViewSource.includes('@change="goPage"') &&
+    readRepoFile('client/src/components/ListPagination.vue').includes('class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:flex"') &&
     !ordersViewSource.includes('<div class="overflow-x-auto">') &&
     !ordersViewSource.includes('class="w-full min-w-[960px] table-fixed divide-y divide-themed"') &&
     !ordersViewSource.includes('<table class="min-w-full divide-y divide-themed"'),

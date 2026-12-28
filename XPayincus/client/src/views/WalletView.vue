@@ -2,6 +2,11 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
+import ListPagination from '@/components/ListPagination.vue'
+import ManualPaymentModal from '@/components/ManualPaymentModal.vue'
+import RechargeOrderActions from '@/components/RechargeOrderActions.vue'
+import { useRechargePayment, isOrderExpired } from '@/composables/useRechargePayment'
+import { formatMoney as formatAmount, formatDate as formatDateTime } from '@/utils/formatters'
 import RenewalForecast from '@/components/RenewalForecast.vue'
 import { readPurchaseDraft } from '@/utils/purchaseDraft'
 import { useAuthStore } from '@/stores/auth'
@@ -17,7 +22,7 @@ import { useReveal } from '@/composables/useReveal'
 const revealRoot = ref<HTMLElement | null>(null)
 useReveal(revealRoot)
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toast = useToast()
 const router = useRouter()
 const route = useRoute()
@@ -32,14 +37,6 @@ interface WalletMetric {
   label: string
   value: string
   tone: MetricTone
-}
-
-interface ManualPaymentInfo {
-  orderNo: string
-  payableAmount: number
-  actualAmount: number | null
-  providerName?: string | null
-  instructions: string
 }
 
 // 当前 TAB
@@ -89,8 +86,7 @@ const showTermsModal = ref(false)
 // 无退款确认
 const agreedToNoRefund = ref(false)
 const agreedToRechargeNotice = ref(false)
-const showManualPaymentModal = ref(false)
-const manualPaymentInfo = ref<ManualPaymentInfo | null>(null)
+const providersError = ref(false)
 let providersLoadSeq = 0
 
 // 充值记录
@@ -100,9 +96,12 @@ const recordsPage = ref(1)
 const recordsPageSize = ref(10)
 const recordsTotal = ref(0)
 
-// 操作加载状态
-const repayLoading = ref<string | null>(null)
-const cancelLoading = ref<string | null>(null)
+const recordsError = ref(false)
+let recordsSequence = 0
+let balanceSequence = 0
+const payment = useRechargePayment(async () => {
+  await Promise.all([loadBalance(), loadRecords()])
+})
 
 // AFF 推荐计划数据
 interface AffStatus {
@@ -197,16 +196,13 @@ const showLeaderboardModal = ref(false)
 const leaderboardLoading = ref(false)
 const leaderboard = ref<LeaderboardEntry[]>([])
 
-// 充值验证状态
-const verifyingRecharge = ref(false)
-
 onMounted(async () => {
   await configStore.loadPublicConfig()
   loadBalance()
   
   // 处理支付回调参数
   if (!configStore.freeSiteMode && route.query.recharge === 'success') {
-    const orderNo = route.query.out_trade_no as string
+    const orderNo = route.query.out_trade_no
     
     // 清除 URL 参数，避免刷新页面重复处理
     router.replace({ path: walletPath() })
@@ -214,9 +210,9 @@ onMounted(async () => {
     // 切换到充值记录标签页
     switchTab('records')
     
-    if (orderNo) {
+    if (typeof orderNo === 'string' && orderNo) {
       // 有订单号，主动查询易支付订单状态
-      await verifyRechargeOrder(orderNo)
+      await payment.run('verify', orderNo)
     } else {
       // 没有订单号，显示等待到账提示
       toast.info(t('wallet.verifyingPayment'))
@@ -227,52 +223,12 @@ onMounted(async () => {
   }
 })
 
-// 验证充值订单状态
-async function verifyRechargeOrder(orderNo: string) {
-  verifyingRecharge.value = true
-  try {
-    toast.info(t('wallet.verifyingPayment'))
-    
-    const res = await api.billing.verifyRechargeOrder(orderNo)
-    
-    if (res.verified && res.status === 'completed') {
-      // 支付成功，已到账
-      toast.success(t('wallet.rechargeSuccess'))
-      // 刷新余额
-      loadBalance()
-    } else if (res.status === 'pending') {
-      // 订单待支付，可能回调还没到
-      toast.info(t('wallet.paymentProcessing'))
-    } else if (res.status === 'failed') {
-      // 支付失败或金额异常
-      toast.error(res.message || t('wallet.verifyFailed'))
-    } else if (res.status === 'cancelled') {
-      // 订单已取消
-      toast.warning(t('wallet.orderCancelled'))
-    } else if (res.message && res.message.includes('不匹配')) {
-      // 金额不匹配
-      toast.error(t('wallet.amountMismatch'))
-    } else {
-      // 其他状态
-      toast.info(res.message || t('wallet.verifyingPayment'))
-    }
-    
-    // 刷新充值记录
-    loadRecords()
-  } catch (err: any) {
-    console.error('Verify recharge order failed:', err)
-    toast.error(t('wallet.verifyFailed'))
-    // 仍然刷新记录
-    loadRecords()
-  } finally {
-    verifyingRecharge.value = false
-  }
-}
-
 async function loadBalance() {
+  const seq = ++balanceSequence
   loading.value = true
   try {
     const res = await api.billing.getUserBalance()
+    if (seq !== balanceSequence) return
     balance.value = {
       ...balance.value,
       ...res.balance
@@ -280,7 +236,7 @@ async function loadBalance() {
   } catch (err: any) {
     console.error('Failed to load balance:', err)
   } finally {
-    loading.value = false
+    if (seq === balanceSequence) loading.value = false
   }
 }
 
@@ -310,6 +266,7 @@ function resetRechargeProviderSelection() {
 async function loadProviders() {
   const loadSeq = ++providersLoadSeq
   providersLoading.value = true
+  providersError.value = false
   resetRechargeProviderSelection()
   try {
     const res = await api.billing.getPaymentProviders()
@@ -323,6 +280,7 @@ async function loadProviders() {
     }
   } catch (err: any) {
     if (loadSeq === providersLoadSeq) {
+      providersError.value = true
       toast.error(t('wallet.loadProvidersFailed') + ': ' + err.message)
     }
   } finally {
@@ -352,63 +310,27 @@ watch(selectedProvider, (newProviderId) => {
 })
 
 async function loadRecords() {
+  const seq = ++recordsSequence
   recordsLoading.value = true
+  recordsError.value = false
   try {
     const res = await api.billing.getRechargeOrders({
       page: recordsPage.value,
       pageSize: recordsPageSize.value
     })
-    rechargeRecords.value = res.records || []
+    if (seq !== recordsSequence) return
+    rechargeRecords.value = res.records
     recordsTotal.value = res.total
-  } catch (err: any) {
-    toast.error(t('wallet.loadRecordsFailed') + ': ' + err.message)
+  } catch {
+    if (seq === recordsSequence) recordsError.value = true
   } finally {
-    recordsLoading.value = false
+    if (seq === recordsSequence) recordsLoading.value = false
   }
 }
 
-// 重新支付订单
-async function repayOrder(orderNo: string) {
-  repayLoading.value = orderNo
-  try {
-    const res = await api.billing.repayRechargeOrder(orderNo)
-    if (res.payUrl) {
-      toast.success(t('wallet.redirecting'))
-      const payUrl = res.payUrl
-      setTimeout(() => {
-        window.location.href = payUrl
-      }, 500)
-    } else if (res.manualPayment?.instructions) {
-      manualPaymentInfo.value = {
-        orderNo: res.order.orderNo,
-        payableAmount: res.order.payableAmount,
-        actualAmount: res.order.actualAmount,
-        providerName: null,
-        instructions: res.manualPayment.instructions
-      }
-      showManualPaymentModal.value = true
-    } else {
-      toast.error(t('wallet.noPayUrl'))
-    }
-  } catch (err: any) {
-    toast.error(t('wallet.repayFailed') + ': ' + err.message)
-  } finally {
-    repayLoading.value = null
-  }
-}
-
-// 取消订单
-async function cancelOrder(orderNo: string) {
-  cancelLoading.value = orderNo
-  try {
-    await api.billing.cancelRechargeOrder(orderNo)
-    toast.success(t('wallet.orderCancelled'))
-    loadRecords()
-  } catch (err: any) {
-    toast.error(t('wallet.cancelFailed') + ': ' + err.message)
-  } finally {
-    cancelLoading.value = null
-  }
+function goRecordsPage(page: number) {
+  recordsPage.value = page
+  void loadRecords()
 }
 
 function switchTab(tab: WalletTab) {
@@ -465,43 +387,11 @@ async function createRechargeOrder() {
     
     const res = await api.billing.createRechargeOrder(selectedProvider.value, rechargeAmount.value, paymentMethod)
     
-    // 如果有支付链接，跳转支付
-    if (res.payUrl) {
-      toast.success(t('wallet.redirecting'))
-      showRechargeModal.value = false
-      const payUrl = res.payUrl
-      setTimeout(() => {
-        window.location.href = payUrl
-      }, 500)
-      return
-    }
-
-    if (res.manualPayment?.instructions) {
-      manualPaymentInfo.value = {
-        orderNo: res.order.orderNo,
-        payableAmount: res.order.payableAmount,
-        actualAmount: res.order.actualAmount,
-        providerName: res.provider.name,
-        instructions: res.manualPayment.instructions
-      }
-      showRechargeModal.value = false
-      showManualPaymentModal.value = true
-      toast.success(t('wallet.manualPaymentCreated'))
-      if (activeTab.value === 'records') {
-        loadRecords()
-      }
-      return
-    }
-    
-    // 如果没有支付链接（如人工充值）
-    toast.success(t('wallet.orderCreated'))
     showRechargeModal.value = false
-    toast.info(`${t('wallet.orderNo')}: ${res.order.orderNo}`)
-    
-    // 刷新记录
-    if (activeTab.value === 'records') {
-      loadRecords()
-    }
+    payment.presentPayment(res, res.provider.name)
+    if (res.manualPayment?.instructions) toast.success(t('wallet.manualPaymentCreated'))
+    recordsPage.value = 1
+    await loadRecords()
   } catch (err: any) {
     toast.error(t('wallet.createOrderFailed') + ': ' + err.message)
   } finally {
@@ -510,11 +400,11 @@ async function createRechargeOrder() {
 }
 
 function formatMoney(amount: number): string {
-  return `¥${amount.toFixed(2)}`
+  return `¥${formatAmount(amount, locale.value)}`
 }
 
 function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleString()
+  return formatDateTime(dateStr, locale.value)
 }
 
 function getLogTypeName(type: string): string {
@@ -528,21 +418,9 @@ function getLogTypeName(type: string): string {
     transfer_refund: t('wallet.logTypes.transferRefund'),
     hosting_withdraw: t('wallet.logTypes.hostingWithdraw'),
     hosting_deduction: t('wallet.logTypes.hostingDeduction'),
-    invite_generate: '生成邀请码'
+    invite_generate: t('orderCenter.invite')
   }
   return map[type] || type
-}
-
-function getStatusName(status: string): string {
-  const map: Record<string, string> = {
-    pending: t('wallet.status.pending'),
-    paid: t('wallet.status.paid'),
-    completed: t('wallet.status.completed'),
-    failed: t('wallet.status.failed'),
-    cancelled: t('wallet.status.cancelled'),
-    refunded: t('wallet.status.refunded')
-  }
-  return map[status] || status
 }
 
 function getPaymentMethodName(method: string): string {
@@ -584,12 +462,6 @@ function getRechargeCreditLabelKey(status: string): string {
 
 function getRechargeGatewayStatusText(rec: any): string {
   return rec.status === 'pending' && rec.gatewayStatusDescription ? rec.gatewayStatusDescription : ''
-}
-
-// 检查订单是否已过期
-function isOrderExpired(expiredAt: string | null): boolean {
-  if (!expiredAt) return false
-  return new Date(expiredAt) < new Date()
 }
 
 function getTagClass(tone: MetricTone): string {
@@ -675,7 +547,6 @@ function getWithdrawalStatusTagClass(status: string): string {
 }
 
 const logsTotalPages = computed(() => Math.ceil(logsTotal.value / logsPageSize.value))
-const recordsTotalPages = computed(() => Math.ceil(recordsTotal.value / recordsPageSize.value))
 const selectedProviderInfo = computed(() => providers.value.find(p => p.id === selectedProvider.value))
 function getSelectedPaymentMethodForProvider(provider: any): string {
   if (!provider || provider.type === 'heleket') return ''
@@ -1256,7 +1127,7 @@ function formatAmount() {
               <div class="mt-2 text-sm text-themed-muted">
                 {{ $t('common.total') }} {{ recordsTotal }} {{ $t('common.items') }}
               </div>
-              <div v-if="verifyingRecharge" :class="['mt-4 inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium', getTagClass('blue')]">
+              <div v-if="payment.action === 'verify'" :class="['mt-4 inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium', getTagClass('blue')]">
                 {{ $t('wallet.verifyingPayment') }}
               </div>
             </div>
@@ -1298,6 +1169,10 @@ function formatAmount() {
         <div v-if="recordsLoading" class="p-8 text-center text-themed-muted">
           {{ $t('common.loading') }}...
         </div>
+        <div v-else-if="recordsError" role="alert" class="flex flex-wrap items-center justify-center gap-3 p-6">
+          {{ t('wallet.loadRecordsFailed') }}
+          <button class="btn btn-secondary" @click="loadRecords">{{ t('common.retry') }}</button>
+        </div>
         <div v-else-if="rechargeRecords.length === 0" class="p-12 text-center">
           <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-themed bg-themed-secondary">
             <svg class="h-7 w-7 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1307,7 +1182,7 @@ function formatAmount() {
           <p class="text-themed-secondary">{{ $t('wallet.noRecords') }}</p>
         </div>
         <div v-else>
-          <div class="hidden grid-cols-[minmax(0,1fr)_110px_150px_110px_188px_auto] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
+          <div class="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
             <div>{{ $t('wallet.orderNo') }}</div>
             <div>{{ $t('wallet.amount') }}</div>
             <div>{{ $t('wallet.paymentChannel') }}</div>
@@ -1320,7 +1195,7 @@ function formatAmount() {
             <div
               v-for="rec in rechargeRecords"
               :key="rec.id"
-              class="grid gap-4 px-5 py-5 transition-colors hover:bg-themed-hover sm:px-6 lg:grid-cols-[minmax(0,1fr)_110px_150px_110px_188px_auto] lg:items-center lg:py-3.5"
+              class="grid gap-5 break-words px-5 py-5 transition-colors hover:bg-themed-hover sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] lg:items-center lg:py-3.5"
             >
               <div class="min-w-0">
                 <div class="lg:hidden">
@@ -1379,7 +1254,7 @@ function formatAmount() {
                   {{ $t('wallet.statusLabel') }}
                 </div>
                 <span :class="['inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium', getStatusTagClass(rec.status)]">
-                  {{ getStatusName(rec.status) }}
+                  {{ payment.statusLabel(rec.status) }}
                 </span>
                 <div v-if="getRechargeGatewayStatusText(rec)" class="mt-1 text-xs text-themed-muted">
                   {{ getRechargeGatewayStatusText(rec) }}
@@ -1398,59 +1273,12 @@ function formatAmount() {
                 </div>
               </div>
 
-              <div class="flex flex-wrap gap-2 lg:justify-end">
-                <template v-if="rec.status === 'pending' && !isOrderExpired(rec.expiredAt)">
-                  <button
-                    class="btn btn-sm btn-primary"
-                    :disabled="repayLoading === rec.orderNo"
-                    @click="repayOrder(rec.orderNo)"
-                  >
-                    {{ repayLoading === rec.orderNo ? $t('common.processing') : $t('wallet.pay') }}
-                  </button>
-                  <button
-                    class="btn btn-sm btn-ghost text-red-500 hover:bg-red-500/10"
-                    :disabled="cancelLoading === rec.orderNo"
-                    @click="cancelOrder(rec.orderNo)"
-                  >
-                    {{ cancelLoading === rec.orderNo ? $t('common.processing') : $t('wallet.void') }}
-                  </button>
-                </template>
-                <template v-else-if="rec.status === 'pending' && isOrderExpired(rec.expiredAt)">
-                  <span :class="['inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-medium', getTagClass('rose')]">
-                    {{ $t('wallet.orderExpired') }}
-                  </span>
-                </template>
-                <template v-else>
-                  <span class="text-sm text-themed-muted">-</span>
-                </template>
-              </div>
+              <RechargeOrderActions :payment="payment" :order-no="rec.orderNo" :status="rec.status"
+                :expired-at="rec.expiredAt" :provider-name="rec.provider?.name" />
             </div>
           </div>
-
-          <div v-if="recordsTotalPages > 1" class="flex flex-col gap-3 border-t border-themed px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <span class="text-sm text-themed-muted">
-              {{ $t('common.total') }} {{ recordsTotal }} {{ $t('common.items') }}
-            </span>
-            <div class="flex items-center gap-2">
-              <button
-                class="btn btn-sm btn-ghost"
-                :disabled="recordsPage <= 1"
-                @click="recordsPage--; loadRecords()"
-              >
-                {{ $t('common.prevPage') }}
-              </button>
-              <span class="rounded-full border border-themed px-3 py-1.5 text-sm text-themed-muted">
-                {{ recordsPage }} / {{ recordsTotalPages }}
-              </span>
-              <button
-                class="btn btn-sm btn-ghost"
-                :disabled="recordsPage >= recordsTotalPages"
-                @click="recordsPage++; loadRecords()"
-              >
-                {{ $t('common.nextPage') }}
-              </button>
-            </div>
-          </div>
+          <ListPagination class="border-t border-themed px-5" :page="recordsPage" :page-size="recordsPageSize"
+            :total="recordsTotal" :disabled="recordsLoading || !!payment.busyOrderNo" @change="goRecordsPage" />
         </div>
       </div>
     </div>
@@ -1872,7 +1700,8 @@ function formatAmount() {
     <!-- 充值弹窗 -->
     <Teleport to="body">
       <div v-if="showRechargeModal && !configStore.freeSiteMode" class="modal-overlay" @click.self="showRechargeModal = false">
-        <div class="modal-content max-w-md">
+        <div v-dialog-focus role="dialog" aria-modal="true" :aria-label="t('wallet.recharge')"
+          class="modal-content max-w-md" @keydown.esc.stop="showRechargeModal = false">
           <!-- 头部 -->
           <div class="modal-header">
             <div class="flex items-center gap-3">
@@ -1886,7 +1715,7 @@ function formatAmount() {
                 <p class="text-xs text-themed-muted">{{ $t('wallet.description') }}</p>
               </div>
             </div>
-            <button class="btn btn-ghost btn-sm rounded-full" @click="showRechargeModal = false">
+            <button :aria-label="t('common.close')" class="btn btn-ghost btn-sm rounded-lg" @click="showRechargeModal = false">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -1907,7 +1736,8 @@ function formatAmount() {
                 </span>
               </div>
               <div v-else-if="providers.length === 0" class="rounded-lg border border-themed bg-themed-secondary p-4 text-center text-sm text-themed-muted">
-                {{ $t('wallet.noProviders') }}
+                {{ providersError ? t('wallet.loadProvidersFailed') : t('wallet.noProviders') }}
+                <button class="btn btn-sm btn-secondary" @click="loadProviders">{{ t('common.retry') }}</button>
               </div>
               <div v-else class="grid grid-cols-2 gap-3">
                 <button
@@ -2100,58 +1930,7 @@ function formatAmount() {
       </div>
     </Teleport>
 
-    <!-- 人工充值付款说明 -->
-    <Teleport to="body">
-      <div v-if="showManualPaymentModal && manualPaymentInfo" class="modal-overlay" @click.self="showManualPaymentModal = false">
-        <div class="modal-content max-w-lg">
-          <div class="modal-header">
-            <div>
-              <h3 class="modal-title">{{ $t('wallet.manualPaymentTitle') }}</h3>
-              <p class="mt-1 text-sm text-themed-muted">{{ $t('wallet.manualPaymentDesc') }}</p>
-            </div>
-            <button class="btn btn-ghost btn-sm rounded-full" @click="showManualPaymentModal = false">
-              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-
-          <div class="modal-body space-y-4">
-            <div class="grid gap-3 rounded-xl border border-themed bg-themed-secondary p-4 text-sm sm:grid-cols-2">
-              <div>
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.orderNo') }}</div>
-                <div class="mt-1 break-all font-mono font-semibold text-themed">{{ manualPaymentInfo.orderNo }}</div>
-              </div>
-              <div>
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.payableAmount') }}</div>
-                <div class="mt-1 font-mono font-semibold text-themed tabular-nums">¥{{ manualPaymentInfo.payableAmount.toFixed(2) }}</div>
-              </div>
-              <div v-if="manualPaymentInfo.providerName">
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.paymentChannel') }}</div>
-                <div class="mt-1 font-semibold text-themed">{{ manualPaymentInfo.providerName }}</div>
-              </div>
-              <div>
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.actualAmount') }}</div>
-                <div class="mt-1 font-mono font-semibold text-themed tabular-nums">¥{{ (manualPaymentInfo.actualAmount ?? manualPaymentInfo.payableAmount).toFixed(2) }}</div>
-              </div>
-            </div>
-
-            <div>
-              <div class="mb-2 text-sm font-medium text-themed">{{ $t('wallet.manualPaymentInstructions') }}</div>
-              <pre class="max-h-80 whitespace-pre-wrap break-words rounded-lg border border-themed bg-themed p-4 text-sm leading-6 text-themed">{{ manualPaymentInfo.instructions }}</pre>
-            </div>
-
-            <div class="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
-              {{ $t('wallet.manualPaymentPendingHint') }}
-            </div>
-          </div>
-
-          <div class="modal-footer">
-            <button class="btn btn-primary" @click="showManualPaymentModal = false">{{ $t('common.confirm') }}</button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+    <ManualPaymentModal :payment="payment" />
 
     <!-- 创建优惠码弹窗 -->
     <Teleport to="body">

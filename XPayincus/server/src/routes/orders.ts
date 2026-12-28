@@ -3,6 +3,7 @@ import { Prisma, type BillingRecordType, type OrderOperationStatus, type Recharg
 import { prisma } from '../db/prisma.js'
 import { createBalanceAdjustmentRequest } from '../db/balance.js'
 import { createLog } from '../db/logs.js'
+import { streamOrderCsv, userOrderQuery, userOrderSort, type UserOrderKey } from '../lib/user-order-query.js'
 
 const POSITIVE_ID_PATTERN = /^[1-9]\d*$/
 const ORDER_TYPES = new Set(['recharge', 'instance_billing'])
@@ -22,6 +23,8 @@ interface OrderQuery {
   type?: string
   status?: string
   userId?: string
+  instanceQuery?: string
+  locale?: string
   keyword?: string
   createdFrom?: string
   createdTo?: string
@@ -386,7 +389,7 @@ function parseBillingOrderKeyword(keyword: string | undefined): number | undefin
   return parsePositiveId(raw) ?? undefined
 }
 
-async function listOrders(options: {
+async function listAdminOrders(options: {
   userId?: number
   page: number
   pageSize: number
@@ -532,27 +535,79 @@ async function listOrders(options: {
   }
 }
 
+function userOrderRows(query: OrderQuery, userId: number) {
+  const type = normalizeOrderType(query.type)
+  const status = normalizeRechargeStatus(query.status) ?? normalizeBillingType(query.status)
+  const createdFrom = parseDateQuery(query.createdFrom)
+  const createdTo = parseDateQuery(query.createdTo)
+  if ((query.type && !type) || (query.status && !status)
+    || (query.createdFrom && !createdFrom) || (query.createdTo && !createdTo)
+    || (createdFrom && createdTo && createdFrom > createdTo)) return null
+  return userOrderQuery({
+    userId, type, status, createdFrom, createdTo,
+    keyword: normalizeSearch(query.keyword),
+    instanceQuery: normalizeSearch(query.instanceQuery)
+  })
+}
+
+async function listUserOrders(rows: Prisma.Sql, userId: number, page: number, pageSize: number) {
+  const offset = (page - 1) * pageSize
+  return prisma.$transaction(async tx => {
+    const keys = await tx.$queryRaw<Array<UserOrderKey & { total: bigint }>>`
+      SELECT "sourceType", "sourceId", COUNT(*) OVER() AS total FROM (${rows}) orders
+      ${userOrderSort} LIMIT ${pageSize} OFFSET ${offset}
+    `
+    const total = keys.length ? Number(keys[0].total)
+      : Number((await tx.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*) AS total FROM (${rows}) orders`)[0].total)
+    const ids = (type: OrderType) => keys.filter(key => key.sourceType === type).map(key => key.sourceId)
+    const recharges = await tx.rechargeRecord.findMany({
+      where: { userId, id: { in: ids('recharge') } },
+      include: { provider: { select: { id: true, name: true, type: true } } }
+    })
+    const bills = await tx.instanceBillingRecord.findMany({
+      where: { userId, id: { in: ids('instance_billing') } },
+      include: {
+        instance: {
+          select: {
+            id: true, name: true,
+            packagePlan: { select: { id: true, name: true, package: { select: { id: true, name: true } } } }
+          }
+        }
+      }
+    })
+    const orders = [...recharges.map(buildRechargeOrder), ...bills.map(buildBillingOrder)]
+    const byKey = new Map(orders.map(order => [order.id, order]))
+    return {
+      orders: keys.map(key => byKey.get(`${key.sourceType}:${key.sourceId}`)),
+      total, page, pageSize
+    }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
+}
+
 export default async function orderRoutes(fastify: FastifyInstance) {
   fastify.get<{ Querystring: OrderQuery }>('/api/orders', {
     preHandler: [fastify.authenticateUser]
-  }, async (request) => {
+  }, async (request, reply) => {
     const page = parsePositiveQuery(request.query.page, 1)
     const pageSize = parsePageSize(request.query.pageSize)
-    const type = normalizeOrderType(request.query.type)
-    const keyword = normalizeSearch(request.query.keyword)
+    const rows = userOrderRows(request.query, request.user.id)
+    if (!rows || (page - 1) * pageSize > 2147483647) {
+      return reply.code(400).send({ error: 'Invalid order filters', code: 'INVALID_ORDER_QUERY' })
+    }
+    return listUserOrders(rows, request.user.id, page, pageSize)
+  })
 
-    return listOrders({
-      userId: request.user.id,
-      page,
-      pageSize,
-      type,
-      status: type === 'instance_billing' ? undefined : normalizeRechargeStatus(request.query.status),
-      billingType: type === 'recharge' ? undefined : normalizeBillingType(request.query.status),
-      includeUser: false,
-      keyword,
-      createdFrom: parseDateQuery(request.query.createdFrom),
-      createdTo: parseDateQuery(request.query.createdTo)
-    })
+  fastify.get<{ Querystring: OrderQuery }>('/api/orders/export', {
+    preHandler: [fastify.authenticateUser],
+    config: { rateLimit: { max: 5, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
+    const rows = userOrderRows(request.query, request.user.id)
+    if (!rows) return reply.code(400).send({ error: 'Invalid order filters', code: 'INVALID_ORDER_QUERY' })
+    return reply
+      .header('cache-control', 'no-store')
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', 'attachment; filename="orders.csv"')
+      .send(streamOrderCsv(prisma, rows, request.query.locale))
   })
 
   fastify.get<{ Params: { type: string; id: string } }>('/api/orders/:type/:id', {
@@ -604,7 +659,7 @@ export default async function orderRoutes(fastify: FastifyInstance) {
     const userId = parsePositiveId(request.query.userId)
     const keyword = normalizeSearch(request.query.keyword)
 
-    return listOrders({
+    return listAdminOrders({
       userId: userId ?? undefined,
       page,
       pageSize,

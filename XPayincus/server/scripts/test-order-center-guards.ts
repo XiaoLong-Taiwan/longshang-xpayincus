@@ -1,4 +1,5 @@
 import { strict as assert } from 'assert'
+import { orderCsvLine, streamOrderCsv, userOrderQuery, userOrderSort } from '../src/lib/user-order-query.js'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { fileURLToPath } from 'url'
@@ -46,6 +47,44 @@ assert.ok(adminApi.includes("http.post(`/admin/recharge/orders/${orderNo}/fail`,
 assert.ok(adminApi.includes("http.post(`/balance/admin/${userId}/adjustment-requests`, data)"), 'admin API wrapper must create balance adjustment approval requests')
 assert.ok(adminApi.includes("http.post(`/balance/admin/adjustment-requests/${requestId}/approve`, { remark })"), 'admin API wrapper must approve balance adjustment requests')
 assert.ok(adminApi.includes("http.post(`/balance/admin/adjustment-requests/${requestId}/reject`, { remark })"), 'admin API wrapper must reject balance adjustment requests')
+
+const userOrderView = readFileSync(resolve(root, 'client/src/views/OrdersView.vue'), 'utf8')
+const userList = ordersRoute.slice(ordersRoute.indexOf('async function listUserOrders'), ordersRoute.indexOf("'/api/admin/orders'"))
+assert.ok(!userList.includes('operationCase') && !userList.includes('orderOperationCase'), 'user pages must exclude admin approval records')
+assert.equal(userList.match(/userOrderRows\(request.query, request.user.id\)/g)?.length, 2, 'list and export must both bind the authenticated owner')
+assert.match(userList, /'\/api\/orders\/export', \{\s*preHandler: \[fastify\.authenticateUser\]/)
+assert.ok(userOrderView.includes('api.orders.list({ ...filters.value, page: page.value, pageSize })') &&
+  userOrderView.includes('api.orders.exportCsv({ ...filters.value') && !userOrderView.includes('orders-partial.csv'),
+  'the same server filters must drive pagination and untruncated CSV downloads')
+const keyword = "a_%'雪"
+const query = userOrderQuery({ userId: 202, status: 'pending', keyword, instanceQuery: 'host' })
+assert.equal(query.sql.match(/o.user_id = \?/g)?.length, 2)
+assert.equal(query.values.filter(v => v === 202).length, 2)
+assert.ok(!query.sql.includes(keyword) && query.values.includes(keyword))
+assert.ok(userOrderSort.sql.includes('"sourceType" DESC, "sourceId" DESC'), 'sort order must resolve same-time records')
+assert.equal(orderCsvLine([' =2+2', '@sum', 'a,"b"', null]), `"' =2+2","'@sum","a,""b""",""\r\n`)
+
+let nextOrder = 1
+const exportFixture = {
+  async $transaction(run: (db: unknown) => Promise<void>) {
+    await run({
+      async $executeRaw() {},
+      async $queryRaw() {
+        return Array.from({ length: Math.min(500, 5002 - nextOrder) }, () => ({
+          orderNo: `ORD-${nextOrder++}`, sourceType: 'recharge', rawStatus: 'pending',
+          amount: '10.00', createdAt: new Date(0), instanceName: null
+        }))
+      }
+    })
+  }
+}
+let csv = ''
+for await (const chunk of streamOrderCsv(exportFixture as unknown as Parameters<typeof streamOrderCsv>[0], query, 'zh-TW')) {
+  csv += chunk.toString()
+}
+assert.ok(csv.startsWith('\uFEFF"訂單編號"'))
+assert.ok(csv.includes('"ORD-5001"'))
+assert.equal(csv.trimEnd().split('\r\n').length, 5002, 'CSV must include header and every row past 5,000')
 
 const adminOrderView = readFileSync(resolve(root, 'client/src/views/admin/OrdersView.vue'), 'utf8')
 assert.ok(adminOrderView.includes('function completeRecharge()'), 'admin order center must expose manual recharge completion action')
