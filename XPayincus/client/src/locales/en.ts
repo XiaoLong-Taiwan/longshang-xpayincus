@@ -4092,6 +4092,8 @@ export default {
             agentUpgradeRequestSuccess: 'Update authorized; awaiting a heartbeat in about {seconds}s, then up to 5 minutes of jitter',
             agentUpgradeAction: 'Update Agent',
             agentUpgradeConfirm: 'Authorize Agent update from {current} to {version}? This replaces the Agent binary and restarts its service.',
+            agentStale: 'Outdated data · Last checked {time}',
+            agentUpgradeState_failed: 'Agent update to {version} failed. Check the service logs on the host.',
             agentUpgradeState_pending: 'Update to {version} authorized; awaiting the next heartbeat.',
             agentUpgradeState_delivered: 'Instruction for {version} delivered; awaiting self-upgrade and a new-version heartbeat, with up to 5 minutes of jitter.',
             agentUpgradeState_succeeded: 'A heartbeat confirms Agent is running {version} or newer.',

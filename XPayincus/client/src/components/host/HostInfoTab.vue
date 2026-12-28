@@ -10,7 +10,9 @@ import HostInstallFields from './HostInstallFields.vue'
 import { agentStatusIndicator, agentStatusRefreshSeconds } from './agent-status'
 import { useHostInstallDetails } from '@/composables/useHostInstallDetails'
 
-const { t } = useI18n()
+import { formatDate } from '@/utils/formatters'
+
+const { t, locale } = useI18n()
 const themeStore = useThemeStore()
 const toast = useToast()
 
@@ -90,6 +92,8 @@ const agentUpgradeRequesting = ref(false)
 const agentInstallCommandLoading = ref(false)
 const { installDetails, clearInstallDetails, loadInstallDetails } = useHostInstallDetails()
 const agentStatusError = ref('')
+const agentCheckedAt = ref<string | null>(null)
+const upgradeError = ref('')
 let agentStatusRefreshTimer: ReturnType<typeof setTimeout> | undefined
 let agentStatusController: AbortController | null = null
 let agentStatusActive = true
@@ -139,6 +143,7 @@ async function loadAgentStatus(showToast = false, replace = false) {
     const response = await api.hosts.getAgentStatus(props.host.id, current.signal)
     if (current.signal.aborted) return
     agentStatus.value = response.agent
+    agentCheckedAt.value = new Date().toISOString()
     agentStatusError.value = ''
     if (showToast) {
       toast.success(t('admin.hosts.agentStatusRefreshSuccess'))
@@ -229,7 +234,7 @@ const agentVersionInfo = computed(() => {
 })
 
 const agentUpgradeActive = computed(() => ['pending', 'delivered'].includes(agentStatus.value?.upgrade?.status ?? ''))
-const canRequestAgentUpgrade = computed(() => agentStatus.value?.versionStatus === 'outdated' &&
+const canRequestAgentUpgrade = computed(() => !agentStatusError.value && agentStatus.value?.versionStatus === 'outdated' &&
   agentStatus.value.enabled && agentStatus.value.status === 'online' && !agentUpgradeActive.value)
 
 watch(() => props.host.id, () => {
@@ -238,6 +243,8 @@ watch(() => props.host.id, () => {
   loadTrafficHistory()
   stopAgentStatusAutoRefresh()
   agentStatus.value = null
+  agentCheckedAt.value = null
+  upgradeError.value = ''
   agentStatusError.value = ''
   agentStatusLoading.value = true
   void loadAgentStatus()
@@ -267,11 +274,6 @@ function formatDisk(mb: number | undefined): string {
   if (!mb) return '0'
   if (mb >= 1024) return (mb / 1024).toFixed(1) + ' GB'
   return mb + ' MB'
-}
-
-function formatDate(dateStr: string | undefined): string {
-  if (!dateStr) return '-'
-  return new Date(dateStr).toLocaleString()
 }
 
 function formatPercent(value: number | undefined): string {
@@ -328,15 +330,20 @@ async function requestAgentUpgrade() {
     version: targetVersion
   }))) return
   agentUpgradeRequesting.value = true
+  upgradeError.value = ''
+  const hostId = props.host.id
   try {
-    const result = await api.hosts.requestAgentUpgrade(props.host.id, targetVersion)
+    const result = await api.hosts.requestAgentUpgrade(hostId, targetVersion)
+    if (!agentStatusActive || props.host.id !== hostId) return
     const message = result.requested
       ? t('admin.hosts.agentUpgradeRequestSuccess', { seconds: result.nextHeartbeatSeconds })
       : t('admin.hosts.agentAlreadyLatest')
     toast.success(message)
     await loadAgentStatus(false, true)
   } catch (err: any) {
-    toast.error(t('admin.hosts.agentUpgradeRequestFailed') + ': ' + (err?.message || String(err)))
+    if (!agentStatusActive || props.host.id !== hostId) return
+    upgradeError.value = err?.message || String(err)
+    toast.error(t('admin.hosts.agentUpgradeRequestFailed') + ': ' + upgradeError.value)
   } finally {
     agentUpgradeRequesting.value = false
   }
@@ -350,7 +357,12 @@ async function generateAgentInstallCommand() {
   try {
     const result = await loadInstallDetails(() => api.hosts.generateAgentInstallCommand(hostId))
     if (!result || !installDetails.value) return
+    if (props.host.id !== hostId || !agentStatusActive) return
     agentStatus.value = result.agent
+    agentCheckedAt.value = new Date().toISOString()
+    agentStatusError.value = ''
+    upgradeError.value = ''
+    void loadAgentStatus(false, true)
     toast.success(t('admin.hosts.agentInstallCommandSuccess'))
   } catch (err: any) {
     toast.error(t('admin.hosts.agentInstallCommandFailed') + ': ' + (err?.message || String(err)))
@@ -703,16 +715,22 @@ const xAxisLabels = computed(() => {
     </div>
 
     <div
-      v-else-if="agentStatusError"
-      class="flex items-center gap-1.5 rounded-lg p-3 text-sm"
+      v-else-if="agentStatusError" role="alert"
+      class="mb-3 flex flex-wrap items-center gap-1.5 rounded-lg p-3 text-sm"
       :class="themeStore.isDark ? 'bg-red-500/10 text-red-300' : 'bg-red-50 text-red-600'"
     >
       <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
       <span>{{ t('admin.hosts.agentStatusLoadFailed') }}: {{ agentStatusError }}</span>
+      <button class="btn btn-secondary btn-xs" :disabled="agentStatusRefreshing" @click="refreshAgentStatus">{{ t('operations.retry') }}</button>
     </div>
 
-    <div v-else-if="!agentStatus" class="flex items-start gap-3 rounded-lg p-4" :class="themeStore.isDark ? 'bg-gray-800/60' : 'bg-gray-50'">
-      <span aria-hidden="true" :class="['w-2.5 h-2.5 shrink-0 rounded-full mt-1.5', agentStatusInfo.dot]"></span>
+    <p v-if="agentStatusError && agentCheckedAt" class="mb-3 text-sm text-amber-700 dark:text-amber-300" role="status">
+      {{ t('admin.hosts.agentStale', { time: formatDate(agentCheckedAt, locale) }) }}
+    </p>
+    <p v-if="upgradeError" role="alert" class="mb-3 text-sm text-rose-600">{{ t('admin.hosts.agentUpgradeRequestFailed') }} · {{ upgradeError }}</p>
+
+    <div v-if="!agentStatusLoading && !agentStatus && (!agentStatusError || agentCheckedAt)" class="flex items-start gap-3 rounded-lg p-4" :class="themeStore.isDark ? 'bg-gray-800/60' : 'bg-gray-50'">
+      <span aria-hidden="true" :class="['w-2.5 h-2.5 shrink-0 rounded-full mt-1.5', agentStatusError ? 'bg-amber-500' : agentStatusInfo.dot]"></span>
       <div>
         <p class="text-sm font-medium" :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'">
           {{ agentStatusInfo.label }}
@@ -723,8 +741,8 @@ const xAxisLabels = computed(() => {
       </div>
     </div>
 
-    <template v-else>
-      <p v-if="agentStatus.upgrade" role="status" aria-live="polite" class="text-sm mb-4 break-words">
+    <template v-else-if="agentStatus">
+      <p v-if="agentStatus.upgrade" :class="{ 'text-rose-600': agentStatus.upgrade.status === 'failed', 'text-amber-600': agentStatus.upgrade.status === 'unconfirmed' }" role="status" aria-live="polite" class="text-sm mb-4 break-words">
         {{ t(`admin.hosts.agentUpgradeState_${agentStatus.upgrade.status}`, { version: agentStatus.upgrade.targetVersion }) }}
       </p>
       <div
@@ -733,7 +751,7 @@ const xAxisLabels = computed(() => {
       >
         <div class="flex flex-wrap items-center gap-2">
           <span class="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" :class="['w-2 h-2 shrink-0 rounded-full', agentStatusInfo.dot]"></span>
+            <span aria-hidden="true" :class="['w-2 h-2 shrink-0 rounded-full', agentStatusError ? 'bg-amber-500' : agentStatusInfo.dot]"></span>
             <span class="text-xs">{{ agentStatusInfo.label }}</span>
           </span>
           <button

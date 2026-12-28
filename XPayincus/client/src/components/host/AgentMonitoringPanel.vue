@@ -239,15 +239,16 @@ onBeforeUnmount(() => {
       <span v-if="agentStatusFailed" class="inline-flex items-center gap-1.5 text-rose-700 dark:text-rose-300">
         <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-rose-500" />{{ copy.statusUnavailable }}
       </span>
-      <template v-else-if="agentSnapshot">
+      <template v-if="agentSnapshot">
+        <span v-if="agentStatusFailed" class="text-amber-700 dark:text-amber-300">{{ t('admin.hosts.agentStale', { time: time(agentSnapshot.checkedAt) }) }}</span>
         <span class="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full" :class="agentIndicator.dot" />
+          <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full" :class="agentStatusFailed ? 'bg-amber-500' : agentIndicator.dot" />
           Agent · {{ t(agentIndicator.key) }}
         </span>
-        <span>{{ copy.statusCheckedAt }} · {{ time(agentSnapshot.checkedAt) }}</span>
+        <span v-if="!agentStatusFailed">{{ copy.statusCheckedAt }} · {{ time(agentSnapshot.checkedAt) }}</span>
         <span v-if="agentSnapshot.agent?.lastSeenAt">{{ t('admin.hosts.agentLastSeen') }} · {{ time(agentSnapshot.agent.lastSeenAt) }}</span>
       </template>
-      <span v-else>{{ copy.statusLoading }}</span>
+      <span v-else-if="!agentStatusFailed">{{ copy.statusLoading }}</span>
     </div>
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="space-y-1 text-xs">{{ copy.window }}

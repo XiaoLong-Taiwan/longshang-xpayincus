@@ -1127,7 +1127,7 @@ export interface HostAgentUpgradeState {
   requestedAt: string
   expiresAt: string
   deliveredAt: string | null
-  status: 'pending' | 'delivered' | 'succeeded' | 'unconfirmed'
+  status: 'pending' | 'delivered' | 'succeeded' | 'unconfirmed' | 'failed'
 }
 
 export interface HostAgentStatus {

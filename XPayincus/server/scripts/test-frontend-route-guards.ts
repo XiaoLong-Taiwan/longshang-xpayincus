@@ -904,7 +904,11 @@ assert.ok(
 )
 assert.ok(
   monitoredHostDetailSource.includes(`v-if="activeTab === 'monitoringHistory' && isAdminHostDetail" :host-id="host.id" show-agent-status`) &&
-    agentMonitoringPanelSource.includes(':class="agentIndicator.dot"') &&
+    agentMonitoringPanelSource.includes("agentStatusFailed ? 'bg-amber-500' : agentIndicator.dot") &&
+    agentMonitoringPanelSource.includes('v-if="agentSnapshot"') &&
+    hostInfoTabSource.includes("t('admin.hosts.agentStale'") &&
+    hostInfoTabSource.includes('!agentStatusError.value && agentStatus.value') &&
+    hostInfoTabSource.includes('v-else-if="agentStatus"') &&
     agentMonitoringPanelSource.includes(':disabled="loading || agentStatusLoading" @click="refresh"') &&
     agentMonitoringPanelSource.includes('setTimeout(() => void loadAgentStatus(), agentStatusRefreshSeconds(') &&
     hostInfoTabSource.includes('agentStatusIndicator(agentStatus.value)') &&

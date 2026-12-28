@@ -1258,8 +1258,8 @@ const api = {
       http.post(`/hosts/${id}/verify`, {}, { timeout: TIMEOUT.MEDIUM }),
     regenerateInstall: (id: number): Promise<RegenerateHostInstallResponse> =>
       http.post(`/hosts/${id}/regenerate-install`, {}),
-    getAgentStatus: (id: number): Promise<HostAgentStatusResponse> =>
-      http.get(`/agent/hosts/${id}/status`),
+    getAgentStatus: (id: number, signal?: AbortSignal): Promise<HostAgentStatusResponse> =>
+      http.get(`/agent/hosts/${id}/status`, { signal }),
     generateAgentInstallCommand: (id: number): Promise<HostAgentInstallCommandResponse> =>
       http.post(`/agent/hosts/${id}/install-command`, {}),
     requestAgentUpgrade: (id: number, targetVersion: string): Promise<HostAgentUpgradeRequestResponse> =>
