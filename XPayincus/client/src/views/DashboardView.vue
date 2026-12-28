@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
+import { useInstanceHistory } from '@/composables/useInstanceHistory'
+import { helpPath, walletPath, marketPath, terminalPath } from '@/utils/app-paths'
+import type { RenewalForecast } from '@/api'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -129,12 +132,20 @@ function getTimeGreeting(): string {
 }
 
 const instances = ref<Instance[]>([])
-const balanceOverview = ref<UserBalance>({
-  balance: 0,
-  frozen: 0,
-  totalRecharge: 0,
-  totalConsume: 0
-})
+const balanceOverview = ref<UserBalance | null>(null)
+const balanceTime = ref('')
+const memberAvailable = ref(false)
+const pointsAvailable = ref(false)
+const total = ref(0)
+const hasInstances = ref(false)
+const forecast = ref<RenewalForecast>()
+const pending = ref<number>()
+const failures = ref<number>()
+const refreshing = ref(false)
+const stale = ref<string[]>([])
+const updated = ref('')
+const { pins, recent, pin, reload } = useInstanceHistory(() => authStore.user?.id)
+const order = ref<'list' | 'pinned' | 'activity' | 'alerts'>('list')
 const userVipLevel = ref(0)
 const userVipBadgeStyle = ref<VipBadgeStyle | null>(null)
 const userVipProgress = ref<VipLevelProgress | null>(null)
@@ -142,84 +153,120 @@ const userPoints = ref(0)
 const loading = ref(true)
 const loadError = ref('')
 
-let refreshInterval: ReturnType<typeof setInterval> | null = null
+let refreshInterval: ReturnType<typeof setInterval> | undefined
+let generation = 0
+let active = false
+let detailRefreshAt = 0
 
-onMounted(async () => {
-  // 初始化随机骚话
+function pause() {
+  generation++
+  refreshing.value = false
+  clearInterval(refreshInterval)
+  refreshInterval = undefined
+}
+function start() {
+  if (!active || document.hidden || refreshInterval !== undefined || !authStore.isAuthenticated) return
+  reload()
+  refreshInterval = setInterval(() => { void loadData(false) }, 15000)
+  void loadData()
+}
+function visibility() {
+  if (document.hidden) pause()
+  else start()
+}
+function activate() {
+  active = true
+  start()
+}
+onMounted(() => {
   funnyQuote.value = getRandomFunnyQuote(locale.value)
-  await loadData()
-  refreshInterval = setInterval(loadData, 15000)
+  document.addEventListener('visibilitychange', visibility)
+  activate()
 })
-
+onActivated(activate)
+onDeactivated(() => { active = false; pause() })
 onUnmounted(() => {
-  if (refreshInterval) clearInterval(refreshInterval)
+  active = false
+  pause()
+  document.removeEventListener('visibilitychange', visibility)
+})
+watch(() => authStore.user?.id, () => {
+  pause()
+  instances.value = []
+  hasInstances.value = memberAvailable.value = pointsAvailable.value = false
+  total.value = userVipLevel.value = userPoints.value = 0
+  userVipBadgeStyle.value = userVipProgress.value = null
+  balanceOverview.value = null
+  stale.value = []
+  balanceTime.value = updated.value = loadError.value = ''
+  forecast.value = pending.value = failures.value = undefined
+  loading.value = true
+  start()
 })
 
-// 当组件被 KeepAlive 停用时，暂停定时器
-onDeactivated(() => {
-  if (refreshInterval) {
-    clearInterval(refreshInterval)
-    refreshInterval = null
+async function loadData(force = true): Promise<void> {
+  if (!active || document.hidden || refreshing.value || !authStore.isAuthenticated) return
+  const request = generation
+  refreshing.value = true
+  const time = () => new Date().toLocaleTimeString(locale.value)
+  async function read<T>(name: string, fetch: () => Promise<T>, apply: (data: T) => void) {
+    try {
+      const value = await fetch()
+      if (request !== generation) return
+      apply(value)
+      stale.value = stale.value.filter(key => key !== name)
+    } catch (err) {
+      if (request !== generation) return
+      if (!stale.value.includes(name)) stale.value.push(name)
+      if (name === 'instances') loadError.value = t('common.loadFailed')
+      const error = err as { response?: { status?: number }; code?: string }
+      if (error.response?.status === 401 || error.code === 'UNAUTHORIZED') pause()
+    }
   }
-})
 
-// 当组件从 KeepAlive 缓存中激活时，恢复定时器并刷新数据
-onActivated(async () => {
-  // 恢复定时刷新
-  if (!refreshInterval) {
-    refreshInterval = setInterval(loadData, 15000)
+  const jobs = [
+    read('instances', () => api.instances.list({ page: 1, pageSize: 1000 }), result => {
+      const rows = (result as unknown as { instances?: Instance[] }).instances
+      if (!Array.isArray(rows)) throw new Error('Missing instance list')
+      instances.value = rows
+      total.value = Math.max(rows.length, Number(result.total) || 0)
+      hasInstances.value = true
+      updated.value = time()
+      loadError.value = ''
+    }).finally(() => { if (request === generation) loading.value = false }),
+    read('balance', () => api.billing.getUserBalance(), result => {
+      if (!Number.isFinite(result.balance?.balance)) throw new Error('Missing balance')
+      balanceOverview.value = result.balance
+      balanceTime.value = time()
+    })
+  ]
+  // Account badges, forecasts and work queues need not be polled every 15 seconds.
+  if (force || Date.now() >= detailRefreshAt) {
+    detailRefreshAt = Date.now() + 60000
+    jobs.push(
+      read('account', () => api.auth.me(), result => {
+        if (result.user && result.user.id === authStore.user?.id) authStore.user = result.user
+      }),
+      read('member', () => api.vipLevels.getMyOverview(), vip => {
+        userVipLevel.value = normalizeVipLevel(vip.userVipLevel)
+        userVipBadgeStyle.value = userVipLevel.value > 0 ? normalizeVipBadgeStyle(vip.userVipBadgeStyle) : null
+        userVipProgress.value = vip.userVipProgress || null
+        memberAvailable.value = true
+      }),
+      read('points', () => api.entertainment.getPoints(), result => {
+        if (result.points == null || !Number.isFinite(Number(result.points))) throw new Error('Missing points')
+        userPoints.value = Number(result.points)
+        pointsAvailable.value = true
+      }),
+      read('renewal', () => api.operations.renewalForecast(7), result => { forecast.value = result }),
+      read('orders', () => api.orders.list({ type: 'recharge', status: 'pending', page: 1, pageSize: 1 }),
+        result => { pending.value = result.total }),
+      read('tasks', () => api.operations.tasks({ page: 1, pageSize: 1, status: 'FAILED' }),
+        result => { failures.value = result.total })
+    )
   }
-  // 立即刷新数据以确保最新
-  await loadData()
-})
-
-async function loadData(): Promise<void> {
-  try {
-    // 如果用户未认证，停止定时刷新
-    if (!authStore.isAuthenticated) {
-      if (refreshInterval) {
-        clearInterval(refreshInterval)
-        refreshInterval = null
-      }
-      return
-    }
-    
-    const [instancesRes, meRes, balanceRes, vipRes, pointsRes] = await Promise.all([
-      api.instances.list({ pageSize: 1000 }),  // 获取所有实例以确保统计准确
-      api.auth.me(),
-      api.billing.getUserBalance().catch(() => null),
-      api.vipLevels.getMyOverview().catch(() => null),
-      api.entertainment.getPoints().catch(() => null)
-    ])
-    const res = instancesRes as { instances?: Instance[] }
-    instances.value = res.instances || []
-    loadError.value = ''
-    if ((meRes as { user?: any }).user) {
-      authStore.user = (meRes as { user: any }).user
-    }
-    if (balanceRes?.balance) {
-      balanceOverview.value = balanceRes.balance
-    }
-    userVipLevel.value = normalizeVipLevel(vipRes?.userVipLevel)
-    userVipBadgeStyle.value = userVipLevel.value > 0
-      ? normalizeVipBadgeStyle(vipRes?.userVipBadgeStyle, userVipLevel.value)
-      : null
-    userVipProgress.value = vipRes?.userVipProgress || null
-    userPoints.value = Number(pointsRes?.points || 0)
-  } catch (error: any) {
-    console.error('Failed to load dashboard:', error)
-    // 如果是认证错误（401），停止定时刷新
-    if (error?.response?.status === 401 || error?.code === 'UNAUTHORIZED') {
-      if (refreshInterval) {
-        clearInterval(refreshInterval)
-        refreshInterval = null
-      }
-    } else {
-      loadError.value = error?.message || t('common.loadFailed')
-    }
-  } finally {
-    loading.value = false
-  }
+  await Promise.all(jobs)
+  if (request === generation) refreshing.value = false
 }
 
 const stats = computed(() => {
@@ -227,14 +274,23 @@ const stats = computed(() => {
   // 后端返回的状态值可能是首字母大写（Running, Stopped）或小写（running, stopped）
   // 使用 toLowerCase() 进行大小写不敏感的比较
   return {
-    total: all.length,  // 已获取全部实例，直接使用数组长度
+    total: total.value,
     running: all.filter(i => getStatusKey(i) === 'running').length,
     stopped: all.filter(i => getStatusKey(i) === 'stopped').length,
     creating: all.filter(i => getStatusKey(i) === 'creating').length
   }
 })
 
-const recentInstances = computed(() => instances.value.slice(0, 5))
+const recentInstances = computed(() => {
+  const ids = order.value === 'pinned' ? pins.value : order.value === 'activity' ? recent.value : null
+  if (ids) return ids.flatMap(id => instances.value.filter(instance => instance.id === id))
+  if (order.value === 'alerts') {
+    const alert = (row: Instance) => Number(['error', 'suspended', 'creating'].includes(getStatusKey(row)))
+    return [...instances.value].sort((a, b) => alert(b) - alert(a)).slice(0, 5)
+  }
+  return instances.value.slice(0, 5)
+})
+const needsAttention = computed(() => forecast.value?.items.length || pending.value || failures.value || stats.value.creating)
 const statusOverviewItems = computed(() => [
   {
     key: 'running',
@@ -261,15 +317,15 @@ const instanceTypeStats = computed(() => {
 const balanceSummaryItems = computed(() => [
   {
     label: t('dashboard.totalRecharge'),
-    value: formatCurrency(balanceOverview.value.totalRecharge || 0)
+    value: balanceOverview.value ? formatCurrency(balanceOverview.value.totalRecharge) : '—'
   },
   {
     label: t('dashboard.totalConsume'),
-    value: formatCurrency(balanceOverview.value.totalConsume || 0)
+    value: balanceOverview.value ? formatCurrency(balanceOverview.value.totalConsume) : '—'
   },
   {
     label: t('dashboard.userPoints'),
-    value: formatPoints(userPoints.value)
+    value: pointsAvailable.value ? formatPoints(userPoints.value) : '—'
   }
 ])
 
@@ -296,7 +352,7 @@ const subtlePanelClass = computed(() => themeStore.isDark
 
 const instanceListSummary = computed(() => t('dashboard.instanceListSummary', {
   count: Math.min(recentInstances.value.length, instances.value.length),
-  total: instances.value.length
+  total: total.value
 }))
 
 const vipProgressPercent = computed(() => {
@@ -342,7 +398,7 @@ const vipProgressConditionGridClass = computed(() => vipProgressConditions.value
 )
 
 function formatCurrency(amount: number): string {
-  return `¥${amount.toFixed(2)}`
+  return Number.isFinite(amount) ? `¥${amount.toFixed(2)}` : '—'
 }
 
 function formatPoints(points: number): string {
@@ -444,6 +500,38 @@ function getInstanceRowClass(): string {
       </div>
     </header>
 
+    <div v-if="stale.length" role="alert" class="card p-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+      <span>{{ t('workspaceUX.retry') }}</span>
+      <button type="button" class="btn-secondary btn-sm" :disabled="refreshing" @click="loadData()">{{ t('operations.retry') }}</button>
+    </div>
+    <section v-if="needsAttention" class="card p-4 sm:p-5">
+      <h2 class="font-semibold mb-3">{{ t('workspaceUX.todo') }}</h2>
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <RouterLink v-if="forecast && forecast.shortfall > 0" class="btn-secondary text-amber-700 dark:text-amber-400" :to="walletPath()">
+          {{ t('operations.shortfall') }} · {{ formatCurrency(forecast.shortfall) }}
+        </RouterLink>
+        <RouterLink v-if="pending" class="btn-secondary" :to="{ name: 'orders', query: { type: 'recharge', status: 'pending' } }">
+          {{ t('workspaceUX.pending') }} · {{ pending }}
+        </RouterLink>
+        <RouterLink v-if="failures" class="btn-secondary" :to="{ name: 'tasks', query: { status: 'FAILED' } }">
+          {{ t('workspaceUX.failures') }} · {{ failures }}
+        </RouterLink>
+        <RouterLink v-if="stats.creating" class="btn-secondary" :to="{ name: 'tasks', query: { kind: 'create' } }">{{ t('workspaceUX.progress') }}</RouterLink>
+      </div>
+      <details v-if="forecast?.items.length" class="mt-3" open>
+        <summary class="text-sm font-semibold cursor-pointer">{{ t('workspaceUX.due') }} · {{ forecast.items.length }}</summary>
+        <ul class="mt-2 max-h-40 overflow-y-auto divide-y divide-themed text-sm">
+          <li v-for="item in forecast.items" :key="item.instanceId + item.dueAt" class="flex flex-wrap justify-between gap-1 py-2">
+            <RouterLink :to="instanceDetailPath(item.instanceId)" class="underline font-medium break-all">{{ item.name }}</RouterLink>
+            <span class="text-themed-muted">{{ new Date(item.dueAt).toLocaleString(locale) }} · {{ t('operations.autoRenew') }} {{ t(item.autoRenew ? 'common.yes' : 'common.no') }} · {{ formatCurrency(item.amount) }}</span>
+          </li>
+        </ul>
+      </details>
+    </section>
+    <div v-if="instances.length < total" class="text-sm text-themed-muted" role="status">
+      {{ t('workspaceUX.partial', { count: instances.length, total }) }}
+    </div>
+
     <!-- 指标卡：总实例 / 运行中 / 账户余额 / 积分 -->
     <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <!-- 总实例 -->
@@ -468,10 +556,10 @@ function getInstanceRowClass(): string {
           </svg>
         </div>
         <div class="mt-4 nimbus-metric-label">{{ t('dashboard.totalInstances') }}</div>
-        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ stats.total }}</div>
+        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ hasInstances ? stats.total : '—' }}</div>
         <div class="mt-1.5 nimbus-metric-delta">
           <span class="text-themed-muted">{{ t('dashboard.stoppedInstances') }}</span>
-          <span class="font-mono tabular-nums text-themed">{{ stats.stopped }}</span>
+          <span class="font-mono tabular-nums text-themed">{{ hasInstances ? stats.stopped : '—' }}</span>
         </div>
       </div>
 
@@ -496,15 +584,15 @@ function getInstanceRowClass(): string {
           </svg>
         </div>
         <div class="mt-4 nimbus-metric-label">{{ t('dashboard.runningInstances') }}</div>
-        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ stats.running }}</div>
+        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ hasInstances ? stats.running : '—' }}</div>
         <div class="mt-1.5 nimbus-metric-delta" :class="stats.running > 0 ? 'nimbus-metric-delta--up' : ''">
           <span class="nimbus-delta-chip">
             <svg v-if="stats.running > 0" class="h-3 w-3" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
               <path d="M6 2.5 10 8H2z" />
             </svg>
-            <span class="font-mono tabular-nums">{{ stats.running }}</span>
+            <span class="font-mono tabular-nums">{{ hasInstances ? stats.running : '—' }}</span>
           </span>
-          <span class="text-themed-muted">/ {{ stats.total }} {{ t('dashboard.totalInstances') }}</span>
+          <span class="text-themed-muted">/ {{ hasInstances ? stats.total : '—' }} {{ t('dashboard.totalInstances') }}</span>
         </div>
       </div>
 
@@ -530,10 +618,15 @@ function getInstanceRowClass(): string {
           </svg>
         </div>
         <div class="mt-4 nimbus-metric-label">{{ t('dashboard.accountOverview') }}</div>
-        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ formatCurrency(balanceOverview.balance) }}</div>
+        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ balanceOverview ? formatCurrency(balanceOverview.balance) : '—' }}</div>
         <div class="mt-1.5 nimbus-metric-delta">
           <span class="text-themed-muted">{{ t('dashboard.totalRecharge') }}</span>
-          <span class="font-mono tabular-nums text-themed">{{ formatCurrency(balanceOverview.totalRecharge || 0) }}</span>
+          <span class="font-mono tabular-nums text-themed">{{ balanceOverview ? formatCurrency(balanceOverview.totalRecharge) : '—' }}</span>
+        </div>
+        <div class="mt-2 space-y-1 break-words text-xs text-themed-muted">
+          <p v-if="balanceTime">{{ t('workspaceUX.recent', { time: balanceTime }) }}</p>
+          <p v-if="stale.includes('balance')" role="status">{{ t('common.loadFailed') }}</p>
+          <RouterLink :to="walletPath()" class="underline">{{ t('nav.wallet') }}</RouterLink>
         </div>
       </div>
 
@@ -558,153 +651,10 @@ function getInstanceRowClass(): string {
           </svg>
         </div>
         <div class="mt-4 nimbus-metric-label">{{ t('dashboard.userPoints') }}</div>
-        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ formatPoints(userPoints) }}</div>
+        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ pointsAvailable ? formatPoints(userPoints) : '—' }}</div>
         <div class="mt-1.5 nimbus-metric-delta">
           <span class="text-themed-muted">{{ t('dashboard.memberLevel') }}</span>
-          <span class="font-semibold text-themed">{{ formatUserVipLevel(userVipLevel) }}</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- 两栏：账户总览（含会员进度） + 实例状态分布 -->
-    <section data-reveal class="grid gap-4 lg:grid-cols-3">
-      <!-- 左：账户总览 -->
-      <div class="nimbus-card nimbus-card--hover p-5 sm:p-6 lg:col-span-2" :class="overviewShellClass">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <div class="nimbus-eyebrow">{{ t('dashboard.accountOverview') }}</div>
-            <div class="mt-3 break-all nimbus-hero-value font-mono tabular-nums">{{ formatCurrency(balanceOverview.balance) }}</div>
-            <div class="mt-2 text-sm text-themed-muted">{{ accountPanelHint }}</div>
-          </div>
-          <span
-            class="inline-flex max-w-[11rem] items-center rounded-full px-3 py-1.5 text-sm font-bold"
-            :class="memberBadgeClass"
-            :style="memberBadgeStyle"
-          >
-            {{ formatUserVipLevel(userVipLevel) }}
-          </span>
-        </div>
-
-        <div class="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <div
-            v-for="item in balanceSummaryItems"
-            :key="item.label"
-            class="nimbus-inner rounded-xl border px-3.5 py-3"
-            :class="subtlePanelClass"
-          >
-            <div class="text-xs text-themed-muted">{{ item.label }}</div>
-            <div class="mt-1 truncate text-sm font-semibold text-themed">{{ item.value }}</div>
-          </div>
-        </div>
-
-        <div class="nimbus-inner mt-4 rounded-xl border p-4" :class="subtlePanelClass">
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div class="min-w-0">
-              <div class="text-sm font-semibold text-themed">{{ t('dashboard.vipProgressTitle') }}</div>
-              <div class="mt-1 text-xs text-themed-muted">{{ vipProgressTargetText }}</div>
-            </div>
-            <div class="nimbus-pct inline-flex flex-shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-bold font-mono tabular-nums">
-              {{ vipProgressPercent }}%
-            </div>
-          </div>
-
-          <div class="nimbus-bar nimbus-bar--lg mt-4">
-            <div class="nimbus-bar-fill nimbus-bar-fill--vip" :style="vipProgressStyle"></div>
-          </div>
-          <div class="mt-2 text-xs text-themed-muted">{{ vipProgressHint }}</div>
-
-          <div v-if="vipProgressConditions.length > 0" class="mt-4 grid gap-2" :class="vipProgressConditionGridClass">
-            <div
-              v-for="condition in vipProgressConditions"
-              :key="condition.metric"
-              class="nimbus-inner rounded-xl border px-3.5 py-3"
-              :class="subtlePanelClass"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-medium text-themed-muted">{{ getVipProgressMetricLabel(condition.metric) }}</span>
-                <span
-                  class="rounded-full px-2 py-0.5 text-[11px] font-semibold font-mono tabular-nums"
-                  :class="condition.matched ? 'nimbus-chip-ok' : 'nimbus-chip-idle'"
-                >
-                  {{ condition.progress }}%
-                </span>
-              </div>
-              <div class="mt-3 grid gap-2 sm:grid-cols-3">
-                <div class="min-w-0 rounded-lg px-2.5 py-2" :class="subtlePanelClass">
-                  <div class="text-[11px] text-themed-muted">{{ t('dashboard.vipProgressCurrent') }}</div>
-                  <div class="mt-1 truncate text-sm font-semibold text-themed font-mono tabular-nums">{{ formatVipProgressValue(condition, condition.current) }}</div>
-                </div>
-                <div class="min-w-0 rounded-lg px-2.5 py-2" :class="subtlePanelClass">
-                  <div class="text-[11px] text-themed-muted">{{ t('dashboard.vipProgressTarget') }}</div>
-                  <div class="mt-1 truncate text-sm font-semibold text-themed font-mono tabular-nums">{{ formatVipProgressValue(condition, condition.target) }}</div>
-                </div>
-                <div class="min-w-0 rounded-lg px-2.5 py-2" :class="subtlePanelClass">
-                  <div class="text-[11px] text-themed-muted">{{ t('dashboard.vipProgressRemaining') }}</div>
-                  <div
-                    class="mt-1 truncate text-sm font-semibold font-mono tabular-nums"
-                    :class="condition.matched ? 'nimbus-ok-text' : 'nimbus-remaining'"
-                  >
-                    {{ formatVipProgressRemaining(condition) }}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- 右：实例状态分布 -->
-      <div class="nimbus-card nimbus-card--hover flex flex-col p-5 sm:p-6" :class="overviewShellClass">
-        <div class="flex items-start justify-between gap-3">
-          <div class="nimbus-eyebrow">{{ t('dashboard.instanceStatusOverview') }}</div>
-          <RouterLink :to="instancesPath()" class="nimbus-link inline-flex items-center gap-1 text-xs font-medium">
-            {{ t('dashboard.viewAll') }}
-            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-            </svg>
-          </RouterLink>
-        </div>
-
-        <div class="mt-3 flex items-end gap-2">
-          <div class="nimbus-hero-value font-mono tabular-nums leading-none">{{ stats.total }}</div>
-          <div class="pb-1 text-sm text-themed-muted">{{ t('dashboard.totalInstances') }}</div>
-        </div>
-
-        <div class="mt-5 space-y-4">
-          <div v-for="item in statusOverviewItems" :key="item.key">
-            <div class="flex items-center justify-between text-xs">
-              <span class="nimbus-sname text-themed-muted">
-                <span class="nimbus-sdot" :class="item.key === 'running' ? 'nimbus-sdot--ok' : 'nimbus-sdot--faint'"></span>{{ item.label }}
-              </span>
-              <span class="font-mono tabular-nums text-themed">{{ item.value }}</span>
-            </div>
-            <div class="nimbus-bar mt-2">
-              <div class="nimbus-bar-fill" :class="item.key === 'running' ? 'nimbus-bar-fill--ok' : 'nimbus-bar-fill--faint'" :style="{ width: (stats.total ? Math.round((item.value / stats.total) * 100) : 0) + '%' }"></div>
-            </div>
-          </div>
-          <div>
-            <div class="flex items-center justify-between text-xs">
-              <span class="nimbus-sname text-themed-muted">
-                <span class="nimbus-sdot nimbus-sdot--accent"></span>{{ t('dashboard.containerInstances') }}
-              </span>
-              <span class="font-mono tabular-nums text-themed">{{ instanceTypeStats.container }}</span>
-            </div>
-            <div class="nimbus-bar mt-2">
-              <div class="nimbus-bar-fill nimbus-bar-fill--accent" :style="{ width: (stats.total ? Math.round((instanceTypeStats.container / stats.total) * 100) : 0) + '%' }"></div>
-            </div>
-          </div>
-          <div>
-            <div class="flex items-center justify-between text-xs">
-              <span class="nimbus-sname text-themed-muted">
-                <span class="nimbus-sdot nimbus-sdot--faint"></span>{{ t('dashboard.vmInstances') }}
-              </span>
-              <span class="font-mono tabular-nums text-themed">{{ instanceTypeStats.vm }}</span>
-            </div>
-            <div class="nimbus-bar mt-2">
-              <div class="nimbus-bar-fill nimbus-bar-fill--faint" :style="{ width: (stats.total ? Math.round((instanceTypeStats.vm / stats.total) * 100) : 0) + '%' }"></div>
-            </div>
-          </div>
+          <span class="font-semibold text-themed">{{ memberAvailable ? formatUserVipLevel(userVipLevel) : '—' }}</span>
         </div>
       </div>
     </section>
@@ -714,7 +664,10 @@ function getInstanceRowClass(): string {
       <div class="nimbus-panel-head flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 class="text-base font-semibold text-themed">{{ $t('dashboard.myInstances') }}</h2>
-          <p class="mt-1 text-xs text-themed-muted">{{ instanceListSummary }}</p>
+          <p v-if="hasInstances" class="mt-1 text-xs text-themed-muted">{{ instanceListSummary }} · {{ t('workspaceUX.recent', { time: updated }) }}</p>
+          <select v-model="order" class="input mt-2 !w-auto max-w-full" :aria-label="t('dashboard.myInstances')">
+            <option v-for="key in ['list', 'pinned', 'activity', 'alerts']" :key="key" :value="key">{{ t(`workspaceUX.${key}`) }}</option>
+          </select>
         </div>
         <RouterLink
           :to="instancesPath()"
@@ -755,11 +708,16 @@ function getInstanceRowClass(): string {
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2" />
           </svg>
         </div>
-        <p class="mb-4 text-sm text-themed-muted">{{ $t('dashboard.noInstances') }}</p>
+        <p class="mb-2 text-sm text-themed-muted">{{ $t('dashboard.noInstances') }}</p>
+        <p class="mb-4 text-sm">{{ t('workspaceUX.welcome') }}</p>
+        <div class="flex flex-wrap justify-center gap-4 mb-4 text-sm">
+          <RouterLink :to="marketPath()" class="underline">{{ t('publicSite.actions.browseProducts') }}</RouterLink>
+          <RouterLink :to="helpPath()" class="underline">{{ t('nav.help') }}</RouterLink>
+        </div>
         <RouterLink :to="instanceCreatePath()" class="btn-primary btn-sm">{{ configStore.freeSiteMode ? freeSiteCopy.dashboardCreateFirst : $t('dashboard.createFirst') }}</RouterLink>
       </div>
 
-      <div v-else-if="loadError" class="p-10 text-center">
+      <div v-else-if="loadError && !hasInstances" class="p-10 text-center">
         <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/10 text-red-500">
           <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
@@ -771,9 +729,9 @@ function getInstanceRowClass(): string {
       </div>
 
       <div v-else class="space-y-2.5 p-4 sm:p-5">
+        <p v-if="!recentInstances.length" class="p-3 text-sm text-themed-muted">{{ t('operations.empty') }}</p>
+        <div v-for="instance in recentInstances" :key="instance.id">
         <RouterLink
-          v-for="instance in recentInstances"
-          :key="instance.id"
           :to="instanceDetailPath(instance.id)"
           class="nimbus-row group relative block overflow-hidden rounded-xl border p-4"
           :class="getInstanceRowClass()"
@@ -848,14 +806,170 @@ function getInstanceRowClass(): string {
             </div>
           </div>
         </RouterLink>
+        <div class="mt-1 mb-3 flex flex-wrap justify-end gap-1">
+          <button type="button" class="btn-ghost btn-sm" :aria-pressed="pins.includes(instance.id)"
+            :aria-label="t(pins.includes(instance.id) ? 'workspaceUX.unpin' : 'workspaceUX.pin') + ' ' + instance.name" @click="pin(instance.id)">
+            {{ t(pins.includes(instance.id) ? 'workspaceUX.unpin' : 'workspaceUX.pin') }}
+          </button>
+          <RouterLink v-if="getStatusKey(instance) === 'running'" class="btn-ghost btn-sm"
+            :to="{ path: terminalPath(), query: { instanceId: instance.id } }">{{ t('nav.terminal') }}</RouterLink>
+        </div>
+        </div>
       </div>
 
       <div v-if="instances.length > 5" class="nimbus-panel-foot border-t px-5 py-3 text-center">
         <RouterLink :to="instancesPath()" class="nimbus-link text-sm">
-          {{ $t('dashboard.viewAllInstancesWithCount', { count: instances.length }) }} →
+          {{ $t('dashboard.viewAllInstancesWithCount', { count: total }) }} →
         </RouterLink>
       </div>
     </section>
+    <details class="space-y-3">
+      <summary class="font-medium cursor-pointer">{{ t('workspaceUX.more') }}</summary>
+    <!-- 两栏：账户总览（含会员进度） + 实例状态分布 -->
+    <section class="grid gap-4 lg:grid-cols-3">
+      <!-- 左：账户总览 -->
+      <div class="nimbus-card nimbus-card--hover p-5 sm:p-6 lg:col-span-2" :class="overviewShellClass">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="nimbus-eyebrow">{{ t('dashboard.accountOverview') }}</div>
+            <p class="mt-3 text-sm tabular-nums">{{ t('workspaceUX.freeze') }} · {{ balanceOverview ? formatCurrency(balanceOverview.frozen) : '—' }}</p>
+            <p class="text-sm tabular-nums">{{ t('workspaceUX.preview') }} · {{ forecast ? formatCurrency(forecast.total) : '—' }}</p>
+            <div class="mt-2 text-sm text-themed-muted">{{ accountPanelHint }}</div>
+          </div>
+          <span
+            class="inline-flex max-w-[11rem] items-center rounded-full px-3 py-1.5 text-sm font-bold"
+            :class="memberBadgeClass"
+            :style="memberBadgeStyle"
+          >
+            {{ memberAvailable ? formatUserVipLevel(userVipLevel) : '—' }}
+          </span>
+        </div>
+
+        <div class="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div
+            v-for="item in balanceSummaryItems"
+            :key="item.label"
+            class="nimbus-inner rounded-xl border px-3.5 py-3"
+            :class="subtlePanelClass"
+          >
+            <div class="text-xs text-themed-muted">{{ item.label }}</div>
+            <div class="mt-1 truncate text-sm font-semibold text-themed">{{ item.value }}</div>
+          </div>
+        </div>
+
+        <div v-if="memberAvailable" class="nimbus-inner mt-4 rounded-xl border p-4" :class="subtlePanelClass">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-themed">{{ t('dashboard.vipProgressTitle') }}</div>
+              <div class="mt-1 text-xs text-themed-muted">{{ vipProgressTargetText }}</div>
+            </div>
+            <div class="nimbus-pct inline-flex flex-shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-bold font-mono tabular-nums">
+              {{ vipProgressPercent }}%
+            </div>
+          </div>
+
+          <div class="nimbus-bar nimbus-bar--lg mt-4">
+            <div class="nimbus-bar-fill nimbus-bar-fill--vip" :style="vipProgressStyle"></div>
+          </div>
+          <div class="mt-2 text-xs text-themed-muted">{{ vipProgressHint }}</div>
+
+          <div v-if="vipProgressConditions.length > 0" class="mt-4 grid gap-2" :class="vipProgressConditionGridClass">
+            <div
+              v-for="condition in vipProgressConditions"
+              :key="condition.metric"
+              class="nimbus-inner rounded-xl border px-3.5 py-3"
+              :class="subtlePanelClass"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-themed-muted">{{ getVipProgressMetricLabel(condition.metric) }}</span>
+                <span
+                  class="rounded-full px-2 py-0.5 text-[11px] font-semibold font-mono tabular-nums"
+                  :class="condition.matched ? 'nimbus-chip-ok' : 'nimbus-chip-idle'"
+                >
+                  {{ condition.progress }}%
+                </span>
+              </div>
+              <div class="mt-3 grid gap-2 sm:grid-cols-3">
+                <div class="min-w-0 rounded-lg px-2.5 py-2" :class="subtlePanelClass">
+                  <div class="text-[11px] text-themed-muted">{{ t('dashboard.vipProgressCurrent') }}</div>
+                  <div class="mt-1 truncate text-sm font-semibold text-themed font-mono tabular-nums">{{ formatVipProgressValue(condition, condition.current) }}</div>
+                </div>
+                <div class="min-w-0 rounded-lg px-2.5 py-2" :class="subtlePanelClass">
+                  <div class="text-[11px] text-themed-muted">{{ t('dashboard.vipProgressTarget') }}</div>
+                  <div class="mt-1 truncate text-sm font-semibold text-themed font-mono tabular-nums">{{ formatVipProgressValue(condition, condition.target) }}</div>
+                </div>
+                <div class="min-w-0 rounded-lg px-2.5 py-2" :class="subtlePanelClass">
+                  <div class="text-[11px] text-themed-muted">{{ t('dashboard.vipProgressRemaining') }}</div>
+                  <div
+                    class="mt-1 truncate text-sm font-semibold font-mono tabular-nums"
+                    :class="condition.matched ? 'nimbus-ok-text' : 'nimbus-remaining'"
+                  >
+                    {{ formatVipProgressRemaining(condition) }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 右：实例状态分布 -->
+      <div class="nimbus-card nimbus-card--hover flex flex-col p-5 sm:p-6" :class="overviewShellClass">
+        <div class="flex items-start justify-between gap-3">
+          <div class="nimbus-eyebrow">{{ t('dashboard.instanceStatusOverview') }}</div>
+          <RouterLink :to="instancesPath()" class="nimbus-link inline-flex items-center gap-1 text-xs font-medium">
+            {{ t('dashboard.viewAll') }}
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+            </svg>
+          </RouterLink>
+        </div>
+
+        <div class="mt-3 flex items-end gap-2">
+          <div class="nimbus-hero-value font-mono tabular-nums leading-none">{{ hasInstances ? stats.total : '—' }}</div>
+          <div class="pb-1 text-sm text-themed-muted">{{ t('dashboard.totalInstances') }}</div>
+        </div>
+
+        <div class="mt-5 space-y-4">
+          <div v-for="item in statusOverviewItems" :key="item.key">
+            <div class="flex items-center justify-between text-xs">
+              <span class="nimbus-sname text-themed-muted">
+                <span class="nimbus-sdot" :class="item.key === 'running' ? 'nimbus-sdot--ok' : 'nimbus-sdot--faint'"></span>{{ item.label }}
+              </span>
+              <span class="font-mono tabular-nums text-themed">{{ item.value }}</span>
+            </div>
+            <div class="nimbus-bar mt-2">
+              <div class="nimbus-bar-fill" :class="item.key === 'running' ? 'nimbus-bar-fill--ok' : 'nimbus-bar-fill--faint'" :style="{ width: (stats.total ? Math.round((item.value / stats.total) * 100) : 0) + '%' }"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between text-xs">
+              <span class="nimbus-sname text-themed-muted">
+                <span class="nimbus-sdot nimbus-sdot--accent"></span>{{ t('dashboard.containerInstances') }}
+              </span>
+              <span class="font-mono tabular-nums text-themed">{{ instanceTypeStats.container }}</span>
+            </div>
+            <div class="nimbus-bar mt-2">
+              <div class="nimbus-bar-fill nimbus-bar-fill--accent" :style="{ width: (stats.total ? Math.round((instanceTypeStats.container / stats.total) * 100) : 0) + '%' }"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between text-xs">
+              <span class="nimbus-sname text-themed-muted">
+                <span class="nimbus-sdot nimbus-sdot--faint"></span>{{ t('dashboard.vmInstances') }}
+              </span>
+              <span class="font-mono tabular-nums text-themed">{{ instanceTypeStats.vm }}</span>
+            </div>
+            <div class="nimbus-bar mt-2">
+              <div class="nimbus-bar-fill nimbus-bar-fill--faint" :style="{ width: (stats.total ? Math.round((instanceTypeStats.vm / stats.total) * 100) : 0) + '%' }"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    </details>
   </div>
 </template>
 <style scoped>

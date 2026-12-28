@@ -9,6 +9,10 @@ import api, {
 } from '@/api/admin'
 import { useToast } from '@/stores/toast'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import BillingTabs from '@/components/BillingTabs.vue'
+import BillingAmount from '@/components/BillingAmount.vue'
+import { useBillingReview } from '@/stores/billingReview'
+import { validOrderDate } from '@/composables/useOrderQuery'
 import ListPagination from '@/components/ListPagination.vue'
 import { formatDate as formatReviewDate, formatMoney as formatReviewMoney } from '@/utils/formatters'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
@@ -75,6 +79,7 @@ function normalizeTab(tab: unknown): BillingTab {
     : 'overview'
 }
 
+const tabOptions = computed(() => billingTabs.map(key => ({ key, label: t(`admin.billing.tabs.${key}`) })))
 const activeTab = ref<BillingTab>(normalizeTab(route.query.tab))
 const hasVisitedPaymentProviders = ref(activeTab.value === 'paymentProviders')
 const hasVisitedAffConversions = ref(activeTab.value === 'affConversions')
@@ -559,8 +564,55 @@ function loadTabData(tab: BillingTab) {
   }
 }
 
-onMounted(() => {
-  loadTabData(activeTab.value)
+const review = useBillingReview()
+
+function viewOrder(sourceType: string, sourceId: number) {
+  const drafts: typeof reconciliationDrafts.value = {}
+  for (const item of reconciliation.value?.items ?? []) {
+    if (reconciliationItemChanged(item)) drafts[item.id] = { ...reconciliationDrafts.value[item.id] }
+  }
+  review.origin = {
+    path: route.fullPath, date: reconciliationDate.value, page: reconciliationPage.value, drafts,
+    recordPage: recordsPage.value, recordSize: recordsPageSize.value,
+    rechargePage: rechargeRecordsPage.value, rechargeSize: rechargeRecordsPageSize.value,
+    rechargeFilter: rechargeRecordsFilter.value
+  }
+  void router.push({ name: 'admin-orders', query: { sourceType, sourceId: String(sourceId) } })
+}
+
+function orderSource(item: FinancialReconciliationItem) {
+  const source = item.sourceType === 'balance_adjustment_request' ? item.detail : item
+  const { sourceType, sourceId } = source ?? {}
+  return (sourceType === 'recharge' || sourceType === 'instance_billing') &&
+    typeof sourceId === 'number' && Number.isSafeInteger(sourceId) && sourceId > 0
+    ? { sourceType, sourceId } : null
+}
+
+function openReviewOrder(item: FinancialReconciliationItem) {
+  const source = orderSource(item)
+  if (source) viewOrder(source.sourceType, source.sourceId)
+}
+
+onMounted(async () => {
+  const previous = review.origin?.path === route.fullPath ? review.origin : undefined
+  review.origin = undefined
+  if (previous) {
+    recordsPage.value = previous.recordPage
+    recordsPageSize.value = previous.recordSize
+    rechargeRecordsPage.value = previous.rechargePage
+    rechargeRecordsPageSize.value = previous.rechargeSize
+    rechargeRecordsFilter.value = previous.rechargeFilter
+    reconciliationDrafts.value = previous.drafts
+    reconciliationDate.value = previous.date
+  } else {
+    reconciliationDate.value = validOrderDate(route.query.date) || undefined
+  }
+  if (activeTab.value === 'reconciliation' && previous) {
+    await loadFinancialReconciliation()
+    if (reconciliation.value?.date === previous.date) {
+      reconciliationPage.value = Math.min(previous.page, Math.max(1, Math.ceil((reconciliation.value?.items.length ?? 0) / reconciliationPageSize)))
+    }
+  } else loadTabData(activeTab.value)
 })
 
 async function loadOverview() {
@@ -770,7 +822,7 @@ async function syncRechargeRecord(record: any) {
   }
 }
 
-function switchTab(tab: BillingTab) {
+function switchTab(tab: BillingTab, sync = true) {
   activeTab.value = tab
   if (tab === 'paymentProviders') {
     hasVisitedPaymentProviders.value = true
@@ -778,7 +830,7 @@ function switchTab(tab: BillingTab) {
   if (tab === 'affConversions') {
     hasVisitedAffConversions.value = true
   }
-  router.replace({
+  if (sync) void router.push({
     path: route.path,
     query: tab === 'overview'
       ? { ...route.query, tab: undefined }
@@ -792,7 +844,7 @@ watch(
   (tab) => {
     const nextTab = normalizeTab(tab)
     if (nextTab !== activeTab.value) {
-      switchTab(nextTab)
+      switchTab(nextTab, false)
     }
   }
 )
@@ -1135,15 +1187,11 @@ function formatDate(dateStr: string | null): string {
   return new Date(dateStr).toLocaleString()
 }
 
-const currencyFormatter = new Intl.NumberFormat('zh-CN', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2
-})
-
 const countFormatter = new Intl.NumberFormat('zh-CN')
 
 function formatMoney(amount: number): string {
-  return `¥${currencyFormatter.format(amount || 0)}`
+  const value = formatReviewMoney(amount, locale.value)
+  return value === '-' ? '—' : `¥${value}`
 }
 
 function formatCount(value: number): string {
@@ -1294,25 +1342,10 @@ function copyToClipboard(text: string) {
       <p class="page-description">{{ $t('admin.billing.description') }}</p>
     </div>
 
-    <!-- Tab 切换 -->
-    <div class="mb-6 overflow-x-auto border-b border-themed">
-      <nav class="flex min-w-max gap-5">
-        <button
-          v-for="tab in billingTabs"
-          :key="tab"
-          class="border-b-2 px-1 pb-3 text-sm font-medium transition-colors"
-          :class="activeTab === tab
-            ? 'border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400'
-            : 'border-transparent text-themed-muted hover:text-themed'"
-          @click="switchTab(tab)"
-        >
-          {{ $t(`admin.billing.tabs.${tab}`) }}
-        </button>
-      </nav>
-    </div>
+    <BillingTabs prefix="billing" class="mb-6" :label="t('nav.billing')" :tabs="tabOptions" :active="activeTab" @select="switchTab" />
 
     <!-- 概览 Tab -->
-    <div v-show="activeTab === 'overview'">
+    <div v-show="activeTab === 'overview'" id="billing-panel-overview" role="tabpanel" tabindex="0" aria-labelledby="billing-tab-overview">
       <div v-if="overviewLoading" class="space-y-5">
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div v-for="i in 4" :key="`overview-kpi-${i}`" class="card h-36 animate-pulse p-5">
@@ -1638,7 +1671,7 @@ function copyToClipboard(text: string) {
     </div>
 
     <!-- 实例 Tab -->
-    <div v-show="activeTab === 'instances'">
+    <div v-show="activeTab === 'instances'" id="billing-panel-instances" role="tabpanel" tabindex="0" aria-labelledby="billing-tab-instances">
       <!-- 筛选 -->
       <div class="card mb-4 p-4 md:p-5">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -2116,7 +2149,7 @@ function copyToClipboard(text: string) {
     </div>
 
     <!-- 记录 Tab -->
-    <div v-show="activeTab === 'records'">
+    <div v-show="activeTab === 'records'" id="billing-panel-records" role="tabpanel" tabindex="0" aria-labelledby="billing-tab-records">
       <SkeletonLoader v-if="recordsLoading" :count="5" />
 
       <div v-else-if="records.length > 0" class="card overflow-hidden">
@@ -2140,8 +2173,9 @@ function copyToClipboard(text: string) {
                 <div class="text-sm font-medium text-themed">{{ getRecordTypeLabel(rec.type) }}</div>
                 <div class="mt-1 text-xs text-themed-muted">{{ formatDate(rec.createdAt) }}</div>
               </div>
-              <div class="shrink-0 text-sm font-semibold" :class="rec.amount >= 0 ? 'text-green-500' : 'text-rose-500'">
-                {{ formatMoney(rec.amount) }}
+              <div class="min-w-0 text-sm font-semibold">
+                <BillingAmount :amount="rec.amount" :type="rec.type" />
+                  <button type="button" class="block text-left text-sm underline" @click="viewOrder('instance_billing', rec.id)">{{ t('billingUX.openOrder') }}</button>
               </div>
             </div>
             <div class="mt-4 grid grid-cols-2 gap-3 text-sm">
@@ -2176,8 +2210,9 @@ function copyToClipboard(text: string) {
             <tbody>
               <tr v-for="rec in records" :key="rec.id" class="border-t border-themed hover:bg-themed-secondary/40 transition-colors">
                 <td class="p-3 whitespace-nowrap">{{ getRecordTypeLabel(rec.type) }}</td>
-                <td class="p-3 whitespace-nowrap" :class="rec.amount >= 0 ? 'text-green-500' : 'text-rose-500'">
-                  {{ formatMoney(rec.amount) }}
+                <td class="p-3">
+                  <BillingAmount :amount="rec.amount" :type="rec.type" />
+                  <button type="button" class="block text-left text-sm underline" @click="viewOrder('instance_billing', rec.id)">{{ t('billingUX.openOrder') }}</button>
                 </td>
                 <td class="p-3 truncate" :title="rec.instance?.name">{{ rec.instance?.name || '-' }}</td>
                 <td class="p-3 truncate" :title="rec.user?.username">{{ rec.user?.username || '-' }}</td>
@@ -2235,7 +2270,7 @@ function copyToClipboard(text: string) {
     </div>
 
     <!-- 充值记录 Tab -->
-    <div v-show="activeTab === 'rechargeRecords'">
+    <div v-show="activeTab === 'rechargeRecords'" id="billing-panel-rechargeRecords" role="tabpanel" tabindex="0" aria-labelledby="billing-tab-rechargeRecords">
       <!-- 筛选 -->
       <div class="card mb-4 p-4 md:p-5">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -2272,7 +2307,8 @@ function copyToClipboard(text: string) {
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="font-mono text-xs text-themed [overflow-wrap:anywhere]">
-                  <span class="cursor-pointer hover:text-themed" @click="copyToClipboard(rec.orderNo)">{{ rec.orderNo }}</span>
+                  <button class="break-all text-left hover:underline" @click="copyToClipboard(rec.orderNo)">{{ rec.orderNo }}</button>
+                  <button type="button" class="block text-left text-sm underline" @click="viewOrder('recharge', rec.id)">{{ t('billingUX.openOrder') }}</button>
                 </div>
                 <div class="mt-1 text-sm text-themed [overflow-wrap:anywhere]">{{ rec.user?.username || '-' }}</div>
                 <div class="mt-1 text-xs text-themed-muted">{{ formatDate(rec.createdAt) }}</div>
@@ -2341,7 +2377,8 @@ function copyToClipboard(text: string) {
             <tbody>
               <tr v-for="rec in rechargeRecords" :key="rec.id" class="border-t border-themed hover:bg-themed-secondary/40 transition-colors">
                 <td class="p-2 font-mono text-xs [overflow-wrap:anywhere]">
-                  <span class="cursor-pointer hover:text-themed" @click="copyToClipboard(rec.orderNo)">{{ rec.orderNo }}</span>
+                  <button class="break-all text-left hover:underline" @click="copyToClipboard(rec.orderNo)">{{ rec.orderNo }}</button>
+                  <button type="button" class="block text-left text-sm underline" @click="viewOrder('recharge', rec.id)">{{ t('billingUX.openOrder') }}</button>
                 </td>
                 <td class="p-2 [overflow-wrap:anywhere]">{{ rec.user?.username || '-' }}</td>
                 <td class="p-2 text-xs">{{ formatMoney(rec.amount) }}</td>
@@ -2437,7 +2474,7 @@ function copyToClipboard(text: string) {
     </div>
 
     <!-- 财务对账 Tab -->
-    <div v-show="activeTab === 'reconciliation'" class="space-y-5">
+    <div v-show="activeTab === 'reconciliation'" id="billing-panel-reconciliation" role="tabpanel" tabindex="0" aria-labelledby="billing-tab-reconciliation" class="space-y-5">
       <div class="card p-5">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -2492,7 +2529,7 @@ function copyToClipboard(text: string) {
           <div v-for="key in reconciliationSummaryKeys" :key="key" class="card min-w-0 p-4">
             <div class="text-xs text-themed-muted">{{ t(`reconciliation.summary.${key}`) }}</div>
             <div class="mt-2 break-all font-mono text-xl font-semibold tabular-nums text-themed">
-              ¥{{ formatReviewMoney(reconciliation.summary?.[key]?.amount ?? 0, locale) }}
+              <BillingAmount :amount="reconciliation.summary?.[key]?.amount" />
             </div>
             <div class="mt-1 text-xs text-themed-muted">
               {{ t('reconciliation.records', { count: (reconciliation.summary?.[key]?.count ?? 0).toLocaleString(locale) }) }}
@@ -2542,7 +2579,8 @@ function copyToClipboard(text: string) {
                   <span :class="['badge', getReconciliationStatusBadge(item.status)]">
                     {{ t(`reconciliation.statuses.${item.status}`) }}
                   </span>
-                  <span class="text-xs text-themed-muted">#{{ item.id }}</span>
+                  <span class="text-sm text-themed-muted">#{{ item.id }}</span>
+                  <button v-if="orderSource(item)" class="btn btn-secondary btn-sm" :disabled="reconciliationBusy" @click="openReviewOrder(item)">{{ t('billingUX.openOrder') }}</button>
                 </div>
                 <div class="mt-3 text-sm font-medium text-themed">{{ t(`reconciliation.types.${item.itemType}`) }}</div>
                 <dl class="mt-3 grid gap-3 break-words text-sm text-themed sm:grid-cols-2 lg:grid-cols-4">
@@ -2556,7 +2594,7 @@ function copyToClipboard(text: string) {
                   </div>
                   <div>
                     <dt class="text-xs text-themed-muted">{{ t('reconciliation.amount') }}</dt>
-                    <dd>{{ item.amount !== null ? '¥' + formatReviewMoney(item.amount, locale) : '-' }}</dd>
+                    <dd><BillingAmount :amount="item.amount" :ledger="item.sourceType === 'balance_log'" :type="item.detail?.requestType === 'refund' ? 'refund' : undefined" /></dd>
                   </div>
                   <div>
                     <dt class="text-xs text-themed-muted">{{ t('reconciliation.handledBy') }}</dt>
@@ -2614,12 +2652,12 @@ function copyToClipboard(text: string) {
     </div>
 
     <!-- 支付渠道 Tab -->
-    <div v-show="activeTab === 'paymentProviders'">
+    <div v-show="activeTab === 'paymentProviders'" id="billing-panel-paymentProviders" role="tabpanel" tabindex="0" aria-labelledby="billing-tab-paymentProviders">
       <PaymentProvidersView v-if="hasVisitedPaymentProviders" embedded />
     </div>
 
     <!-- AFF 转化 Tab -->
-    <div v-show="activeTab === 'affConversions'">
+    <div v-show="activeTab === 'affConversions'" id="billing-panel-affConversions" role="tabpanel" tabindex="0" aria-labelledby="billing-tab-affConversions">
       <AffReviewView v-if="hasVisitedAffConversions" embedded />
     </div>
 

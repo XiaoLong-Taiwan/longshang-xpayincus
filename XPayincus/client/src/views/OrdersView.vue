@@ -2,6 +2,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import api from '@/api'
 import { billingTypes, rechargeStatuses, statusClass } from '@/utils/orderStatus'
+import BillingAmount from '@/components/BillingAmount.vue'
+import RechargeReceipt from '@/components/RechargeReceipt.vue'
+import { useOrderQuery } from '@/composables/useOrderQuery'
 import ListPagination from '@/components/ListPagination.vue'
 import ManualPaymentModal from '@/components/ManualPaymentModal.vue'
 import RechargeOrderActions from '@/components/RechargeOrderActions.vue'
@@ -71,6 +74,9 @@ let loadSequence = 0
 let debounce: ReturnType<typeof setTimeout> | undefined
 let disposed = false
 
+const syncQuery = useOrderQuery({ page, type, status, createdFrom: fromDate, createdTo: toDate }, loadOrders)
+let download: AbortController | undefined
+
 const payment = useRechargePayment(async orderNo => {
   const current = selectedOrder.value
   await Promise.all([loadOrders(), current?.orderNo === orderNo ? openDetail(current) : undefined])
@@ -88,6 +94,13 @@ const filters = computed(() => ({
 const statusOptions = computed(() => type.value === 'instance_billing'
   ? billingTypes.map(value => ({ value, label: t(`orderCenter.${value}`) }))
   : rechargeStatuses.map(value => ({ value, label: payment.statusLabel(value) })))
+
+const exportSummary = computed(() => [
+  type.value ? sourceLabel(type.value as OrderSourceType) : t('orderCenter.allTypes'),
+  statusOptions.value.find(opt => opt.value === status.value)?.label || t('orderCenter.allStatuses'),
+  filters.value.createdFrom, filters.value.createdTo,
+  (filters.value.keyword || filters.value.instanceQuery) && t('billingUX.privateFilter')
+].filter(Boolean).join(' · '))
 
 function formatMoney(value: number | null | undefined) {
   return value == null ? '-' : `¥${formatAmount(value, locale.value)}`
@@ -129,6 +142,7 @@ async function loadOrders(): Promise<void> {
     const lastPage = Math.max(1, Math.ceil(res.total / pageSize))
     if (page.value > lastPage) {
       page.value = lastPage
+      syncQuery(true)
       await loadOrders()
       return
     }
@@ -142,21 +156,24 @@ async function loadOrders(): Promise<void> {
 
 async function exportOrders() {
   if (exporting.value || loading.value || invalidDates.value) return
+  const current = new AbortController()
+  download = current
   exporting.value = true
   exportError.value = false
   try {
-    const csv = await api.orders.exportCsv({ ...filters.value, locale: locale.value })
-    if (disposed) return
+    const csv = await api.orders.exportCsv({ ...filters.value, locale: locale.value }, current.signal)
+    if (disposed || current.signal.aborted) return
+    if (!csv.size) throw new Error()
     const url = URL.createObjectURL(csv)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'orders.csv'
+    link.download = `orders-${new Date().toISOString().slice(0, 10)}-UTC.csv`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch {
-    exportError.value = true
+    if (!current.signal.aborted) exportError.value = true
   } finally {
-    exporting.value = false
+    if (download === current) exporting.value = false
   }
 }
 
@@ -184,6 +201,7 @@ function applyFilters(delay = 0) {
   clearTimeout(debounce)
   ++loadSequence
   page.value = 1
+  syncQuery()
   loading.value = true
   if (delay) debounce = setTimeout(loadOrders, delay)
   else void loadOrders()
@@ -202,12 +220,18 @@ function clearFilters() {
 function goPage(nextPage: number) {
   if (loading.value || nextPage < 1 || nextPage > Math.ceil(total.value / pageSize)) return
   page.value = nextPage
+  syncQuery()
   void loadOrders()
 }
 
-onMounted(loadOrders)
+onMounted(() => {
+  syncQuery(true)
+  void loadOrders()
+  void payment.resume()
+})
 onUnmounted(() => {
   disposed = true
+  download?.abort()
   clearTimeout(debounce)
   loadSequence++
   detailSequence++
@@ -230,6 +254,7 @@ onUnmounted(() => {
       </button>
     </header>
 
+    <RechargeReceipt :payment="payment" />
     <form data-reveal class="nimbus-lift space-y-4 rounded-lg border border-themed bg-themed-surface p-4 shadow-sm" @submit.prevent="applyFilters()">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label class="text-sm">{{ t('orderCenter.keyword') }}<input v-model="keyword" type="search" maxlength="128" class="input mt-1 w-full" @input="applyFilters(300)" /></label>
@@ -253,10 +278,14 @@ onUnmounted(() => {
       <div class="flex flex-wrap items-center gap-2">
         <button class="btn btn-primary" :disabled="invalidDates || loading">{{ t('common.search') }}</button>
         <button type="button" class="btn btn-secondary" @click="clearFilters">{{ t('common.reset') }}</button>
+        <button v-if="exporting" type="button" class="btn btn-secondary" @click="download?.abort()">{{ t('common.cancel') }}</button>
         <button type="button" class="btn btn-secondary sm:ml-auto" :disabled="exporting || loading || listError || invalidDates || !total" @click="exportOrders">
           {{ exporting ? t('orderCenter.exporting') : t('operations.export') }}
         </button>
       </div>
+      <p v-if="!invalidDates && !listError && !loading" role="status" class="text-sm text-themed-muted [overflow-wrap:anywhere]">
+        {{ t('billingUX.exportScope', { count: total }) }} {{ exportSummary }}
+      </p>
       <p v-if="invalidDates" role="alert" class="text-sm text-rose-600">{{ t('orderCenter.badDates') }}</p>
       <p v-if="exportError" role="alert" class="text-sm text-rose-600">{{ t('orderCenter.exportFailed') }}</p>
     </form>
@@ -299,7 +328,7 @@ onUnmounted(() => {
             </div>
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
               <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('wallet.amount') }}</div>
-              <div class="mt-1 font-mono font-semibold tabular-nums text-themed">{{ formatMoney(order.amount) }}</div>
+              <div class="mt-1 font-mono font-semibold tabular-nums text-themed"><BillingAmount :amount="order.amount" :type="order.rawStatus" /></div>
             </div>
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
               <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('operations.instance') }}</div>
@@ -338,7 +367,7 @@ onUnmounted(() => {
               <td class="px-4 py-3 text-themed-muted">
                 <div class="truncate">{{ sourceLabel(order.sourceType) }}</div>
               </td>
-              <td class="px-4 py-3 font-mono font-medium tabular-nums text-themed break-words">{{ formatMoney(order.amount) }}</td>
+              <td class="px-4 py-3 font-mono font-medium tabular-nums text-themed break-words"><BillingAmount :amount="order.amount" :type="order.rawStatus" /></td>
               <td class="px-4 py-3">
                 <span :class="['inline-flex max-w-full rounded-lg border px-2 py-0.5 text-xs font-medium', statusClass(order.status)]">{{ statusLabel(order) }}</span>
               </td>
@@ -381,12 +410,13 @@ onUnmounted(() => {
           <button class="btn btn-secondary" @click="openDetail(selectedOrder)">{{ t('common.retry') }}</button>
         </div>
         <template v-else>
+          <RechargeReceipt v-if="payment.receipt?.orderNo === selectedOrder.orderNo" :payment="payment" />
           <RechargeOrderActions v-if="selectedOrder.sourceType === 'recharge'" class="p-4"
             :payment="payment" :order-no="selectedOrder.orderNo" :status="selectedOrder.rawStatus"
             :expired-at="selectedOrder.expiredAt" :provider-name="selectedOrder.provider?.name" />
           <dl class="grid gap-px break-words bg-themed-secondary p-px text-sm">
             <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('common.status') }}</dt><dd class="col-span-2 text-themed"><span :class="['inline-flex rounded-lg border px-2 py-0.5 text-xs font-medium', statusClass(selectedOrder.status)]">{{ statusLabel(selectedOrder) }}</span></dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.amount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.amount) }}</dd></div>
+            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.amount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed"><BillingAmount :amount="selectedOrder.amount" :type="selectedOrder.rawStatus" /></dd></div>
             <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ selectedOrder.status === 'pending' ? t('wallet.estimatedAmount') : t('wallet.actualAmount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ selectedOrder.actualAmount === null ? '-' : formatMoney(selectedOrder.actualAmount) }}</dd></div>
             <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.feeNote') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.fee) }}</dd></div>
             <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.paymentChannel') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.provider?.name || (selectedOrder.paymentMethod === 'balance' ? t('wallet.currentBalance') : selectedOrder.paymentMethod) || '-' }}</dd></div>

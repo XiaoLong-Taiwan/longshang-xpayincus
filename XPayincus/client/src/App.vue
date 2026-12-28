@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onErrorCaptured, onMounted, onUnmounted, watchEffect } from 'vue'
+import { rememberInstance } from '@/composables/useInstanceHistory'
+import { computed, onErrorCaptured, onMounted, onUnmounted, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -15,6 +16,9 @@ import { isStaleAssetLoadError, scheduleStaleAssetReload } from '@/utils/staleAs
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+watch(() => [authStore.user?.id, route.name, route.params.id], () => {
+  if (route.name === 'instance-detail') rememberInstance(authStore.user?.id, Number(route.params.id))
+}, { immediate: true })
 const configStore = useConfigStore()
 const { t, locale } = useI18n()
 const hiddenHostingRouteNames = new Set([

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
+import GiftCardExpiry from '@/components/GiftCardExpiry.vue'
 import ListPagination from '@/components/ListPagination.vue'
 import { useGiftCardList } from '@/composables/useGiftCardList'
 import { useThemeStore } from '@/stores/theme'
@@ -27,12 +28,17 @@ const turnstileRef = ref<InstanceType<typeof TurnstileWidget> | null>(null)
 const isTurnstileChallengeAvailable = computed<boolean>(() => turnstileEnabled.value && Boolean(turnstileSiteKey.value))
 
 const {
-  data, records: cards, page, pageSize, total, loading, loadError,
-  statusFilter, statusOptions, statusClass, statusLabel, formatMoney, formatDate,
+  revision, data, records: cards, page, pageSize, total, loading, loadError,
+  statusFilter, statusOptions, statusClass, statusLabel, formatMoney,
   reload: loadCards, changePage
 } = useGiftCardList(
   query => api.giftCards.mine(query),
-  () => revealedCodeIds.value.clear()
+  () => revealedCodeIds.value.clear(),
+  () => {
+    lastGeneratedCode.value = ''
+    redeemCode.value = ''
+    generateRemark.value = ''
+  }
 )
 
 function maskGiftCardCode(code: string): string {
@@ -126,16 +132,18 @@ async function redeemGiftCard(): Promise<void> {
     toast.warning(t('giftCards.toast.redeemCodeRequired'))
     return
   }
+  const current = revision.value
   redeeming.value = true
   try {
     const token = requireTurnstileToken()
     if (token === null) return
     const response = await api.giftCards.redeem(code, token)
+    if (revision.value !== current) return
     toast.success(t('giftCards.toast.redeemSuccess', { amount: formatMoney(response.amount) }))
     redeemCode.value = ''
     await loadCards()
-  } catch (err: any) {
-    toast.error(t('giftCards.toast.redeemFailed', { message: err?.message || String(err) }))
+  } catch {
+    if (current === revision.value) toast.error(t('giftCards.toast.redeemFailed', { message: t('common.error') }))
   } finally {
     resetTurnstile()
     redeeming.value = false
@@ -148,11 +156,13 @@ async function generateGiftCard(): Promise<void> {
     toast.warning(t('giftCards.toast.generateAmountRequired'))
     return
   }
+  const current = revision.value
   generating.value = true
   try {
     const token = requireTurnstileToken()
     if (token === null) return
     const response = await api.giftCards.generate(amount, generateRemark.value.trim() || undefined, token)
+    if (revision.value !== current) return
     lastGeneratedCode.value = response.giftCard.code
     toast.success(t('giftCards.toast.generateSuccess', { balance: formatMoney(response.newBalance) }))
     generateAmount.value = null
@@ -239,7 +249,7 @@ onMounted(async () => {
           <h2 class="text-base font-semibold text-themed">{{ t('giftCards.redeemTitle') }}</h2>
         </div>
         <div class="mt-4 flex flex-col gap-3 sm:flex-row">
-          <input v-model="redeemCode" :aria-label="t('giftCards.code')" class="input flex-1 font-mono" :placeholder="t('giftCards.redeemPlaceholder')" />
+          <input v-model="redeemCode" autocomplete="off" spellcheck="false" :aria-label="t('giftCards.code')" class="input flex-1 font-mono" :placeholder="t('giftCards.redeemPlaceholder')" />
           <button class="btn btn-primary shrink-0" :disabled="generating || redeeming || !redeemCode.trim()" @click="redeemGiftCard">
             {{ redeeming ? t('giftCards.redeeming') : t('giftCards.redeem') }}
           </button>
@@ -296,7 +306,7 @@ onMounted(async () => {
             </div>
             <div>
               <div class="text-xs uppercase tracking-wide text-themed-muted">{{ t('giftCards.expiresAt') }}</div>
-              <div class="text-themed">{{ formatDate(card.expiresAt) }}</div>
+              <div class="text-themed"><GiftCardExpiry :value="card.expiresAt" /></div>
             </div>
           </div>
           <div class="mt-4 flex gap-2">
@@ -340,7 +350,7 @@ onMounted(async () => {
               </td>
               <td class="py-3 pr-4 font-mono tabular-nums text-themed">{{ formatMoney(card.balanceValue) }}</td>
               <td class="py-3 pr-4 font-medium" :class="statusClass(card.status)">{{ statusLabel(card.status) }}</td>
-              <td class="py-3 pr-4 text-themed-muted">{{ formatDate(card.expiresAt) }}</td>
+              <td class="py-3 pr-4 text-themed-muted"><GiftCardExpiry :value="card.expiresAt" /></td>
               <td class="py-3">
                 <div class="flex flex-wrap gap-2">
                   <button class="btn btn-sm btn-secondary" @click="toggleCodeReveal(card)">

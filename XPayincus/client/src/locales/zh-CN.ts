@@ -1,6 +1,7 @@
 import { zhCN as catalogUX } from './catalogUX'
 import { zhCN as billingUX } from './billingUX'
 import { zhCN as consoleUX } from './consoleUX'
+import { zhCN as workspaceUX } from './workspaceUX'
 import { zhCN as panelBackup } from './panelBackup'
 import { zhCN as panelUpdate } from './panelUpdate'
 import { zhCN as adminOrders } from './adminOrders'
@@ -12,6 +13,7 @@ export default {
     catalogUX,
     billingUX,
     consoleUX,
+    workspaceUX,
     cardCenter,
     orderCenter,
     reconciliation,

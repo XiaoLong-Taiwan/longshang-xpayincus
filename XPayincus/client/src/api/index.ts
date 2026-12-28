@@ -3693,8 +3693,8 @@ const api = {
   },
 
   orders: {
-    exportCsv: (params: OrderFilters & { locale: string }): Promise<Blob> =>
-      http.get('/orders/export', { params, responseType: 'blob', timeout: TIMEOUT.LONG }),
+    exportCsv: (params: OrderFilters & { locale: string }, signal?: AbortSignal): Promise<Blob> =>
+      http.get('/orders/export', { params, signal, responseType: 'blob', timeout: TIMEOUT.LONG }),
     list: (params?: OrderFilters & { page?: number; pageSize?: number }): Promise<{
       orders: Array<{
         id: string

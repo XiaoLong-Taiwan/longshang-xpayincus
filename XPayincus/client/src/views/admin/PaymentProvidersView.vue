@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, onDeactivated } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
 import { useToast } from '@/stores/toast'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
-import { formatMoney } from '@/utils/formatters'
+import { formatDate, formatMoney } from '@/utils/formatters'
 import { translateError } from '@/utils/errorHandler'
 
 const props = withDefaults(defineProps<{
@@ -55,6 +55,27 @@ const yipayProductName = computed({
     formData.value.config.productName = value
   }
 })
+
+// The gateway uses the same default in every UI language.
+const gatewayProductName = computed(() => yipayProductName.value.trim() || '账户充值')
+const replacingSecret = computed(() => ['key', 'merchant_private_key', 'api_key', 'secret_key', 'webhook_secret', 'private_key']
+  .some(key => !!formData.value.config[key]))
+
+function missingFields(provider: Provider): string[] {
+  const config = provider.config ?? {}
+  const required: Record<string, string> = provider.type === 'manual'
+    ? { instructions: 'instructions' }
+    : provider.type === 'heleket'
+      ? { merchant_uuid: 'heleketMerchantUuid', api_key: 'heleketApiKey' }
+      : provider.type === 'antom'
+        ? { clientId: 'clientId', antom_public_key: 'antomPublicKey', merchant_private_key: 'merchantPrivateKey' }
+        : config.version === 'v1'
+          ? { apiurl: 'apiurl', pid: 'pid', key: 'key' }
+          : { apiurl: 'apiurl', pid: 'pid', platform_public_key: 'platformPublicKey', merchant_private_key: 'merchantPrivateKey' }
+  return Object.entries(required)
+    .filter(([key]) => config[`${key}Configured`] !== true && !String(config[key] ?? '').trim())
+    .map(([, label]) => label === 'clientId' ? t('cardCenter.clientId') : t(`admin.paymentProviders.config.${label}`))
+}
 
 function getConfigMethodFees(config: Record<string, unknown>): Record<string, { feeRate?: number; feeFixed?: number }> {
   const raw = (config as any).methodFees
@@ -148,6 +169,11 @@ const deleteLoading = ref(false)
 
 onMounted(() => {
   loadProviders()
+})
+
+onDeactivated(() => {
+  showModal.value = false
+  formData.value.config = {}
 })
 
 async function loadProviders() {
@@ -474,7 +500,7 @@ function togglePaymentMethod(method: string) {
       <div
         v-for="provider in providers"
         :key="provider.id"
-        class="card p-4 pp-reveal"
+        class="card p-4 pp-reveal [overflow-wrap:anywhere]"
       >
         <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div class="min-w-0 flex-1">
@@ -486,6 +512,9 @@ function togglePaymentMethod(method: string) {
               <span class="badge badge-info">{{ getTypeName(provider.type) }}</span>
             </div>
             <p v-if="!IMPLEMENTED_PROVIDER_TYPES.has(provider.type)" class="mt-2 text-xs text-amber-700 dark:text-amber-400">{{ t('cardCenter.legacyProvider') }}</p>
+            <p v-else-if="missingFields(provider).length" class="mt-2 text-sm text-amber-700 dark:text-amber-400">{{ t('billingUX.configMissing', { fields: missingFields(provider).join(', ') }) }}</p>
+            <p v-else class="mt-2 text-sm">{{ provider.type === 'manual' ? t('billingUX.configManual') : t('billingUX.configReady') }}</p>
+            <p class="mt-1 text-sm text-themed-muted">{{ t('billingUX.configTime', { time: formatDate(provider.updatedAt, locale) }) }}</p>
             
             <div class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-4">
               <div>
@@ -561,7 +590,7 @@ function togglePaymentMethod(method: string) {
     <!-- 创建/编辑弹窗 -->
     <Teleport to="body">
       <div v-if="showModal" class="modal-overlay" @click.self="closeProviderModal">
-        <div v-dialog-focus class="modal-content max-w-2xl" aria-labelledby="provider-title" @keydown.esc.stop="closeProviderModal">
+        <div v-dialog-focus class="modal-content max-w-2xl" role="dialog" aria-modal="true" aria-labelledby="provider-title" @keydown.esc.stop="closeProviderModal">
           <div class="modal-header">
             <h3 id="provider-title" class="modal-title">
               {{ isEditing ? $t('admin.paymentProviders.edit') : $t('admin.paymentProviders.add') }}
@@ -590,6 +619,7 @@ function togglePaymentMethod(method: string) {
             </div>
             
             <p v-if="isEditing && !IMPLEMENTED_PROVIDER_TYPES.has(formData.type)" class="text-sm text-amber-700 dark:text-amber-400">{{ t('cardCenter.legacyProvider') }}</p>
+            <p v-if="isEditing && replacingSecret" role="status" class="text-sm text-amber-700 dark:text-amber-400">{{ t('billingUX.replaceSecret') }}</p>
             <!-- 易支付配置 -->
             <template v-if="formData.type === 'yipay'">
               <!-- 版本选择 -->
@@ -628,9 +658,15 @@ function togglePaymentMethod(method: string) {
                   type="text"
                   class="input w-full"
                   :maxlength="YIPAY_PRODUCT_NAME_MAX_LENGTH"
-                  aria-describedby="yipay-product-name-hint"
+                  aria-describedby="yipay-product-name-hint yipay-product-name-preview"
                 />
-                <p id="yipay-product-name-hint" class="text-xs text-themed-muted mt-1">{{ $t('admin.paymentProviders.config.yipayProductNameHint') }}</p>
+                <p id="yipay-product-name-hint" class="mt-1 flex flex-wrap justify-between gap-2 text-sm text-themed-muted">
+                  {{ t('billingUX.productDefault') }}
+                  <span class="tabular-nums">{{ yipayProductName.length }} / {{ YIPAY_PRODUCT_NAME_MAX_LENGTH }}</span>
+                </p>
+                <p id="yipay-product-name-preview" class="mt-2 rounded-lg border border-themed p-3 text-sm [overflow-wrap:anywhere]">
+                  {{ t('billingUX.productPreview') }} · <strong class="whitespace-pre-wrap">{{ gatewayProductName }}</strong>
+                </p>
               </div>
 
               <!-- V1 版本: MD5密钥 -->

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
 import { useToast } from '@/stores/toast'
+import GiftCardExpiry from '@/components/GiftCardExpiry.vue'
 import ListPagination from '@/components/ListPagination.vue'
 import { useGiftCardList } from '@/composables/useGiftCardList'
 import type { GiftCardRecord } from '@/types/api'
@@ -18,7 +19,14 @@ const changingStatus = ref(false)
 const saving = ref(false)
 const selectedIds = ref<Set<number>>(new Set())
 const revealCode = ref(false)
-const batchResult = ref<{ batchId: string; codes: GiftCardRecord[] } | null>(null)
+const showBatchCodes = ref(false)
+const batchResult = ref<{ batchId: string; codes: GiftCardRecord[]; expected: number } | null>(null)
+const validBatch = computed(() => {
+  const result = batchResult.value
+  return !!result && result.codes.length === result.expected &&
+    result.codes.every(card => !!card.code?.trim()) &&
+    new Set(result.codes.map(card => card.code)).size === result.expected
+})
 
 const form = ref({
   faceValue: 10,
@@ -28,10 +36,11 @@ const form = ref({
   remark: ''
 })
 
+const expiryPreview = computed(() => giftCardExpiryIso(form.value.expiresAt))
 const selectedCount = computed(() => selectedIds.value.size)
 const {
-  data, records, page, pageSize, total, loading, loadError,
-  statusFilter, statusOptions, statusClass, statusLabel, formatMoney, formatDate,
+  revision, data, records, page, pageSize, total, loading, loadError,
+  statusFilter, statusOptions, statusClass, statusLabel, formatMoney,
   reload: loadData, changePage
 } = useGiftCardList(async query => {
   const [list, stats] = await Promise.all([
@@ -39,7 +48,12 @@ const {
     api.giftCards.stats()
   ])
   return { ...list, stats }
-}, () => selectedIds.value.clear())
+}, () => selectedIds.value.clear(), () => {
+  batchResult.value = null
+  showBatchCodes.value = false
+  revealCode.value = false
+  batchInput.value = batchFilter.value = ''
+})
 const stats = computed(() => data.value?.stats)
 
 function applyBatch(value = batchInput.value) {
@@ -60,6 +74,8 @@ function canChangeStatus(card: GiftCardRecord) {
 }
 
 async function createCards(): Promise<void> {
+  if (saving.value) return
+  const current = revision.value
   const count = Number(form.value.count)
   const faceValue = Number(form.value.faceValue)
   const balanceValue = form.value.balanceValue === null || form.value.balanceValue === undefined || form.value.balanceValue === ''
@@ -77,7 +93,9 @@ async function createCards(): Promise<void> {
     toast.warning(t('cardCenter.invalidExpiry'))
     return
   }
+  if (batchResult.value && !window.confirm(t('billingUX.replaceBatch'))) return
   saving.value = true
+  showBatchCodes.value = false
   try {
     const payload = {
       faceValue,
@@ -87,18 +105,20 @@ async function createCards(): Promise<void> {
     }
     if (count === 1) {
       const response = await api.giftCards.generate(payload)
-      batchResult.value = { batchId: '', codes: [response.giftCard] }
+      if (current !== revision.value) return
+      batchResult.value = { batchId: '', codes: [response.giftCard], expected: count }
       toast.success(t('giftCardsAdmin.toast.created'))
     } else {
       const response = await api.giftCards.batch({ ...payload, count })
-      batchResult.value = { batchId: response.batchId, codes: response.codes }
-      toast.success(t('giftCardsAdmin.toast.batchCreated', { count: response.count }))
+      if (current !== revision.value) return
+      batchResult.value = { batchId: response.batchId, codes: response.codes, expected: count }
+      if (validBatch.value) toast.success(t('giftCardsAdmin.toast.batchCreated', { count: response.count }))
     }
     statusFilter.value = ''
     revealCode.value = false
     await applyBatch(batchResult.value.batchId)
-  } catch (err: any) {
-    toast.error(t('giftCardsAdmin.toast.createFailed', { message: err?.message || String(err) }))
+  } catch {
+    if (current === revision.value) toast.error(t('giftCardsAdmin.toast.createFailed', { message: t('common.error') }))
   } finally {
     saving.value = false
   }
@@ -124,7 +144,7 @@ async function updateCardStatus(card: GiftCardRecord): Promise<void> {
 }
 
 async function deleteCard(card: GiftCardRecord): Promise<void> {
-  if (!confirm(t('giftCardsAdmin.confirm.deleteOne', { code: card.codeMasked || card.code }))) return
+  if (!confirm(t('giftCardsAdmin.confirm.deleteOne', { code: card.codeMasked || `#${card.id}` }))) return
   if (changingStatus.value) return
   changingStatus.value = true
   try {
@@ -177,7 +197,32 @@ function toggleSelected(id: number, checked: boolean): void {
   selectedIds.value = next
 }
 
+function closeBatch() {
+  batchResult.value = null
+  showBatchCodes.value = false
+  if (revealCode.value) {
+    revealCode.value = false
+    void loadData()
+  }
+}
+
+function downloadBatch() {
+  const result = batchResult.value
+  if (!result || !validBatch.value) return
+  try {
+    const blob = new Blob([result.codes.map(card => card.code).join('\n')], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `gift-cards-${result.batchId || result.codes[0].id}-${result.codes.length}.txt`
+    try { link.click() } finally { setTimeout(() => URL.revokeObjectURL(url), 1000) }
+  } catch {
+    toast.error(t('billingUX.downloadFailed'))
+  }
+}
+
 async function copyCodes(codes: GiftCardRecord[]): Promise<void> {
+  if (!validBatch.value || batchResult.value?.codes !== codes) return
   try {
     await navigator.clipboard.writeText(codes.map(card => card.code).join('\n'))
     toast.success(t('giftCards.toast.copied'))
@@ -237,7 +282,7 @@ onMounted(loadData)
         </svg>
         <h2 class="text-base font-semibold text-themed">{{ t('giftCardsAdmin.generateTitle') }}</h2>
       </div>
-      <form class="grid gap-4 lg:grid-cols-6" @submit.prevent="createCards">
+      <form class="grid grid-cols-1 gap-4 lg:grid-cols-6" @submit.prevent="createCards">
         <label class="space-y-1.5">
           <span class="gc-field-label">{{ t('giftCardsAdmin.faceValueLabel') }}</span>
           <input v-model.number="form.faceValue" class="input" type="number" min="0.01" max="10000" step="0.01" :placeholder="t('giftCardsAdmin.faceValuePlaceholder')" />
@@ -252,8 +297,13 @@ onMounted(loadData)
         </label>
         <label class="space-y-1.5 lg:col-span-2">
           <span class="gc-field-label">{{ t('giftCardsAdmin.expiresAtLabel') }}</span>
-          <input v-model="form.expiresAt" class="input" type="datetime-local" aria-describedby="gift-card-zone" />
+          <input v-model="form.expiresAt" class="input" type="datetime-local" aria-describedby="gift-card-zone gift-card-preview" :aria-invalid="expiryPreview === undefined" />
           <span id="gift-card-zone" class="block text-xs text-themed-muted">{{ t('cardCenter.timeZone', { zone: timeZone }) }}</span>
+          <span id="gift-card-preview" aria-live="polite" class="block text-sm tabular-nums">
+            <span v-if="expiryPreview === undefined || (expiryPreview && Date.parse(expiryPreview) <= Date.now())" class="text-rose-600">{{ t('billingUX.expiryInvalid') }}</span>
+            <template v-else-if="expiryPreview">{{ expiryPreview.slice(0, 16).replace('T', ' ') }} UTC</template>
+            <template v-else>{{ t('giftCards.neverExpires') }}</template>
+          </span>
         </label>
         <label class="space-y-1.5 lg:col-span-5">
           <span class="gc-field-label">{{ t('giftCardsAdmin.remarkLabel') }}</span>
@@ -267,7 +317,10 @@ onMounted(loadData)
       </form>
     </section>
 
-    <section v-if="batchResult" class="gc-result">
+    <section v-if="batchResult" class="gc-result space-y-3 [overflow-wrap:anywhere]">
+      <p>{{ t('billingUX.batchPrivate') }}</p>
+      <p role="status">{{ t('billingUX.batchCount', { count: batchResult.codes.length, expected: batchResult.expected }) }}</p>
+      <p v-if="!validBatch" role="alert" class="text-rose-600">{{ t('billingUX.batchMismatch') }}</p>
       <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div>
           <div class="flex items-center gap-2 font-medium text-themed">
@@ -280,11 +333,13 @@ onMounted(loadData)
         </div>
         <div class="flex flex-wrap gap-2">
           <button v-if="batchResult.batchId" class="btn btn-ghost btn-sm" @click="applyBatch(batchResult.batchId)">{{ t('cardCenter.viewBatch') }}</button>
-          <button class="btn btn-secondary btn-sm" @click="copyCodes(batchResult.codes)">{{ t('giftCardsAdmin.copyAll') }}</button>
-          <button class="btn btn-ghost btn-sm" @click="batchResult = null">{{ t('giftCards.hideCode') }}</button>
+          <button class="btn btn-secondary btn-sm" :aria-expanded="showBatchCodes" @click="showBatchCodes = !showBatchCodes">{{ showBatchCodes ? t('giftCards.hideCode') : t('giftCardsAdmin.revealCode') }}</button>
+          <button class="btn btn-secondary btn-sm" :disabled="!validBatch" @click="downloadBatch">{{ t('billingUX.downloadBatch', { count: batchResult.codes.length }) }}</button>
+          <button class="btn btn-secondary btn-sm" :disabled="!validBatch" @click="copyCodes(batchResult.codes)">{{ t('giftCardsAdmin.copyAll') }}</button>
+          <button class="btn btn-ghost btn-sm" @click="closeBatch">{{ t('billingUX.closeBatch') }}</button>
         </div>
       </div>
-      <pre class="gc-code-block">{{ batchResult.codes.map(card => card.code).join('\n') }}</pre>
+      <pre v-if="showBatchCodes" class="gc-code-block whitespace-pre-wrap">{{ batchResult.codes.map(card => card.code).join('\n') }}</pre>
     </section>
 
     <section class="card overflow-hidden">
@@ -335,7 +390,7 @@ onMounted(loadData)
                 </div>
                 <div>
                   <div class="gc-cell-label">{{ t('giftCards.expiresAt') }}</div>
-                  <div class="text-themed">{{ formatDate(card.expiresAt) }}</div>
+                  <div class="text-themed"><GiftCardExpiry :value="card.expiresAt" /></div>
                 </div>
               </div>
               <div class="mt-3 space-y-1 text-xs text-themed-muted">
@@ -389,7 +444,7 @@ onMounted(loadData)
                 <div class="truncate">{{ t('giftCardsAdmin.owner', { user: card.owner?.username || '-' }) }}</div>
                 <div class="truncate">{{ t('giftCardsAdmin.usedBy', { user: card.usedBy?.username || '-' }) }}</div>
               </td>
-              <td class="break-words px-2 py-3 text-themed-muted">{{ formatDate(card.expiresAt) }}</td>
+              <td class="break-words px-2 py-3 text-themed-muted"><GiftCardExpiry :value="card.expiresAt" /></td>
               <td class="px-4 py-3">
                 <div class="flex flex-wrap gap-2">
                   <button v-if="canChangeStatus(card)" :disabled="changingStatus" class="btn btn-secondary btn-sm" @click="updateCardStatus(card)">

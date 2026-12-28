@@ -1,8 +1,9 @@
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { GiftCardListResponse, GiftCardStatus } from '@/types/api'
 import { translateError } from '@/utils/errorHandler'
-import { formatDate, formatMoney } from '@/utils/formatters'
+import { useAuthStore } from '@/stores/auth'
+import { formatMoney } from '@/utils/formatters'
 
 interface GiftCardQuery {
   page: number
@@ -12,7 +13,8 @@ interface GiftCardQuery {
 
 export function useGiftCardList<T extends GiftCardListResponse>(
   fetchPage: (query: GiftCardQuery) => Promise<T>,
-  clearSelection: () => void
+  clearSelection: () => void,
+  clearCodes: () => void
 ) {
   const { t, locale } = useI18n()
   const pageSize = 20
@@ -32,7 +34,38 @@ export function useGiftCardList<T extends GiftCardListResponse>(
   const total = computed(() => data.value?.total ?? 0)
   let requestId = 0
 
-  onBeforeUnmount(() => { requestId++ })
+  const auth = useAuthStore()
+  const revision = ref(0)
+  function purge() {
+    revision.value++
+    requestId++
+    clearSelection()
+    clearCodes()
+    data.value = undefined
+    loading.value = false
+  }
+
+  function restore(event: PageTransitionEvent) {
+    if (event.persisted && auth.isAuthenticated) void changePage(1)
+  }
+  watch(() => auth.user?.id, (id, previous) => {
+    if (id !== previous && previous != null) {
+      purge()
+      if (id) void changePage(1)
+    }
+  }, { flush: 'sync' })
+  function checkSession(event: StorageEvent) {
+    if (event.key === 'token' || event.key === null) purge()
+  }
+  window.addEventListener('storage', checkSession)
+  window.addEventListener('pagehide', purge)
+  window.addEventListener('pageshow', restore)
+  onBeforeUnmount(() => {
+    window.removeEventListener('storage', checkSession)
+    window.removeEventListener('pagehide', purge)
+    window.removeEventListener('pageshow', restore)
+    purge()
+  })
 
   async function changePage(nextPage: number): Promise<void> {
     const current = ++requestId
@@ -65,10 +98,9 @@ export function useGiftCardList<T extends GiftCardListResponse>(
   }
 
   return {
-    data, records, total, page, pageSize, loading, loadError, statusOptions, statusFilter, changePage, statusClass,
+    revision, data, records, total, page, pageSize, loading, loadError, statusOptions, statusFilter, changePage, statusClass,
     reload: () => changePage(page.value),
     statusLabel: (status: GiftCardStatus) => t(`giftCards.status.${status}`),
-    formatMoney: (value: number) => `¥${formatMoney(value, locale.value)}`,
-    formatDate: (value?: string | null) => value ? formatDate(value, locale.value) : t('giftCards.neverExpires')
+    formatMoney: (value: number) => `¥${formatMoney(value, locale.value)}`
   }
 }

@@ -1,6 +1,7 @@
 import { zhTW as catalogUX } from './catalogUX'
 import { zhTW as billingUX } from './billingUX'
 import { zhTW as consoleUX } from './consoleUX'
+import { zhTW as workspaceUX } from './workspaceUX'
 import { zhTW as panelBackup } from './panelBackup'
 import { zhTW as panelUpdate } from './panelUpdate'
 import { zhTW as adminOrders } from './adminOrders'
@@ -16,6 +17,7 @@ const zhTW = {
     catalogUX,
     billingUX,
     consoleUX,
+    workspaceUX,
     cardCenter,
     orderCenter,
     reconciliation,

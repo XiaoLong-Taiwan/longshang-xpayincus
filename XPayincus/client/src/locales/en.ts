@@ -1,6 +1,7 @@
 import { en as catalogUX } from './catalogUX'
 import { en as billingUX } from './billingUX'
 import { en as consoleUX } from './consoleUX'
+import { en as workspaceUX } from './workspaceUX'
 import { en as panelBackup } from './panelBackup'
 import { en as panelUpdate } from './panelUpdate'
 import { en as adminOrders } from './adminOrders'
@@ -12,6 +13,7 @@ export default {
     catalogUX,
     billingUX,
     consoleUX,
+    workspaceUX,
     cardCenter,
     orderCenter,
     reconciliation,

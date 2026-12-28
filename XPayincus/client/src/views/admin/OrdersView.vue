@@ -4,6 +4,9 @@ import { useRoute } from 'vue-router'
 import api from '@/api/admin'
 import { useI18n } from 'vue-i18n'
 import { billingTypes, rechargeStatuses, statusClass, orderStatusLabel } from '@/utils/orderStatus'
+import BillingAmount from '@/components/BillingAmount.vue'
+import { useOrderQuery } from '@/composables/useOrderQuery'
+import { useBillingReview } from '@/stores/billingReview'
 import ListPagination from '@/components/ListPagination.vue'
 import { formatDate, formatMoney as formatAmount } from '@/utils/formatters'
 
@@ -139,6 +142,11 @@ const operationResult = ref('')
 const operationRefundAmount = ref('')
 const operationCreateRefundRequest = ref(false)
 
+const review = useBillingReview()
+const syncQuery = useOrderQuery({ page, type, status, createdFrom, createdTo, requestStatus, requestPage }, () => {
+  void loadOrders()
+  void loadAdjustmentRequests()
+})
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const requestTotalPages = computed(() => Math.max(1, Math.ceil(requestTotal.value / requestPageSize)))
 
@@ -296,6 +304,7 @@ async function loadOrders(): Promise<void> {
     total.value = res.total
     if (page.value > totalPages.value) {
       page.value = totalPages.value
+      syncQuery(true)
       await loadOrders()
     }
   } catch (err: any) {
@@ -320,6 +329,7 @@ async function loadAdjustmentRequests(): Promise<void> {
     requestTotal.value = res.total
     if (requestPage.value > requestTotalPages.value) {
       requestPage.value = requestTotalPages.value
+      syncQuery(true)
       await loadAdjustmentRequests()
     }
   } catch (err: any) {
@@ -329,7 +339,7 @@ async function loadAdjustmentRequests(): Promise<void> {
   }
 }
 
-async function openDetail(order: AdminOrderItem) {
+async function openDetail(order: AdminOrderItem, loaded = false) {
   const sequence = ++detailSequence
   detailError.value = false
   selectedOrder.value = order
@@ -343,6 +353,10 @@ async function openDetail(order: AdminOrderItem) {
     source: sourceLabel(order.sourceType), order: order.orderNo
   })
   syncOperationForm(order)
+  if (loaded) {
+    detailLoading.value = false
+    return
+  }
   detailLoading.value = true
   try {
     const res = await api.orders.detail(order.sourceType, order.sourceId)
@@ -559,6 +573,7 @@ async function rejectAdjustmentRequest(request: BalanceAdjustmentRequest) {
 
 function applyFilters() {
   page.value = 1
+  syncQuery()
   void loadOrders()
 }
 
@@ -575,29 +590,53 @@ function clearFilters() {
 function goPage(nextPage: number) {
   if (nextPage < 1 || nextPage > totalPages.value || nextPage === page.value) return
   page.value = nextPage
+  syncQuery()
   void loadOrders()
 }
 
 function applyRequestFilters() {
   requestPage.value = 1
+  syncQuery()
   void loadAdjustmentRequests()
 }
 
 function goRequestPage(nextPage: number) {
   if (nextPage < 1 || nextPage > requestTotalPages.value || nextPage === requestPage.value) return
   requestPage.value = nextPage
+  syncQuery()
   void loadAdjustmentRequests()
 }
 
-onMounted(() => {
-  if (typeof route.query.keyword === 'string') keyword.value = route.query.keyword
+function reviewDate(order: AdminOrderItem) {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date(order.completedAt || order.createdAt))
+}
+
+onMounted(async () => {
+  const { sourceType, sourceId, keyword: incoming } = route.query
+  if (typeof incoming === 'string') keyword.value = incoming.slice(0, 128)
+  syncQuery(true)
   void loadOrders()
   void loadAdjustmentRequests()
+  if ((sourceType === 'recharge' || sourceType === 'instance_billing') &&
+    typeof sourceId === 'string' && /^[1-9]\d*$/.test(sourceId) && Number.isSafeInteger(Number(sourceId))) {
+    const sequence = ++detailSequence
+    detailLoading.value = true
+    try {
+      const result = await api.orders.detail(sourceType, Number(sourceId))
+      if (sequence === detailSequence) await openDetail(result.order as AdminOrderItem, true)
+    } catch {
+      if (sequence === detailSequence) detailError.value = true
+    } finally {
+      if (!selectedOrder.value) detailLoading.value = false
+    }
+  }
 })
 </script>
 
 <template>
   <div class="kawaii-page space-y-5 animate-fade-in">
+    <RouterLink v-if="review.origin" class="btn btn-secondary" :to="review.origin.path">{{ t('billingUX.returnBilling') }}</RouterLink>
+    <p v-if="!selectedOrder && detailError" role="alert">{{ t('orderCenter.loadFailed') }}</p>
     <header class="page-header">
       <div>
         <h1 class="page-title text-themed">{{ t('orderCenter.title') }}</h1>
@@ -663,7 +702,7 @@ onMounted(() => {
               </div>
               <div class="rounded-lg bg-themed-secondary p-2">
                 <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.amount') }}</div>
-                <div class="mt-1 font-mono font-medium tabular-nums text-themed">{{ formatMoney(order.amount) }}</div>
+                <div class="mt-1 font-mono font-medium tabular-nums text-themed"><BillingAmount :amount="order.amount" :type="order.rawStatus" /></div>
                 <div class="mt-1">{{ sourceLabel(order.sourceType) }}</div>
               </div>
               <div class="rounded-lg bg-themed-secondary p-2">
@@ -707,7 +746,7 @@ onMounted(() => {
                 <div class="text-xs text-themed-muted">{{ order.user?.email || '-' }}</div>
               </td>
               <td class="px-4 py-3 text-themed-muted">{{ sourceLabel(order.sourceType) }}</td>
-              <td class="px-4 py-3 font-mono font-medium tabular-nums text-themed">{{ formatMoney(order.amount) }}</td>
+              <td class="px-4 py-3 font-mono font-medium tabular-nums text-themed"><BillingAmount :amount="order.amount" :type="order.rawStatus" /></td>
               <td class="px-4 py-3">
                 <span :class="['badge border', statusClass(order.status)]">{{ statusLabel(order) }}</span>
                 <span
@@ -857,6 +896,11 @@ onMounted(() => {
           <div class="min-w-0">
             <h2 id="admin-order-title" class="text-xl font-semibold text-themed">{{ orderTitle(selectedOrder) }}</h2>
             <p class="mt-1 break-all font-mono text-sm text-themed-muted">{{ selectedOrder.orderNo }}</p>
+            <div v-if="!actionLoading && !detailError && !detailLoading" class="mt-3 flex flex-wrap gap-3 text-sm">
+              <RouterLink v-if="review.origin" class="underline" :to="review.origin.path">{{ t('billingUX.returnBilling') }}</RouterLink>
+              <RouterLink v-else class="underline" :to="{ name: 'admin-billing', query: { tab: 'reconciliation', date: reviewDate(selectedOrder) } }">{{ t('billingUX.reconcile') }}</RouterLink>
+              <RouterLink class="underline" :to="{ name: 'admin-logs', query: { orderNo: selectedOrder.orderNo } }">{{ t('billingUX.openLog') }}</RouterLink>
+            </div>
           </div>
           <button class="btn btn-ghost btn-sm shrink-0" :aria-label="t('common.close')" :disabled="actionLoading" @click="closeDetail">
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
@@ -871,7 +915,7 @@ onMounted(() => {
         <dl v-else class="mt-6 grid gap-3 text-sm">
           <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('common.user') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.user?.username || `#${selectedOrder.userId}` }}</dd></div>
           <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('common.status') }}</dt><dd class="col-span-2 text-themed">{{ statusLabel(selectedOrder) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('adminOrders.amount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.amount) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('adminOrders.amount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed"><BillingAmount :amount="selectedOrder.amount" :type="selectedOrder.rawStatus" /></dd></div>
           <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ selectedOrder.status === 'pending' ? t('adminOrders.estimated') : t('adminOrders.credited') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ selectedOrder.actualAmount === null ? '-' : formatMoney(selectedOrder.actualAmount) }}</dd></div>
           <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('adminOrders.fee') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.fee) }}</dd></div>
           <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('adminOrders.channel') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.provider?.name || (selectedOrder.paymentMethod === 'balance' ? t('adminOrders.balance') : selectedOrder.paymentMethod) || '-' }}</dd></div>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, onActivated, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import ListPagination from '@/components/ListPagination.vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import { useAuthStore } from '@/stores/auth'
@@ -33,7 +35,14 @@ const riskDefinitions = ref<RiskOperationDefinition[]>([])
 const page = ref<number>(1)
 const pageSize = ref<number>(100)
 const total = ref<number>(0)
-const totalPages = ref<number>(0)
+const route = useRoute()
+const router = useRouter()
+const latest = ref('')
+const failed = ref(false)
+const sizes = [10, 30, 50, 100]
+let sequence = 0
+let currentPath = ''
+let linkedOrder = ''
 
 // 筛选
 const selectedModule = ref<string>('')
@@ -49,8 +58,10 @@ const canAccessAudit = computed(() => authStore.isAdmin)
 
 // 加载日志
 async function loadLogs(silent = false): Promise<void> {
-  if (!silent) loading.value = true
-  else refreshing.value = true
+  const id = ++sequence
+  failed.value = false
+  loading.value = !silent || !latest.value
+  refreshing.value = !loading.value
   try {
     const params: { page: number; pageSize: number; module?: string; search?: string } = {
       page: page.value,
@@ -64,13 +75,18 @@ async function loadLogs(silent = false): Promise<void> {
     }
 
     const response = await api.logs.list(params)
+    if (id !== sequence) return
     const data = response as { logs?: Log[]; total?: number; totalPages?: number }
     logs.value = data.logs || []
     total.value = data.total || 0
-    totalPages.value = data.totalPages || 0
-  } catch (err: any) {
-    toast.error(t('logs.loadFailed') + ': ' + (err?.message || String(err)))
+    latest.value = new Date().toLocaleString(locale.value)
+    expandedRows.value.clear()
+    const last = Math.max(1, Math.ceil(total.value / pageSize.value))
+    if (page.value > last) changePage(last)
+  } catch {
+    if (id === sequence) failed.value = true
   } finally {
+    if (id !== sequence) return
     loading.value = false
     refreshing.value = false
   }
@@ -96,24 +112,40 @@ async function loadRiskDefinitions(): Promise<void> {
   }
 }
 
-// 搜索
-function handleSearch(): void {
-  page.value = 1
-  loadLogs(true)  // 静默刷新
+function syncRoute() {
+  if (route.name !== 'logs' && route.name !== 'admin-logs') {
+    currentPath = ''
+    return
+  }
+  if (route.fullPath === currentPath) return
+  currentPath = route.fullPath
+  const { orderNo, module, size, page: index } = route.query
+  const safe = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value)
+  const order = canAccessAudit.value && safe(orderNo) ? orderNo : ''
+  if (order || linkedOrder) searchQuery.value = order
+  linkedOrder = order
+  selectedModule.value = safe(module) ? module : ''
+  pageSize.value = typeof size === 'string' && sizes.includes(Number(size)) ? Number(size) : 100
+  page.value = typeof index === 'string' && /^[1-9]\d{0,5}$/.test(index) ? Number(index) : 1
+  void loadLogs(true)
 }
 
-// 重置筛选
-function resetFilters(): void {
+function changePage(next: number, size = pageSize.value) {
+  if (searchQuery.value !== linkedOrder) linkedOrder = ''
+  const query = {
+    module: selectedModule.value || undefined, size: size !== 100 ? String(size) : undefined,
+    page: next > 1 ? String(next) : undefined, orderNo: linkedOrder || undefined
+  }
+  if (router.resolve({ path: route.path, query }).fullPath === route.fullPath) void loadLogs(true)
+  else void router.replace({ path: route.path, query })
+}
+
+function handleSearch() { changePage(1) }
+
+function resetFilters() {
   selectedModule.value = ''
   searchQuery.value = ''
-  page.value = 1
-  loadLogs(true)  // 静默刷新
-}
-
-// 修改每页数量
-function handlePageSizeChange(): void {
-  page.value = 1
-  loadLogs(true)
+  handleSearch()
 }
 
 // 格式化日期
@@ -219,9 +251,13 @@ function isContentLong(content: string): boolean {
   return !!content && content.length > 60
 }
 
-onMounted(async () => {
-  await Promise.all([loadModules(), loadRiskDefinitions(), loadLogs()])
+onMounted(() => {
+  void loadModules()
+  void loadRiskDefinitions()
+  syncRoute()
 })
+onActivated(syncRoute)
+watch(() => route.fullPath, syncRoute)
 </script>
 
 <template>
@@ -259,10 +295,10 @@ onMounted(async () => {
     <div class="card p-4">
       <div class="flex flex-wrap items-end gap-4">
         <!-- Module filter -->
-        <div class="flex-1 min-w-[200px]">
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('logs.module') }}</label>
+        <div class="flex-1 min-w-0 basis-64">
+          <label for="logs-module" class="block text-xs text-themed-muted mb-1.5">{{ $t('logs.module') }}</label>
           <select
-            v-model="selectedModule"
+            id="logs-module" v-model="selectedModule"
             class="input"
             @change="handleSearch"
           >
@@ -272,28 +308,34 @@ onMounted(async () => {
         </div>
 
         <!-- Search -->
-        <div class="flex-1 min-w-[200px]">
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('logs.search') }}</label>
+        <div class="flex-1 min-w-0 basis-64">
+          <label for="logs-search" class="block text-xs text-themed-muted mb-1.5">{{ $t('logs.search') }}</label>
           <div class="flex gap-2">
             <input
-              v-model="searchQuery"
+              id="logs-search" v-model="searchQuery"
               type="text"
-              class="input flex-1"
+              class="input min-w-0 flex-1"
               :placeholder="$t('logs.searchPlaceholder')"
               @keyup.enter="handleSearch"
             />
-            <button class="btn-secondary h-[38px]" @click="handleSearch">{{ $t('logs.search') }}</button>
-            <button class="btn-secondary h-[38px]" @click="resetFilters">{{ $t('logs.reset') }}</button>
+            <button class="btn-secondary" @click="handleSearch">{{ $t('logs.search') }}</button>
+            <button class="btn-secondary" @click="resetFilters">{{ $t('logs.reset') }}</button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Logs Table -->
+    <div class="flex flex-wrap items-center gap-2 text-sm text-themed-muted" :aria-busy="refreshing">
+      <span v-if="failed" role="alert">{{ t('logs.loadFailed') }}</span>
+      <span v-if="latest">{{ t('workspaceUX.recent', { time: latest }) }}</span>
+      <button v-if="!loading" type="button" class="btn-secondary" :disabled="refreshing" @click="loadLogs(true)">
+        {{ t(refreshing ? 'common.loading' : failed ? 'common.retry' : 'common.refresh') }}
+      </button>
+    </div>
     <SkeletonLoader v-if="loading" type="table" />
 
     <template v-else>
-      <div v-if="logs.length === 0" class="card p-12 text-center">
+      <div v-if="logs.length === 0 && !failed" class="card p-12 text-center">
         <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-themed-secondary">
           <svg class="h-7 w-7 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -302,7 +344,7 @@ onMounted(async () => {
         <p class="text-themed-secondary">{{ $t('logs.noLogs') }}</p>
       </div>
 
-      <div v-else class="space-y-3 lg:hidden">
+      <div v-else-if="logs.length" class="space-y-3 lg:hidden">
         <div
           v-for="log in logs"
           :key="log.id"
@@ -313,7 +355,7 @@ onMounted(async () => {
               <div class="truncate text-sm font-semibold text-themed">{{ formatAction(log.action) }}</div>
               <div class="mt-1 font-mono text-xs text-themed-muted">{{ formatDate(log.created_at) }}</div>
             </div>
-            <span :class="['badge shrink-0 whitespace-nowrap', getResultClass(log.result)]">
+            <span :class="['badge shrink-0 break-words', getResultClass(log.result)]">
               {{ formatResult(log.result) }}
             </span>
           </div>
@@ -330,7 +372,7 @@ onMounted(async () => {
           </div>
 
           <div class="mt-3 flex flex-wrap items-center gap-2">
-            <span :class="['badge whitespace-nowrap', getRiskClass(log.risk_level)]">
+            <span :class="['badge break-words', getRiskClass(log.risk_level)]">
               {{ formatRiskLevel(log.risk_level) }}
             </span>
             <span v-if="log.risk_title" class="min-w-0 truncate text-xs text-themed-muted">
@@ -368,84 +410,19 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div
-          v-if="total > 0"
-          class="flex flex-col gap-3 rounded-lg border border-themed bg-themed-surface px-4 py-3"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-sm text-themed-secondary">
-              {{ $t('logs.totalRecords', { total, page, totalPages }) }}
-            </span>
-            <select
-              v-model="pageSize"
-              class="text-sm rounded-md border-0 py-1 pl-2 pr-7 ring-1 ring-inset focus:ring-2 focus:ring-primary cursor-pointer"
-              :class="themeStore.isDark
-                ? 'bg-gray-800 text-gray-300 ring-gray-700'
-                : 'bg-gray-50 text-gray-700 ring-gray-200'"
-              @change="handlePageSizeChange"
-            >
-              <option :value="10">10 / {{ $t('common.page') }}</option>
-              <option :value="30">30 / {{ $t('common.page') }}</option>
-              <option :value="50">50 / {{ $t('common.page') }}</option>
-              <option :value="100">100 / {{ $t('common.page') }}</option>
-            </select>
-          </div>
-          <div v-if="totalPages > 1" class="flex items-center justify-center gap-1">
-            <button
-              :disabled="page === 1 || refreshing"
-              class="inline-flex items-center justify-center w-8 h-8 rounded-md text-sm transition-colors"
-              :class="[
-                page === 1
-                  ? 'opacity-40 cursor-not-allowed'
-                  : themeStore.isDark
-                    ? 'hover:bg-gray-800 text-gray-400'
-                    : 'hover:bg-gray-100 text-gray-600'
-              ]"
-              @click="page = Math.max(1, page - 1); loadLogs(true)"
-            >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <div
-              class="flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium"
-              :class="themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
-            >
-              <span>{{ page }}</span>
-              <span :class="themeStore.isDark ? 'text-gray-600' : 'text-gray-400'">/</span>
-              <span :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">{{ totalPages }}</span>
-            </div>
-            <button
-              :disabled="page === totalPages || refreshing"
-              class="inline-flex items-center justify-center w-8 h-8 rounded-md text-sm transition-colors"
-              :class="[
-                page === totalPages
-                  ? 'opacity-40 cursor-not-allowed'
-                  : themeStore.isDark
-                    ? 'hover:bg-gray-800 text-gray-400'
-                    : 'hover:bg-gray-100 text-gray-600'
-              ]"
-              @click="page = Math.min(totalPages, page + 1); loadLogs(true)"
-            >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-          </div>
-        </div>
       </div>
 
       <div v-if="logs.length > 0" class="card hidden overflow-hidden lg:block">
         <table class="w-full table-fixed">
           <thead>
             <tr class="border-b border-themed">
-              <th class="w-[16%] text-left py-3 px-4 text-xs font-medium text-themed-muted whitespace-nowrap">{{ $t('logs.time') }}</th>
-              <th class="w-[12%] text-left py-3 px-4 text-xs font-medium text-themed-muted whitespace-nowrap">{{ $t('logs.user') }}</th>
-              <th class="w-[13%] text-left py-3 px-4 text-xs font-medium text-themed-muted whitespace-nowrap">{{ $t('logs.module') }}</th>
-              <th class="w-[14%] text-left py-3 px-4 text-xs font-medium text-themed-muted whitespace-nowrap">{{ $t('logs.action') }}</th>
-              <th class="w-[12%] text-left py-3 px-4 text-xs font-medium text-themed-muted whitespace-nowrap">{{ $t('logs.riskLevel') }}</th>
-              <th class="w-[25%] text-left py-3 px-4 text-xs font-medium text-themed-muted whitespace-nowrap">{{ $t('logs.content') }}</th>
-              <th class="w-[8%] text-left py-3 px-4 text-xs font-medium text-themed-muted whitespace-nowrap">{{ $t('logs.result') }}</th>
+              <th class="w-[16%] text-left py-3 px-4 text-xs font-medium text-themed-muted break-words">{{ $t('logs.time') }}</th>
+              <th class="w-[12%] text-left py-3 px-4 text-xs font-medium text-themed-muted break-words">{{ $t('logs.user') }}</th>
+              <th class="w-[13%] text-left py-3 px-4 text-xs font-medium text-themed-muted break-words">{{ $t('logs.module') }}</th>
+              <th class="w-[14%] text-left py-3 px-4 text-xs font-medium text-themed-muted break-words">{{ $t('logs.action') }}</th>
+              <th class="w-[12%] text-left py-3 px-4 text-xs font-medium text-themed-muted break-words">{{ $t('logs.riskLevel') }}</th>
+              <th class="w-[25%] text-left py-3 px-4 text-xs font-medium text-themed-muted break-words">{{ $t('logs.content') }}</th>
+              <th class="w-[8%] text-left py-3 px-4 text-xs font-medium text-themed-muted break-words">{{ $t('logs.result') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -454,7 +431,7 @@ onMounted(async () => {
               :key="log.id"
               class="border-b border-themed hover:bg-themed/5 transition-colors"
             >
-              <td class="py-3 px-4 font-mono text-sm text-themed-secondary whitespace-nowrap">
+              <td class="py-3 px-4 font-mono text-sm text-themed-secondary break-words">
                 {{ formatDate(log.created_at) }}
               </td>
               <td class="py-3 px-4 text-sm text-themed">
@@ -463,15 +440,15 @@ onMounted(async () => {
                 </div>
               </td>
               <td class="py-3 px-4 text-sm text-themed">
-                <span class="badge badge-default max-w-full truncate whitespace-nowrap">{{ formatModule(log.module) }}</span>
+                <span class="badge badge-default max-w-full truncate break-words">{{ formatModule(log.module) }}</span>
               </td>
               <td class="py-3 px-4 text-sm text-themed">
                 <div class="truncate" :title="formatAction(log.action)">
                   {{ formatAction(log.action) }}
                 </div>
               </td>
-              <td class="py-3 px-4 text-sm text-themed whitespace-nowrap">
-                <span :class="['badge whitespace-nowrap', getRiskClass(log.risk_level)]">
+              <td class="py-3 px-4 text-sm text-themed break-words">
+                <span :class="['badge break-words', getRiskClass(log.risk_level)]">
                   {{ formatRiskLevel(log.risk_level) }}
                 </span>
                 <div v-if="log.risk_title" class="mt-1 max-w-[120px] truncate text-xs text-themed-muted">
@@ -515,8 +492,8 @@ onMounted(async () => {
                   </template>
                 </div>
               </td>
-              <td class="py-3 px-4 whitespace-nowrap">
-                <span :class="['badge whitespace-nowrap', getResultClass(log.result)]">
+              <td class="py-3 px-4 break-words">
+                <span :class="['badge break-words', getResultClass(log.result)]">
                   {{ formatResult(log.result) }}
                 </span>
               </td>
@@ -524,73 +501,9 @@ onMounted(async () => {
           </tbody>
         </table>
 
-      <!-- Pagination -->
-      <div
-        v-if="total > 0"
-        class="flex flex-col sm:flex-row items-center justify-between gap-2 px-4 py-3 border-t border-themed"
-      >
-        <div class="flex items-center gap-3">
-          <span class="text-sm text-themed-secondary">
-            {{ $t('logs.totalRecords', { total, page, totalPages }) }}
-          </span>
-          <select
-            v-model="pageSize"
-            class="text-sm rounded-md border-0 py-1 pl-2 pr-7 ring-1 ring-inset focus:ring-2 focus:ring-primary cursor-pointer"
-            :class="themeStore.isDark
-              ? 'bg-gray-800 text-gray-300 ring-gray-700'
-              : 'bg-gray-50 text-gray-700 ring-gray-200'"
-            @change="handlePageSizeChange"
-          >
-            <option :value="10">10 / {{ $t('common.page') }}</option>
-            <option :value="30">30 / {{ $t('common.page') }}</option>
-            <option :value="50">50 / {{ $t('common.page') }}</option>
-            <option :value="100">100 / {{ $t('common.page') }}</option>
-          </select>
-        </div>
-        <div v-if="totalPages > 1" class="flex items-center gap-1">
-          <button
-            :disabled="page === 1 || refreshing"
-            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-sm transition-colors"
-            :class="[
-              page === 1
-                ? 'opacity-40 cursor-not-allowed'
-                : themeStore.isDark
-                  ? 'hover:bg-gray-800 text-gray-400'
-                  : 'hover:bg-gray-100 text-gray-600'
-            ]"
-            @click="page = Math.max(1, page - 1); loadLogs(true)"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-          <div
-            class="flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium"
-            :class="themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
-          >
-            <span>{{ page }}</span>
-            <span :class="themeStore.isDark ? 'text-gray-600' : 'text-gray-400'">/</span>
-            <span :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">{{ totalPages }}</span>
-          </div>
-          <button
-            :disabled="page === totalPages || refreshing"
-            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-sm transition-colors"
-            :class="[
-              page === totalPages
-                ? 'opacity-40 cursor-not-allowed'
-                : themeStore.isDark
-                  ? 'hover:bg-gray-800 text-gray-400'
-                  : 'hover:bg-gray-100 text-gray-600'
-            ]"
-            @click="page = Math.min(totalPages, page + 1); loadLogs(true)"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
-        </div>
       </div>
-    </div>
+      <ListPagination :page="page" :page-size="pageSize" :sizes="sizes" :total="total"
+        :disabled="refreshing" @change="changePage" @resize="changePage(1, $event)" />
     </template>
   </div>
 </template>

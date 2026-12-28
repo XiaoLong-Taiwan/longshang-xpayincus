@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
+import { useRoute } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { instanceDetailPath, walletPath } from '@/utils/app-paths'
 import { useThemeStore } from '@/stores/theme'
 import { useToast } from '@/stores/toast'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
@@ -41,7 +44,7 @@ interface Transfer {
   instanceId: number
   instanceName: string
   instanceStatus: string
-  instanceImage: string
+  instanceImage?: string
   fromUser: { id: number; username: string; email?: string | null; avatarStyle?: string; avatarBadgeId?: string | null } | null
   toUser: { id: number; username: string; email?: string | null; avatarStyle?: string; avatarBadgeId?: string | null } | null
   status: string
@@ -55,6 +58,13 @@ interface Transfer {
   canPush?: boolean
 }
 
+const route = useRoute()
+const auth = useAuthStore()
+const linkedTransfer = ref<Transfer>()
+const linkLoading = ref(false)
+const linkError = ref(false)
+let linkSequence = 0
+let listSequence = 0
 const transfers = ref<Transfer[]>([])
 const loading = ref(true)      // 首次加载
 const refreshing = ref(false)  // 后台刷新（不显示骨架屏）
@@ -86,11 +96,58 @@ const selectedTransfer = ref<Transfer | null>(null)
 // 备注展开状态
 const expandedRemarks = ref<Set<number>>(new Set())
 
+async function loadLinkedTransfer() {
+  const current = ++linkSequence
+  const id = route.query.transferId
+  linkedTransfer.value = undefined
+  linkError.value = false
+  linkLoading.value = false
+  if (route.name !== 'transfers' || id == null) return
+  if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+    linkError.value = true
+    return
+  }
+  linkLoading.value = true
+  try {
+    const { transfer } = await api.transfers.get(Number(id))
+    if (current === linkSequence && transfer.id === Number(id)) linkedTransfer.value = transfer
+  } catch {
+    if (current === linkSequence) linkError.value = true
+  } finally {
+    if (current === linkSequence) linkLoading.value = false
+  }
+}
+
+watch(() => [route.name, route.query.transferId], loadLinkedTransfer, { immediate: true })
+onBeforeUnmount(() => {
+  linkSequence++
+  listSequence++
+  if (searchTimeout) clearTimeout(searchTimeout)
+})
+
+function canAct(transfer: Transfer) {
+  return transfer.status === 'pending' && !actionLoading.value && !pushLoading.value && !rejectLoading.value
+}
+
+function confirmAction(transfer: Transfer, action: 'accept' | 'cancel' | 'push') {
+  if (!canAct(transfer)) return false
+  const summary = [
+    `${t('transfer.title')} #${transfer.id} · ${transfer.instanceName} #${transfer.instanceId}`,
+    `${transfer.fromUser?.username || '—'} → ${transfer.toUser?.username || '—'}`,
+    t('billingUX.transferPending'),
+    ...(action === 'cancel' ? [] : [t('transfer.modal.deleteWarning')]),
+    t(`transfer.actions.${action}`) + '?'
+  ]
+  return window.confirm(summary.join('\n'))
+}
+
 onMounted(async () => {
   await Promise.all([loadTransfers(), loadPendingCount()])
 })
 
 async function loadTransfers(silent = false) {
+  const current = ++listSequence
+  if (silent && route.query.transferId) void loadLinkedTransfer()
   if (!silent) loading.value = true
   else refreshing.value = true
   try {
@@ -99,13 +156,16 @@ async function loadTransfers(silent = false) {
       pageSize: pageSize.value,
       search: searchQuery.value.trim() || undefined
     })
+    if (current !== listSequence) return
     transfers.value = response.transfers
     total.value = response.total
   } catch (error: any) {
     toast.error(error?.message || t('common.error'))
   } finally {
-    loading.value = false
-    refreshing.value = false
+    if (current === listSequence) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 
@@ -166,7 +226,7 @@ watch(searchQuery, () => {
 })
 
 async function handleAccept(transfer: Transfer) {
-  if (!confirm(t('transfer.actions.accept') + '?')) return
+  if (!confirmAction(transfer, 'accept')) return
   
   actionLoading.value = transfer.id
   try {
@@ -181,13 +241,14 @@ async function handleAccept(transfer: Transfer) {
 }
 
 function openRejectModal(transfer: Transfer) {
+  if (!canAct(transfer)) return
   rejectingTransferId.value = transfer.id
   rejectReason.value = ''
   showRejectModal.value = true
 }
 
 async function handleReject() {
-  if (!rejectingTransferId.value) return
+  if (!rejectingTransferId.value || rejectLoading.value) return
   
   rejectLoading.value = true
   try {
@@ -203,7 +264,7 @@ async function handleReject() {
 }
 
 async function handleCancel(transfer: Transfer) {
-  if (!confirm(t('transfer.actions.cancel') + '?')) return
+  if (!confirmAction(transfer, 'cancel')) return
   
   actionLoading.value = transfer.id
   try {
@@ -218,7 +279,7 @@ async function handleCancel(transfer: Transfer) {
 }
 
 async function handlePush(transfer: Transfer) {
-  if (!confirm(t('transfer.actions.push') + '?')) return
+  if (!confirmAction(transfer, 'push')) return
   
   pushLoading.value = transfer.id
   try {
@@ -288,6 +349,33 @@ function getNetworkModeText(mode: string | null | undefined) {
         <h1 class="page-title">{{ $t('transfer.title') }}</h1>
       </div>
     </div>
+
+    <p v-if="linkLoading" role="status">{{ t('common.loading') }}</p>
+    <div v-else-if="linkError" role="alert" class="card flex flex-wrap items-center gap-3 p-4">
+      {{ t('billingUX.transferUnavailable') }}
+      <button class="btn btn-secondary" @click="loadLinkedTransfer">{{ t('common.retry') }}</button>
+    </div>
+    <section v-else-if="linkedTransfer" class="card space-y-3 p-4 text-sm [overflow-wrap:anywhere]">
+      <h2 class="font-semibold">{{ t('transfer.title') }} #{{ linkedTransfer.id }} · {{ t(`transfer.status.${linkedTransfer.status}`) }}</h2>
+      <p>{{ linkedTransfer.instanceName }} #{{ linkedTransfer.instanceId }} · {{ linkedTransfer.fromUser?.username }} → {{ linkedTransfer.toUser?.username }}</p>
+      <p>{{ formatDate(linkedTransfer.createdAt) }}</p>
+      <p v-if="linkedTransfer.status === 'pending'">{{ t('billingUX.transferPending') }}</p>
+      <p v-else-if="linkedTransfer.status !== 'processing'">{{ t('billingUX.transferEnded') }}</p>
+      <p v-if="linkedTransfer.rejectReason">{{ linkedTransfer.rejectReason }}</p>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-secondary" @click="loadLinkedTransfer">{{ t('common.refresh') }}</button>
+        <button class="btn btn-secondary" @click="openConfigModal(linkedTransfer)">{{ t('common.details') }}</button>
+        <template v-if="linkedTransfer.status === 'pending'">
+          <button v-if="linkedTransfer.fromUser?.id === auth.user?.id" class="btn btn-secondary" :disabled="!canAct(linkedTransfer)" @click="handleCancel(linkedTransfer)">{{ t('transfer.actions.cancel') }}</button>
+          <template v-if="linkedTransfer.toUser?.id === auth.user?.id">
+            <button class="btn btn-primary" :disabled="!canAct(linkedTransfer)" @click="handleAccept(linkedTransfer)">{{ t('transfer.actions.accept') }}</button>
+            <button class="btn btn-secondary" :disabled="!canAct(linkedTransfer)" @click="openRejectModal(linkedTransfer)">{{ t('transfer.actions.reject') }}</button>
+          </template>
+        </template>
+        <RouterLink v-if="linkedTransfer.status === 'accepted' && linkedTransfer.toUser?.id === auth.user?.id" class="btn btn-secondary" :to="instanceDetailPath(linkedTransfer.instanceId)">{{ t('transfer.detail.instance') }}</RouterLink>
+        <RouterLink v-if="linkedTransfer.fromUser?.id === auth.user?.id" class="btn btn-secondary" :to="{ path: walletPath(), query: { tab: 'logs' } }">{{ t('wallet.tabs.logs') }}</RouterLink>
+      </div>
+    </section>
 
     <!-- Tabs + Search -->
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -366,7 +454,8 @@ function getNetworkModeText(mode: string | null | undefined) {
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <div class="truncate text-sm font-semibold text-themed">{{ transfer.instanceName }}</div>
-              <div class="mt-1 text-xs font-mono text-themed-muted tabular-nums">ID: {{ transfer.instanceId }}</div>
+              <div class="mt-1 text-xs font-mono text-themed-muted tabular-nums">ID {{ transfer.instanceId }}
+                <RouterLink class="underline" :to="{ name: 'transfers', query: { transferId: transfer.id } }">#{{ transfer.id }}</RouterLink></div>
             </div>
             <span :class="['badge shrink-0 whitespace-nowrap', getStatusClass(transfer.status)]">
               {{ $t(`transfer.status.${transfer.status}`) }}
@@ -559,7 +648,8 @@ function getNetworkModeText(mode: string | null | undefined) {
               <td class="px-4 py-3">
                 <div class="truncate font-medium" :title="transfer.instanceName">{{ transfer.instanceName }}</div>
                 <div class="truncate text-xs font-mono text-themed-muted tabular-nums" :title="String(transfer.instanceId)">
-                  ID: {{ transfer.instanceId }}
+                  ID {{ transfer.instanceId }}
+                <RouterLink class="underline" :to="{ name: 'transfers', query: { transferId: transfer.id } }">#{{ transfer.id }}</RouterLink>
                 </div>
               </td>
               <!-- 发起方/接收方 -->

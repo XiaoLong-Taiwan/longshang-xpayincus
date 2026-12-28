@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from './auth'
-import { publicPlanKey, type ComparedPlan, type PublicPackage } from '@/utils/publicCatalog'
+import { publicPlanKey, type ComparedPlan, type PublicPackage, type PublicPackagePlan } from '@/utils/publicCatalog'
 
 export const useCatalogComparison = defineStore('catalogComparison', () => {
   const auth = useAuthStore()

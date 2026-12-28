@@ -3,6 +3,9 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { statusClass } from '@/utils/orderStatus'
+import BillingAmount from '@/components/BillingAmount.vue'
+import BillingTabs from '@/components/BillingTabs.vue'
+import RechargeReceipt from '@/components/RechargeReceipt.vue'
 import ListPagination from '@/components/ListPagination.vue'
 import ManualPaymentModal from '@/components/ManualPaymentModal.vue'
 import RechargeOrderActions from '@/components/RechargeOrderActions.vue'
@@ -63,6 +66,8 @@ const balance = ref({
   destroyedValue: 0
 })
 const loading = ref(true)
+const balanceError = ref(false)
+const balanceChecked = ref<number>()
 
 // 余额日志
 const logs = ref<any[]>([])
@@ -201,28 +206,32 @@ onMounted(async () => {
   await configStore.loadPublicConfig()
   loadBalance()
   
-  // 处理支付回调参数
-  if (!configStore.freeSiteMode && route.query.recharge === 'success') {
-    const orderNo = route.query.out_trade_no
-    
-    // 清除 URL 参数，避免刷新页面重复处理
-    router.replace({ path: walletPath() })
-    
-    // 切换到充值记录标签页
-    switchTab('records')
-    
-    if (typeof orderNo === 'string' && orderNo) {
-      // 有订单号，主动查询易支付订单状态
-      await payment.run('verify', orderNo)
-    } else {
-      // 没有订单号，显示等待到账提示
-      toast.info(t('wallet.verifyingPayment'))
-      // 刷新余额和记录
-      loadBalance()
-      loadRecords()
-    }
+  const callbackOrder = route.query.recharge === 'success' ? route.query.out_trade_no : undefined
+  const returning = !configStore.freeSiteMode && (route.query.recharge === 'success' || !!window.history.state?.checkoutOrderNo)
+  if (route.query.recharge === 'success') await router.replace({ path: walletPath() })
+  if (returning) {
+    switchTab('records', false)
+    await router.replace({ path: walletPath(), query: { tab: 'records' } })
+    await payment.resume(callbackOrder)
+  } else {
+    restoreWalletTab()
   }
 })
+
+function restoreWalletTab() {
+  const tab = walletTabs.value.find(item => item.key === route.query.tab)?.key || 'balance'
+  if (tab !== activeTab.value) switchTab(tab, false)
+}
+watch(() => route.query.tab, restoreWalletTab)
+
+async function copyTransaction(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    toast.success(t('common.copied'))
+  } catch {
+    toast.error(t('common.copyFailed'))
+  }
+}
 
 async function loadBalance() {
   const seq = ++balanceSequence
@@ -230,12 +239,14 @@ async function loadBalance() {
   try {
     const res = await api.billing.getUserBalance()
     if (seq !== balanceSequence) return
+    balanceError.value = false
+    balanceChecked.value = Date.now()
     balance.value = {
       ...balance.value,
       ...res.balance
     }
-  } catch (err: any) {
-    console.error('Failed to load balance:', err)
+  } catch {
+    if (seq === balanceSequence) balanceError.value = true
   } finally {
     if (seq === balanceSequence) loading.value = false
   }
@@ -334,13 +345,16 @@ function goRecordsPage(page: number) {
   void loadRecords()
 }
 
-function switchTab(tab: WalletTab) {
+function switchTab(tab: WalletTab, sync = true) {
   if (configStore.freeSiteMode && (tab === 'records' || tab === 'aff')) {
     activeTab.value = 'balance'
     return
   }
 
   activeTab.value = tab
+  if (sync && tab !== (route.query.tab || 'balance')) {
+    void router.push({ path: walletPath(), query: tab === 'balance' ? {} : { tab } })
+  }
   if (tab === 'logs' && logs.value.length === 0) {
     loadLogs()
   } else if (tab === 'records' && rechargeRecords.value.length === 0) {
@@ -400,8 +414,9 @@ async function createRechargeOrder() {
   }
 }
 
-function formatMoney(amount: number): string {
-  return `¥${formatCurrencyAmount(amount, locale.value)}`
+function formatMoney(amount: number | null | undefined): string {
+  const formatted = formatCurrencyAmount(amount, locale.value)
+  return formatted === '-' ? '—' : `¥${formatted}`
 }
 
 function formatDate(dateStr: string): string {
@@ -587,7 +602,7 @@ const affWithdrawalsTotalPages = computed(() => Math.ceil(affWithdrawalsTotal.va
 const logsPositiveAmount = computed(() => logs.value.filter(log => log.amount > 0).reduce((sum, log) => sum + log.amount, 0))
 const logsNegativeAmount = computed(() => logs.value.filter(log => log.amount < 0).reduce((sum, log) => sum + Math.abs(log.amount), 0))
 const pendingRechargeCount = computed(() => rechargeRecords.value.filter(rec => rec.status === 'pending' && !isOrderExpired(rec.expiredAt)).length)
-const completedRechargeCount = computed(() => rechargeRecords.value.filter(rec => ['paid', 'completed'].includes(rec.status)).length)
+const completedRechargeCount = computed(() => rechargeRecords.value.filter(rec => rec.status === 'completed').length)
 const expiredRechargeCount = computed(() => rechargeRecords.value.filter(rec => rec.status === 'pending' && isOrderExpired(rec.expiredAt)).length)
 const affPendingWithdrawalCount = computed(() => affWithdrawals.value.filter(withdrawal => withdrawal.status === 'pending').length)
 const balanceMetrics = computed<WalletMetric[]>(() => [
@@ -853,32 +868,16 @@ function formatAmount() {
       </button>
     </div>
 
-    <!-- Nimbus 下划线 Tabs -->
-    <div data-reveal class="nimbus-tabs border-b border-themed">
-      <div
-        class="nimbus-tab-scroll -mb-px flex min-w-max gap-1 overflow-x-auto"
-        role="tablist"
-        :aria-label="$t('wallet.title')"
-      >
-        <button
-          v-for="tab in walletTabs"
-          :key="tab.key"
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === tab.key"
-          class="nimbus-tab whitespace-nowrap border-b-2 px-4 py-2.5 text-sm transition-colors focus-visible:outline-none"
-          :class="activeTab === tab.key
-            ? 'border-primary-500 font-semibold text-primary-600 dark:text-primary-300'
-            : 'border-transparent font-medium text-themed-muted hover:text-themed'"
-          @click="switchTab(tab.key)"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
+    <RechargeReceipt v-if="!configStore.freeSiteMode" :payment="payment" />
+    <BillingTabs prefix="wallet" :label="t('wallet.title')" :tabs="walletTabs" :active="activeTab" @select="switchTab" />
+    <div v-if="balanceError" role="alert" class="flex flex-wrap items-center gap-2 text-sm">
+      {{ t('billingUX.balanceError') }}
+      <span v-if="balanceChecked">{{ t('billingUX.lastChecked', { time: formatDateTime(balanceChecked, locale) }) }}</span>
+      <button class="btn btn-secondary" :disabled="loading" @click="loadBalance">{{ t('common.retry') }}</button>
     </div>
 
     <!-- 账户余额 TAB -->
-    <div v-show="activeTab === 'balance'" class="space-y-6">
+    <div v-show="activeTab === 'balance'" id="wallet-panel-balance" role="tabpanel" tabindex="0" aria-labelledby="wallet-tab-balance" class="space-y-6">
       <div data-reveal class="card nimbus-lift rounded-2xl border border-themed bg-themed-surface p-6 sm:p-8">
         <div v-if="loading" class="animate-pulse space-y-6">
           <div class="h-3 w-24 rounded bg-themed-secondary"></div>
@@ -887,10 +886,10 @@ function formatAmount() {
             <div v-for="i in 3" :key="i" class="h-32 rounded-xl bg-themed-secondary"></div>
           </div>
         </div>
-        <div v-else>
+        <div v-else-if="balanceChecked">
           <div class="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
             <div class="max-w-3xl">
-              <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+              <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">
                 {{ configStore.freeSiteMode ? freeSiteCopy.walletCurrentBalance : $t('wallet.currentBalance') }}
               </div>
               <div class="mt-4 font-mono text-5xl font-semibold figure-hero text-themed tabular-nums sm:text-6xl">
@@ -910,7 +909,7 @@ function formatAmount() {
             >
               <div class="flex items-center gap-2">
                 <span class="h-2 w-2 rounded-full" :class="getMetricDotClass(metric.tone)"></span>
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+                <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">
                   {{ metric.label }}
                 </div>
               </div>
@@ -924,12 +923,12 @@ function formatAmount() {
     </div>
 
     <!-- 余额明细 TAB -->
-    <div v-show="activeTab === 'logs'" class="space-y-6">
+    <div v-show="activeTab === 'logs'" id="wallet-panel-logs" role="tabpanel" tabindex="0" aria-labelledby="wallet-tab-logs" class="space-y-6">
       <div class="card nimbus-lift rounded-2xl border border-themed bg-themed-surface p-6 sm:p-7">
         <div class="flex flex-col gap-6">
           <div class="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+              <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">
                 {{ configStore.freeSiteMode ? freeSiteCopy.walletLogsTab : $t('wallet.tabs.logs') }}
               </div>
               <div class="mt-4 font-mono text-4xl font-semibold figure-hero text-themed tabular-nums sm:text-5xl">
@@ -962,7 +961,7 @@ function formatAmount() {
             >
               <div class="flex items-center gap-2">
                 <span class="h-2 w-2 rounded-full" :class="getMetricDotClass(metric.tone)"></span>
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+                <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">
                   {{ metric.label }}
                 </div>
               </div>
@@ -994,7 +993,7 @@ function formatAmount() {
           <p class="text-themed-secondary">{{ $t('wallet.noLogs') }}</p>
         </div>
         <div v-else>
-          <div class="hidden grid-cols-[minmax(0,1fr)_128px_128px_196px] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
+          <div class="hidden grid-cols-[minmax(0,1fr)_128px_128px_196px] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
             <div>{{ $t('wallet.instanceOrRemark') }}</div>
             <div>{{ $t('wallet.amount') }}</div>
             <div>{{ $t('wallet.balanceAfter') }}</div>
@@ -1037,23 +1036,23 @@ function formatAmount() {
                   >
                     #{{ log.instanceId }}
                   </button>
-                  <span class="min-w-0 truncate text-[15px] leading-6 text-themed-secondary">
+                  <span class="min-w-0 [overflow-wrap:anywhere] text-[15px] leading-6 text-themed-secondary">
                     {{ log.remark || '-' }}
                   </span>
                 </div>
               </div>
 
               <div class="flex items-center justify-between gap-3 lg:block">
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                   {{ $t('wallet.amount') }}
                 </div>
                 <div class="font-mono text-[15px] font-semibold tabular-nums" :class="getAmountValueClass(log.amount)">
-                  {{ log.amount >= 0 ? '+' : '-' }}{{ formatMoney(Math.abs(log.amount)) }}
+                  <BillingAmount :amount="log.amount" :type="log.type" ledger />
                 </div>
               </div>
 
               <div class="flex items-center justify-between gap-3 lg:block">
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                   {{ $t('wallet.balanceAfter') }}
                 </div>
                 <div class="font-mono text-[15px] font-medium text-themed tabular-nums">
@@ -1062,7 +1061,7 @@ function formatAmount() {
               </div>
 
               <div class="flex items-center justify-between gap-3 lg:block">
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                   {{ $t('wallet.time') }}
                 </div>
                 <div class="text-[15px] leading-6 text-themed-secondary">
@@ -1101,12 +1100,12 @@ function formatAmount() {
     </div>
 
     <!-- 充值记录 TAB -->
-    <div v-if="!configStore.freeSiteMode" v-show="activeTab === 'records'" class="space-y-6">
+    <div v-if="!configStore.freeSiteMode" v-show="activeTab === 'records'" id="wallet-panel-records" role="tabpanel" tabindex="0" aria-labelledby="wallet-tab-records" class="space-y-6">
       <div class="card nimbus-lift rounded-2xl border border-themed bg-themed-surface p-6 sm:p-7">
         <div class="flex flex-col gap-6">
           <div class="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+              <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">
                 {{ $t('wallet.tabs.records') }}
               </div>
               <div class="mt-4 font-mono text-4xl font-semibold figure-hero text-themed tabular-nums sm:text-5xl">
@@ -1136,7 +1135,7 @@ function formatAmount() {
             >
               <div class="flex items-center gap-2">
                 <span class="h-2 w-2 rounded-full" :class="getMetricDotClass(metric.tone)"></span>
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+                <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">
                   {{ metric.label }}
                 </div>
               </div>
@@ -1170,7 +1169,7 @@ function formatAmount() {
           <p class="text-themed-secondary">{{ $t('wallet.noRecords') }}</p>
         </div>
         <div v-else>
-          <div class="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
+          <div class="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
             <div>{{ $t('wallet.orderNo') }}</div>
             <div>{{ $t('wallet.amount') }}</div>
             <div>{{ $t('wallet.paymentChannel') }}</div>
@@ -1183,86 +1182,43 @@ function formatAmount() {
             <div
               v-for="rec in rechargeRecords"
               :key="rec.id"
-              class="grid gap-5 break-words px-5 py-5 transition-colors hover:bg-themed-hover sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] lg:items-center lg:py-3.5"
+              class="grid grid-cols-1 gap-3 px-4 py-5 transition-colors [overflow-wrap:anywhere] hover:bg-themed-hover sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] lg:items-center lg:py-3.5"
             >
+              <div class="flex flex-wrap items-center justify-between gap-2 lg:hidden">
+                <span class="font-mono text-base font-semibold tabular-nums">{{ formatMoney(rec.payableAmount ?? rec.amount) }}</span>
+                <span :class="['rounded-lg border px-2 py-1 text-sm font-medium', statusClass(rec.status)]">{{ payment.statusLabel(rec.status) }}</span>
+              </div>
               <div class="min-w-0">
-                <div class="lg:hidden">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="truncate font-mono text-[15px] font-semibold text-themed">{{ rec.orderNo }}</span>
-                  </div>
-                  <div class="mt-2 text-[15px] leading-7 text-themed-muted">
-                    {{ rec.provider?.name || '-' }}
-                    <span v-if="getRechargeMethodDisplay(rec)">· {{ getRechargeMethodDisplay(rec) }}</span>
-                  </div>
-                  <div v-if="rec.paymentUuid || rec.paymentTxid || rec.completedAt" class="mt-1 break-all font-mono text-xs leading-6 text-themed-muted">
-                    <span v-if="rec.paymentUuid">{{ $t('wallet.paymentUuid') }} {{ rec.paymentUuid }}</span>
-                    <span v-if="rec.paymentUuid && (rec.paymentTxid || rec.completedAt)"> · </span>
-                    <span v-if="rec.paymentTxid">{{ $t('wallet.paymentTxid') }} {{ rec.paymentTxid }}</span>
-                    <span v-if="rec.paymentTxid && rec.completedAt"> · </span>
-                    <span v-if="rec.completedAt">{{ $t('wallet.completedAt') }} {{ formatDate(rec.completedAt) }}</span>
-                  </div>
-                </div>
-
-                <div class="hidden lg:block">
-                  <span class="block truncate font-mono text-[15px] font-semibold text-themed">
-                    {{ rec.orderNo }}
-                  </span>
-                </div>
+                <button class="text-left font-mono text-sm font-semibold underline [overflow-wrap:anywhere]" :aria-label="t('common.copy') + ' ' + rec.orderNo" @click="copyTransaction(rec.orderNo)">
+                  {{ rec.orderNo }}
+                </button>
               </div>
-
-              <div class="flex items-center justify-between gap-3 lg:block">
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
-                  {{ $t('wallet.amount') }}
-                </div>
-                <div class="font-mono text-[15px] font-medium text-themed tabular-nums">
-                  {{ formatMoney(rec.amount) }}
-                </div>
-                <div v-if="rec.actualAmount !== null" class="mt-1 font-mono text-xs text-themed-muted">
-                  {{ $t(getRechargeCreditLabelKey(rec.status)) }} {{ formatMoney(rec.actualAmount) }}
-                </div>
+              <div class="text-sm tabular-nums">
+                <span class="hidden font-mono text-base font-medium lg:block">{{ formatMoney(rec.payableAmount ?? rec.amount) }}</span>
+                <span v-if="rec.actualAmount != null">{{ $t(getRechargeCreditLabelKey(rec.status)) }} {{ formatMoney(rec.actualAmount) }}</span>
               </div>
-
-              <div class="flex items-center justify-between gap-3 lg:block">
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
-                  {{ $t('wallet.paymentChannel') }}
-                </div>
-                <div class="text-[15px] leading-6 text-themed-secondary lg:truncate">
-                  {{ rec.provider?.name || '-' }}<span v-if="getRechargeMethodDisplay(rec)"> · {{ getRechargeMethodDisplay(rec) }}</span>
-                </div>
-                <div v-if="rec.paymentUuid" class="mt-1 hidden truncate font-mono text-xs text-themed-muted lg:block" :title="rec.paymentUuid">
-                  {{ $t('wallet.paymentUuid') }} {{ rec.paymentUuid }}
-                </div>
-                <div v-if="rec.paymentTxid" class="mt-1 hidden truncate font-mono text-xs text-themed-muted lg:block" :title="rec.paymentTxid">
-                  {{ $t('wallet.paymentTxid') }} {{ rec.paymentTxid }}
-                </div>
+              <div class="text-sm text-themed-secondary">
+                {{ rec.provider?.name || '—' }}<span v-if="getRechargeMethodDisplay(rec)"> · {{ getRechargeMethodDisplay(rec) }}</span>
               </div>
-
-              <div class="flex items-center justify-between gap-3 lg:block">
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
-                  {{ $t('wallet.statusLabel') }}
-                </div>
-                <span :class="['inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium', statusClass(rec.status)]">
-                  {{ payment.statusLabel(rec.status) }}
-                </span>
-                <div v-if="getRechargeGatewayStatusText(rec)" class="mt-1 text-xs text-themed-muted">
-                  {{ getRechargeGatewayStatusText(rec) }}
-                </div>
+              <div class="hidden lg:block">
+                <span :class="['inline-flex rounded-lg border px-2 py-1 text-sm font-medium', statusClass(rec.status)]">{{ payment.statusLabel(rec.status) }}</span>
               </div>
-
-              <div class="flex items-center justify-between gap-3 lg:block">
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
-                  {{ $t('wallet.time') }}
-                </div>
-                <div class="text-[15px] leading-6 text-themed-secondary">
-                  {{ formatDate(rec.createdAt) }}
-                </div>
-                <div v-if="rec.completedAt" class="mt-1 hidden text-xs text-themed-muted lg:block">
-                  {{ $t('wallet.completedAt') }} {{ formatDate(rec.completedAt) }}
-                </div>
-              </div>
-
+              <div class="text-sm tabular-nums">{{ formatDate(rec.createdAt) }}</div>
               <RechargeOrderActions :payment="payment" :order-no="rec.orderNo" :status="rec.status"
-                :expired-at="rec.expiredAt" :provider-name="rec.provider?.name" />
+                :expired-at="rec.expiredAt" :provider-name="rec.provider?.name" :payable-amount="rec.payableAmount" />
+              <details class="text-sm lg:col-span-full">
+                <summary class="cursor-pointer py-1 font-medium">{{ t('common.details') }}</summary>
+                <div class="mt-2 space-y-2 rounded-lg bg-themed-secondary p-3 tabular-nums">
+                  <p>{{ t('wallet.payableAmount') }} {{ formatMoney(rec.payableAmount ?? rec.amount) }}</p>
+                  <p>{{ t('wallet.feeNote') }} {{ formatMoney(rec.fee) }}</p>
+                  <p v-if="rec.completedAt">{{ t('wallet.completedAt') }} {{ formatDate(rec.completedAt) }}</p>
+                  <p v-if="rec.expiredAt && rec.status === 'pending'">{{ t('billingUX.expires') }} {{ formatDate(rec.expiredAt) }}</p>
+                  <p v-if="rec.status === 'pending' && isOrderExpired(rec.expiredAt)">{{ t('billingUX.expired') }}</p>
+                  <p v-if="getRechargeGatewayStatusText(rec)">{{ getRechargeGatewayStatusText(rec) }}</p>
+                  <button v-for="value in [rec.tradeNo, rec.paymentUuid, rec.paymentTxid].filter(Boolean)" :key="value"
+                    class="block max-w-full text-left font-mono underline" @click="copyTransaction(value)">{{ t('common.copy') }} · {{ value }}</button>
+                </div>
+              </details>
             </div>
           </div>
           <ListPagination class="border-t border-themed px-5" :page="recordsPage" :page-size="recordsPageSize"
@@ -1272,7 +1228,7 @@ function formatAmount() {
     </div>
 
     <!-- 推荐计划 TAB -->
-    <div v-if="!configStore.freeSiteMode" v-show="activeTab === 'aff'" class="space-y-6">
+    <div v-if="!configStore.freeSiteMode" v-show="activeTab === 'aff'" id="wallet-panel-aff" role="tabpanel" tabindex="0" aria-labelledby="wallet-tab-aff" class="space-y-6">
       <!-- 加载中 -->
       <div v-if="affLoading" class="card p-8 text-center text-themed-muted">
         {{ $t('common.loading') }}...
@@ -1300,7 +1256,7 @@ function formatAmount() {
           <div class="flex flex-col gap-6">
             <div class="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
               <div class="min-w-0 flex-1">
-                <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+                <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">
                   {{ $t('aff.affBalance') }}
                 </div>
                 <div class="mt-4 font-mono text-5xl font-semibold figure-hero text-themed tabular-nums sm:text-6xl">
@@ -1336,7 +1292,7 @@ function formatAmount() {
               >
                 <div class="flex items-center gap-2">
                   <span class="h-2 w-2 rounded-full" :class="getMetricDotClass(metric.tone)"></span>
-                  <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+                  <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">
                     {{ metric.label }}
                   </div>
                 </div>
@@ -1376,7 +1332,7 @@ function formatAmount() {
             <p class="text-themed-secondary">{{ $t('aff.noCodes') }}</p>
           </div>
           <div v-else>
-            <div class="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1.25fr)_150px_100px_120px_auto] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
+            <div class="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1.25fr)_150px_100px_120px_auto] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
               <div>{{ $t('aff.code') }}</div>
               <div>{{ $t('aff.plan') }}</div>
               <div>{{ $t('aff.discount') }}/{{ $t('aff.commission') }}</div>
@@ -1413,7 +1369,7 @@ function formatAmount() {
                 </div>
 
                 <div class="flex items-center justify-between gap-3 lg:block">
-                  <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                  <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                     {{ $t('aff.discount') }}/{{ $t('aff.commission') }}
                   </div>
                   <div class="font-mono text-[15px] leading-6 text-themed-secondary tabular-nums">
@@ -1422,7 +1378,7 @@ function formatAmount() {
                 </div>
 
                 <div class="flex items-center justify-between gap-3 lg:block">
-                  <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                  <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                     {{ $t('aff.usedCount') }}
                   </div>
                   <div class="font-mono text-[15px] font-medium text-themed tabular-nums">
@@ -1431,7 +1387,7 @@ function formatAmount() {
                 </div>
 
                 <div class="flex items-center justify-between gap-3 lg:block">
-                  <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                  <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                     {{ $t('aff.earnings') }}
                   </div>
                   <div class="font-mono text-[15px] font-medium text-themed tabular-nums">
@@ -1480,7 +1436,7 @@ function formatAmount() {
               <p class="text-themed-secondary">{{ $t('aff.noLogs') }}</p>
             </div>
             <div v-else>
-              <div class="hidden grid-cols-[minmax(0,1fr)_128px_128px_196px] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
+              <div class="hidden grid-cols-[minmax(0,1fr)_128px_128px_196px] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
                 <div>{{ $t('wallet.instanceOrRemark') }}</div>
                 <div>{{ $t('wallet.amount') }}</div>
                 <div>{{ $t('wallet.balanceAfter') }}</div>
@@ -1529,23 +1485,23 @@ function formatAmount() {
                       <span v-else-if="log.affCode" class="shrink-0 font-mono text-sm text-themed-muted">
                         {{ log.affCode }}
                       </span>
-                      <span class="min-w-0 truncate text-[15px] leading-6 text-themed-secondary">
+                      <span class="min-w-0 [overflow-wrap:anywhere] text-[15px] leading-6 text-themed-secondary">
                         {{ log.remark || '-' }}
                       </span>
                     </div>
                   </div>
 
                   <div class="flex items-center justify-between gap-3 lg:block">
-                    <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                    <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                       {{ $t('wallet.amount') }}
                     </div>
                     <div class="font-mono text-[15px] font-semibold tabular-nums" :class="getAmountValueClass(log.amount)">
-                      {{ log.amount >= 0 ? '+' : '-' }}{{ formatMoney(Math.abs(log.amount)) }}
+                      <BillingAmount :amount="log.amount" :type="log.type" ledger />
                     </div>
                   </div>
 
                   <div class="flex items-center justify-between gap-3 lg:block">
-                    <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                    <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                       {{ $t('wallet.balanceAfter') }}
                     </div>
                     <div class="font-mono text-[15px] font-medium text-themed tabular-nums">
@@ -1554,7 +1510,7 @@ function formatAmount() {
                   </div>
 
                   <div class="flex items-center justify-between gap-3 lg:block">
-                    <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                    <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                       {{ $t('wallet.time') }}
                     </div>
                     <div class="text-[15px] leading-6 text-themed-secondary">
@@ -1609,7 +1565,7 @@ function formatAmount() {
               <p class="text-themed-secondary">{{ $t('aff.noWithdrawals') }}</p>
             </div>
             <div v-else>
-              <div class="hidden grid-cols-[120px_110px_180px_minmax(0,1fr)] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
+              <div class="hidden grid-cols-[120px_110px_180px_minmax(0,1fr)] gap-5 border-b border-themed bg-themed-tertiary px-5 py-3 text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:grid sm:px-6">
                 <div>{{ $t('wallet.amount') }}</div>
                 <div>{{ $t('aff.status') }}</div>
                 <div>{{ $t('aff.requestTime') }}</div>
@@ -1623,7 +1579,7 @@ function formatAmount() {
                   class="grid gap-4 px-5 py-5 transition-colors hover:bg-themed-hover sm:px-6 lg:grid-cols-[120px_110px_180px_minmax(0,1fr)] lg:items-center lg:py-3.5"
                 >
                   <div class="flex items-center justify-between gap-3 lg:block">
-                    <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                    <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                       {{ $t('wallet.amount') }}
                     </div>
                     <div class="font-mono text-[15px] font-medium text-themed tabular-nums">
@@ -1632,7 +1588,7 @@ function formatAmount() {
                   </div>
 
                   <div class="flex items-center justify-between gap-3 lg:block">
-                    <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                    <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                       {{ $t('aff.status') }}
                     </div>
                     <span :class="['inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium', getWithdrawalStatusTagClass(w.status)]">
@@ -1641,7 +1597,7 @@ function formatAmount() {
                   </div>
 
                   <div class="flex items-center justify-between gap-3 lg:block">
-                    <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
+                    <div class="text-sm font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                       {{ $t('aff.requestTime') }}
                     </div>
                     <div class="text-[15px] leading-6 text-themed-secondary">
@@ -1713,7 +1669,7 @@ function formatAmount() {
           <div class="modal-body space-y-5">
             <!-- 支付渠道选择 -->
             <div>
-              <label class="mb-2 block text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.paymentMethod') }}</label>
+              <label class="mb-2 block text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.paymentMethod') }}</label>
               <div v-if="providersLoading" class="rounded-lg border border-themed bg-themed-secondary p-4 text-center text-sm text-themed-muted">
                 <span class="inline-flex items-center justify-center gap-2">
                   <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -1744,7 +1700,7 @@ function formatAmount() {
 
             <!-- 支付方式选择 (仅当所选渠道支持多种方式时显示) -->
             <div v-if="selectedProviderInfo && selectedProviderInfo.type !== 'heleket' && selectedProviderInfo.methods && selectedProviderInfo.methods.length > 1">
-              <label class="mb-2 block text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.paymentMethodType') }}</label>
+              <label class="mb-2 block text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.paymentMethodType') }}</label>
               <div class="grid grid-cols-2 gap-3">
                 <button
                   v-for="method in selectedProviderInfo.methods"
@@ -1784,7 +1740,7 @@ function formatAmount() {
 
             <!-- 充值金额 -->
             <div>
-              <label class="mb-2 block text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.amountLabel') }}</label>
+              <label class="mb-2 block text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('wallet.amountLabel') }}</label>
               <div class="mb-3 grid grid-cols-4 gap-2">
                 <button
                   v-for="amt in [10, 50, 100, 200]"
@@ -1963,7 +1919,7 @@ function formatAmount() {
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2">
                       <span class="font-medium text-themed">{{ $t('aff.globalCode') }}</span>
-                      <span class="badge badge-default text-[10px]">{{ $t('aff.globalCodeBadge') }}</span>
+                      <span class="badge badge-default text-sm">{{ $t('aff.globalCodeBadge') }}</span>
                     </div>
                     <div class="text-xs text-themed-muted">{{ $t('aff.globalCodeHint') }}</div>
                   </div>
@@ -2054,12 +2010,12 @@ function formatAmount() {
           
           <div class="modal-body space-y-4">
             <div>
-              <label class="mb-1 block text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('aff.convertModal.currentBalance') }}</label>
+              <label class="mb-1 block text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('aff.convertModal.currentBalance') }}</label>
               <div class="font-mono text-2xl font-bold text-themed tabular-nums">¥{{ affStatus?.currentBalance.toFixed(2) || '0.00' }}</div>
             </div>
 
             <div>
-              <label class="mb-2 block text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('aff.convertModal.amount') }}</label>
+              <label class="mb-2 block text-sm font-medium uppercase tracking-[0.18em] text-themed-muted">{{ $t('aff.convertModal.amount') }}</label>
               <div class="relative">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 font-medium text-themed-muted">¥</span>
                 <input
