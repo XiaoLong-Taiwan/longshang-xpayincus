@@ -25,6 +25,7 @@ export function useRechargePayment(refresh: (orderNo: string) => Promise<void>) 
   const toast = useToast()
   const manualPaymentInfo = ref<ManualPaymentInfo | null>(null)
   const busyOrderNo = ref<string | null>(null)
+  const receipt = ref<{ orderNo: string; message: string; status: string; checkedAt: number; amount?: number } | null>(null)
   const action = ref<Action | null>(null)
   let active = true
   onUnmounted(() => { active = false })
@@ -35,6 +36,7 @@ export function useRechargePayment(refresh: (orderNo: string) => Promise<void>) 
 
   function presentPayment(res: PaymentResult, providerName?: string) {
     if (!active) return
+    receipt.value = null
     if (res.manualPayment?.instructions) {
       manualPaymentInfo.value = {
         orderNo: res.order.orderNo,
@@ -72,17 +74,25 @@ export function useRechargePayment(refresh: (orderNo: string) => Promise<void>) 
       } else {
         const result = await api.billing.verifyRechargeOrder(orderNo)
         if (!active) return
+        const message = result.verified && result.status === 'completed' ? t('wallet.rechargeSuccess')
+          : result.message?.includes('不匹配') ? t('wallet.amountMismatch')
+          : result.status === 'pending' || result.status === 'paid' ? t('billingUX.waiting')
+          : ['cancelled', 'refunded', 'failed'].includes(result.status) ? statusLabel(result.status)
+          : t('billingUX.verifyUnknown')
+        receipt.value = { orderNo, message, status: result.status, checkedAt: Date.now(),
+          amount: result.order?.payableAmount ?? manualPaymentInfo.value?.payableAmount }
         if (result.status !== 'pending' && manualPaymentInfo.value?.orderNo === orderNo) {
           manualPaymentInfo.value = null
         }
-        if (result.verified && result.status === 'completed') toast.success(t('wallet.rechargeSuccess'))
-        else if (result.message?.includes('不匹配')) toast.error(t('wallet.amountMismatch'))
-        else if (result.status === 'cancelled') toast.warning(t('wallet.orderCancelled'))
-        else if (result.status === 'pending' || result.status === 'paid') toast.info(t('wallet.paymentProcessing'))
-        else if (result.status === 'refunded') toast.info(t('wallet.status.refunded'))
-        else toast.error(t('wallet.verifyFailed'))
+        if (result.verified && result.status === 'completed') toast.success(message)
+        else if (result.message?.includes('不匹配') || result.status === 'failed') toast.error(message)
+        else toast.info(message)
       }
     } catch (err) {
+      if (active && kind === 'verify') {
+        receipt.value = { orderNo, message: t('billingUX.verifyUnknown'), status: 'unknown', checkedAt: Date.now(),
+          amount: manualPaymentInfo.value?.payableAmount }
+      }
       const message = kind === 'repay' ? t('wallet.repayFailed')
         : kind === 'cancel' ? t('wallet.cancelFailed') : t('wallet.verifyFailed')
       const detail = (err as { message?: string })?.message
@@ -98,7 +108,7 @@ export function useRechargePayment(refresh: (orderNo: string) => Promise<void>) 
     }
   }
 
-  return reactive({ action, busyOrderNo, manualPaymentInfo, presentPayment, run, statusLabel })
+  return reactive({ receipt, action, busyOrderNo, manualPaymentInfo, presentPayment, run, statusLabel })
 }
 
 export type RechargePayment = ReturnType<typeof useRechargePayment>

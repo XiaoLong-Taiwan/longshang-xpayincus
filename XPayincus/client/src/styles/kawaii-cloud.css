@@ -1,8 +1,8 @@
 @layer base {
   /* ============================================================
-     Nimbus 设计系统 · 白色为主 + 单一靛蓝信号色（明暗双主题）
+     Nimbus 设计系统 · 白色为主 + 明暗單色（明暗双主题）
      - 正文/标题用墨色（--kawaii-text），保持克制；
-     - 主色 --kawaii-primary=靛蓝，只驱动 交互/选中/CTA/链接；
+     - 主色 --kawaii-primary=主要前景色，只驱动 交互/选中/CTA/链接；
      - 状态色 mint/amber 语义保留；中性色带冷 slate 偏色（刻意选，非默认灰）。
      ============================================================ */
   .light {
@@ -13,13 +13,13 @@
     --kawaii-line-strong: #dfe2e9;
     --kawaii-text: #0b0e14;
     --kawaii-muted: #525a68;
-    --kawaii-primary: #5e6ad2;
-    --kawaii-primary-strong: #4f5bc9;
+    --kawaii-primary: #191b20;
+    --kawaii-primary-strong: #343740;
     --kawaii-pink: var(--kawaii-primary);
     --kawaii-mint: #16a34a;
     --kawaii-lavender: var(--kawaii-primary);
     --kawaii-amber: #c2770b;
-    --kawaii-faint: #868e9c;
+    --kawaii-faint: #616976;
     --kawaii-shadow: 0 0 0 1px rgb(17 17 26 / .04), 0 1px 2px rgb(17 17 26 / .04), 0 8px 24px -14px rgb(17 17 26 / .12);
   }
 
@@ -31,13 +31,13 @@
     --kawaii-line-strong: #2a303b;
     --kawaii-text: #eef1f6;
     --kawaii-muted: #98a1b0;
-    --kawaii-primary: #8b8ff5;
-    --kawaii-primary-strong: #a3a6f8;
+    --kawaii-primary: #f4f5f7;
+    --kawaii-primary-strong: #d9dce2;
     --kawaii-pink: var(--kawaii-primary);
     --kawaii-mint: #3ad07f;
     --kawaii-lavender: var(--kawaii-primary);
     --kawaii-amber: #e0a13a;
-    --kawaii-faint: #6b7280;
+    --kawaii-faint: #969eae;
     --kawaii-shadow: 0 0 0 1px rgb(255 255 255 / .05), 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px -14px rgb(0 0 0 / .6);
   }
 }

@@ -6,12 +6,15 @@ import api from '@/api'
 import { useToast } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
+import WithdrawalProgress from '@/components/WithdrawalProgress.vue'
+import { ticketsPath } from '@/utils/app-paths'
+import { formatMoney as formatAmount } from '@/utils/formatters'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { getVipBadgeInlineStyle, normalizeVipBadgeStyle, type VipBadgeStyle } from '@/utils/vipBadge'
 
 defineOptions({ name: 'HostingWalletView' })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toast = useToast()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
@@ -74,6 +77,9 @@ interface Withdrawal {
   target: string
   status: string
   rejectReason: string | null
+  hasProof: boolean
+  failureReason?: string | null
+  refundedAt?: string | null
   processedAt: string | null
   createdAt: string
 }
@@ -141,6 +147,8 @@ const withdrawalsPage = ref(1)
 const withdrawalsTotal = ref(0)
 const withdrawalsPageSize = ref(30)
 const withdrawalsLoading = ref(false)
+const withdrawalsError = ref(false)
+let withdrawalSequence = 0
 const blocks = ref<HostingBlock[]>([])
 const blocksLoading = ref(false)
 const blockSearch = ref('')
@@ -348,19 +356,29 @@ async function loadLogs(page = 1) {
 }
 
 async function loadWithdrawals(page = 1) {
+  const sequence = ++withdrawalSequence
   withdrawalsLoading.value = true
   try {
     const res = await api.hosting.getWithdrawals({ 
       page, 
       pageSize: withdrawalsPageSize.value
     })
-    withdrawals.value = res.records
+    if (sequence !== withdrawalSequence) return
+    // The API also returns evidence. Keep only the fields needed by the user view.
+    withdrawals.value = res.records.map((row: typeof res.records[number] & {
+      paymentProof?: string | null; failureReason?: string | null; refundedAt?: string | null
+    }) => ({
+      id: row.id, amount: row.amount, actualAmount: row.actualAmount, feeRate: row.feeRate, feeAmount: row.feeAmount,
+      target: row.target, status: row.status, rejectReason: row.rejectReason, processedAt: row.processedAt,
+      createdAt: row.createdAt, hasProof: !!row.paymentProof, failureReason: row.failureReason, refundedAt: row.refundedAt
+    }))
+    withdrawalsError.value = false
     withdrawalsTotal.value = res.total
     withdrawalsPage.value = page
-  } catch (err) {
-    console.error('Failed to load withdrawals:', err)
+  } catch {
+    if (sequence === withdrawalSequence) withdrawalsError.value = true
   } finally {
-    withdrawalsLoading.value = false
+    if (sequence === withdrawalSequence) withdrawalsLoading.value = false
   }
 }
 
@@ -485,7 +503,7 @@ async function unblockUser(userId: number) {
 
 // 格式化函数
 function formatMoney(amount: number): string {
-  return `¥${amount.toFixed(2)}`
+  return `¥${formatAmount(amount, locale.value)}`
 }
 
 function formatDate(dateStr: string): string {
@@ -502,22 +520,6 @@ function getActionTypeLabel(actionType: string | null): string {
   const key = `hostingWallet.logs.actionTypes.${actionType}`
   const label = t(key)
   return label === key ? actionType : label
-}
-
-function getStatusLabel(status: string): string {
-  const key = `hostingWallet.withdrawals.status.${status}`
-  const label = t(key)
-  return label === key ? status : label
-}
-
-function getStatusClass(status: string): string {
-  const classes: Record<string, string> = {
-    pending: 'text-yellow-700 bg-yellow-100 dark:text-yellow-300 dark:bg-yellow-900/30',
-    approved: 'text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-900/30',
-    rejected: 'text-red-700 bg-red-100 dark:text-red-300 dark:bg-red-900/30',
-    completed: 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-900/30'
-  }
-  return classes[status] || 'text-gray-600 bg-gray-100'
 }
 
 function getActionTypeBadgeClass(actionType: string | null): string {
@@ -1159,6 +1161,10 @@ onMounted(async () => {
         </div>
         
         <!-- 空状态 -->
+        <div v-else-if="withdrawalsError" role="alert" class="space-y-2 p-4 text-sm">
+          <p>{{ t('billingUX.withdrawalsFailed') }}</p>
+          <button class="btn btn-secondary" @click="loadWithdrawals(withdrawalsPage)">{{ t('common.retry') }}</button>
+        </div>
         <div v-else-if="withdrawals.length === 0" class="p-12 text-center">
           <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-themed-secondary flex items-center justify-center">
             <svg class="w-8 h-8 text-themed-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1188,24 +1194,23 @@ onMounted(async () => {
               <thead class="bg-themed-secondary">
                 <tr>
                   <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.withdrawals.columns.amount') }}</th>
-                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.withdrawals.columns.actualAmount') }}</th>
+                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('billingUX.payout') }}</th>
                   <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.withdrawals.columns.target') }}</th>
                   <th class="w-[28%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.withdrawals.columns.status') }}</th>
                   <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.withdrawals.columns.time') }}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-themed">
-                <tr v-for="w in withdrawals" :key="w.id" class="hover:bg-themed-secondary transition-colors">
+                <tr v-for="w in withdrawals" :key="w.id" class="hover:bg-themed-secondary transition-colors [overflow-wrap:anywhere]">
                   <td class="px-4 py-3 font-mono text-sm text-themed tabular-nums">{{ formatMoney(w.amount) }}</td>
-                  <td class="px-4 py-3 font-mono text-sm font-semibold text-green-600 tabular-nums dark:text-green-400">{{ formatMoney(w.actualAmount) }}</td>
-                  <td class="px-4 py-3 text-sm text-themed">{{ t('hostingWallet.withdrawals.target.balance') }}</td>
+                  <td class="px-4 py-3 font-mono text-sm font-semibold text-themed tabular-nums">{{ formatMoney(w.actualAmount) }}</td>
+                  <td class="px-4 py-3 text-sm text-themed">{{ w.target === 'balance' ? t('hostingWallet.withdrawals.target.balance') : w.target.toUpperCase() }}</td>
                   <td class="px-4 py-3">
-                    <span :class="['badge', getStatusClass(w.status)]">
-                      {{ getStatusLabel(w.status) }}
-                    </span>
-                    <div v-if="w.rejectReason" class="mt-1 truncate text-xs text-red-500">{{ w.rejectReason }}</div>
+                    <WithdrawalProgress :row="w" :has-proof="w.hasProof">
+                      <template #help><RouterLink class="underline" :to="ticketsPath()">{{ t('nav.tickets') }}</RouterLink></template>
+                    </WithdrawalProgress>
                   </td>
-                  <td class="px-4 py-3 text-sm text-themed-muted whitespace-nowrap">{{ formatDate(w.createdAt) }}</td>
+                  <td class="px-4 py-3 text-sm text-themed-muted">{{ formatDate(w.createdAt) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1213,22 +1218,22 @@ onMounted(async () => {
           
           <!-- 移动端卡片 -->
           <div class="p-4 space-y-3 lg:hidden">
-            <div v-for="w in withdrawals" :key="w.id" class="p-4 bg-themed-secondary rounded-xl border border-themed">
-              <div class="flex items-center justify-between mb-2">
+            <div v-for="w in withdrawals" :key="w.id" class="space-y-2 p-4 bg-themed-secondary rounded-xl border border-themed [overflow-wrap:anywhere]">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <span class="font-mono font-semibold text-lg text-themed">{{ formatMoney(w.amount) }}</span>
-                <span :class="['badge', getStatusClass(w.status)]">
-                  {{ getStatusLabel(w.status) }}
-                </span>
+                <span>{{ w.target === 'balance' ? t('hostingWallet.withdrawals.target.balance') : w.target.toUpperCase() }}</span>
               </div>
-              <div class="flex items-center justify-between text-sm">
-                <span class="text-themed-muted">{{ t('hostingWallet.withdrawals.columns.actualAmount') }}</span>
-                <span class="font-mono font-semibold text-green-600 dark:text-green-400">{{ formatMoney(w.actualAmount) }}</span>
+              <WithdrawalProgress :row="w" :has-proof="w.hasProof">
+                <template #help><RouterLink class="underline" :to="ticketsPath()">{{ t('nav.tickets') }}</RouterLink></template>
+              </WithdrawalProgress>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span class="text-themed-muted">{{ t('billingUX.payout') }}</span>
+                <span class="font-mono font-semibold text-themed tabular-nums">{{ formatMoney(w.actualAmount) }}</span>
               </div>
-              <div class="flex items-center justify-between text-sm mt-1">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-sm mt-1">
                 <span class="text-themed-muted">{{ t('hostingWallet.withdrawals.columns.time') }}</span>
                 <span class="text-themed">{{ formatShortDate(w.createdAt) }}</span>
               </div>
-              <div v-if="w.rejectReason" class="mt-2 text-xs text-red-500 bg-red-50 dark:bg-red-900/20 rounded-lg p-2">{{ w.rejectReason }}</div>
             </div>
           </div>
         </template>

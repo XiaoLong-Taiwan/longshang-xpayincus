@@ -647,7 +647,9 @@
 
 /* ============ 弹窗样式 ============ */
 .modal-overlay {
-  @apply fixed inset-0 z-50 flex items-center justify-center p-4;
+  @apply fixed inset-0 z-50 flex items-center justify-center;
+  padding: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right))
+           max(.75rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
 }
 
 .modal-backdrop {
@@ -663,7 +665,10 @@
 }
 
 .modal-content {
-  @apply relative w-full max-w-md mx-4 sm:mx-auto rounded-xl shadow-2xl animate-scale-in max-h-[90vh] overflow-y-auto;
+  @apply relative w-full max-w-md mx-auto rounded-xl shadow-2xl animate-scale-in overflow-y-auto;
+  max-height: min(100%, 92dvh);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 
 .dark .modal-content {
@@ -724,6 +729,9 @@
 .toast-container {
   @apply fixed bottom-4 sm:bottom-5 left-4 right-4 sm:left-auto sm:right-5 flex flex-col gap-2;
   z-index: 9999;
+  pointer-events: none;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  max-width: min(28rem, calc(100vw - 2rem));
   /* 确保通知显示在所有弹窗之上 */
 }
 
@@ -828,13 +836,13 @@
 
 /* ============ 输入框聚焦效果 ============ */
 .dark .input:focus {
-  border-color: #8b8ff5;
-  box-shadow: 0 0 0 1px #8b8ff5, 0 0 0 4px rgba(139, 143, 245, 0.2);
+  border-color: var(--kawaii-primary);
+  box-shadow: 0 0 0 1px var(--kawaii-primary), 0 0 0 4px rgb(255 255 255 / 16%);
 }
 
 .light .input:focus {
-  border-color: #5e6ad2;
-  box-shadow: 0 0 0 1px #5e6ad2, 0 0 0 4px rgba(94, 106, 210, 0.14);
+  border-color: var(--kawaii-primary);
+  box-shadow: 0 0 0 1px var(--kawaii-primary), 0 0 0 4px rgb(0 0 0 / 12%);
 }
 
 /* ============ 按钮点击效果 ============ */
@@ -1278,34 +1286,14 @@
   box-shadow: var(--kawaii-shadow) !important;
 }
 
-/* 6) 渐变 CTA / 主按钮 / 选中态 → Linear 靛紫（明暗各一，accent 微光） */
-.kawaii-header-cta,
-.kawaii-primary-button,
-.btn-primary {
-  background-image: none !important;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.1), 0 6px 18px -6px color-mix(in srgb, var(--kawaii-primary) 45%, transparent) !important;
+/* Primary actions share one contrast pair in both themes. */
+:is(.dark, .light) :is(.kawaii-header-cta, .kawaii-primary-button, .btn-primary) {
+  background: var(--kawaii-primary) !important;
+  color: var(--kawaii-surface) !important;
+  box-shadow: var(--kawaii-shadow) !important;
 }
-.dark .kawaii-header-cta,
-.dark .kawaii-primary-button,
-.dark .btn-primary {
-  background-color: #8b8ff5 !important;
-  color: #0a0b0d !important;
-}
-.light .kawaii-header-cta,
-.light .kawaii-primary-button,
-.light .btn-primary {
-  background-color: #5e6ad2 !important;
-  color: #ffffff !important;
-}
-.dark .kawaii-header-cta:hover,
-.dark .kawaii-primary-button:hover,
-.dark .btn-primary:hover {
-  background-color: #a3a6f8 !important;
-}
-.light .kawaii-header-cta:hover,
-.light .kawaii-primary-button:hover,
-.light .btn-primary:hover {
-  background-color: #4f5bc9 !important;
+:is(.dark, .light) :is(.kawaii-header-cta, .kawaii-primary-button, .btn-primary):hover {
+  background: var(--kawaii-primary-strong) !important;
 }
 .kawaii-header-cta:hover,
 .kawaii-primary-button:hover,
@@ -1648,4 +1636,51 @@
 
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
+}
+
+/* Shared controls. Keep task feedback readable under zoom and on coarse pointers. */
+:root { --control-height: 2.5rem; --tap-target: 2.75rem; }
+:where(.btn, .btn-primary, .btn-danger, .btn-secondary, .input):not(.btn-sm) { min-height: var(--control-height); }
+:is(.btn, .btn-primary, .btn-danger, .btn-secondary, .btn-ghost, .input, .toast, .kawaii-menu-panel) {
+  border-radius: var(--radius-ui);
+}
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--kawaii-primary) !important;
+  outline-offset: 2px;
+}
+.input::placeholder { color: var(--kawaii-faint); opacity: 1; }
+.toast { overflow-wrap: anywhere; pointer-events: auto; }
+.toast > button { min-width: 2rem; min-height: 2rem; }
+:where(.kawaii-workspace, .kawaii-public-shell, .modal-content) :is(
+  [class~="text-[8px]"], [class~="text-[9px]"], [class~="text-[10px]"],
+  [class~="text-[11px]"], [class~="text-2xs"]
+) { font-size: .75rem; line-height: 1.4; }
+@media (pointer: coarse), (max-width: 767px) {
+  .touch-target, .toast > button, .nimbus-nav-item, .kawaii-menu-item,
+  :is(.btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost):not(.btn-sm) {
+    min-height: var(--tap-target);
+  }
+  .touch-target, .toast > button { min-width: var(--tap-target); }
+  .btn-sm { min-height: 2.25rem; }
+  input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea:not(.xterm-helper-textarea) {
+    font-size: max(16px, 1rem);
+  }
+}
+@media (max-width: 639px), (max-height: 480px) {
+  .modal-content { margin-inline: 0; max-height: 100%; }
+  .modal-footer { flex-wrap: wrap; }
+  .toast-container { top: calc(3.75rem + env(safe-area-inset-top)); bottom: auto; }
+  .toast { max-height: 24dvh; overflow: auto; }
+}
+@media (max-height: 480px) {
+  .toast:not(:last-child) { display: none; }
+  .modal-header, .modal-body, .modal-footer { padding-block: .625rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
 }

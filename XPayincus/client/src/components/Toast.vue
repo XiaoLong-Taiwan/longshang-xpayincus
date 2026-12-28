@@ -62,6 +62,8 @@ const iconColors: Record<string, string> = {
   >
     <div 
       v-if="isVisible"
+      :role="type === 'error' ? 'alert' : 'status'"
+      aria-atomic="true"
       :class="['toast', `toast-${type}`]"
     >
       <svg 
@@ -71,10 +73,10 @@ const iconColors: Record<string, string> = {
         viewBox="0 0 24 24"
         v-html="icons[type]"
       ></svg>
-      <span class="flex-1">{{ message }}</span>
+      <span class="flex-1 min-w-0 break-words">{{ message }}</span>
       <button 
         class="text-themed-muted hover:text-themed transition-colors" 
-        @click="close"
+        :aria-label="$t('common.close')" type="button" @click="close"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />

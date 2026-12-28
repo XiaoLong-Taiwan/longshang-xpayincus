@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -7,6 +7,7 @@ import { useThemeStore } from '@/stores/theme'
 import { useInboxStore } from '@/stores/inbox'
 import { supportedLocales, setLocale, type Locale } from '@/locales'
 import { useBrand } from '@/composables/useBrand'
+import { useWorkspacePosition } from '@/composables/useWorkspacePosition'
 import SideNav from './SideNav.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import NotificationBell from '@/components/NotificationBell.vue'
@@ -26,8 +27,19 @@ const inboxStore = useInboxStore()
 const brand = useBrand()
 const langMenuOpen = ref(false)
 const langMenuRef = ref<HTMLElement | null>(null)
-const sidebarCollapsed = ref<boolean>(false)
+const workspace = useWorkspacePosition(() => authStore.user?.id)
+const nav = ref<InstanceType<typeof SideNav>>()
+const bell = ref<InstanceType<typeof NotificationBell>>()
+const tablet = window.matchMedia('(min-width: 768px) and (max-width: 1199px)')
+const desktop = window.matchMedia('(min-width: 768px)')
+const sidebarCollapsed = ref(tablet.matches)
+const wideCollapsed = ref(false)
+function toggleSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+  if (!tablet.matches) wideCollapsed.value = sidebarCollapsed.value
+}
 const mobileMenuOpen = ref<boolean>(false)
+const drawerButton = ref<HTMLButtonElement>()
 const userMenuOpen = ref<boolean>(false)
 const userMenuRef = ref<HTMLElement | null>(null)
 const accountProfilePath = profilePath()
@@ -58,16 +70,64 @@ function getThemeTooltip(): string {
   }
 }
 
+function closeMenus(restore = false) {
+  const trigger = userMenuOpen.value ? userMenuRef.value : langMenuOpen.value ? langMenuRef.value : null
+  userMenuOpen.value = false
+  langMenuOpen.value = false
+  bell.value?.closePanel(restore)
+  if (restore) trigger?.querySelector('button')?.focus()
+}
+function adjustLayout() {
+  closeMenus()
+  closeMobileMenu()
+  sidebarCollapsed.value = tablet.matches || wideCollapsed.value
+}
+function findPage() {
+  closeMenus()
+  closeMobileMenu()
+  void nextTick(() => nav.value?.openSearch())
+}
+function onShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (event.key === 'Escape') {
+    closeMenus(true)
+    return
+  }
+  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k' ||
+      event.altKey || event.shiftKey || route.name === 'terminal' ||
+      (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], .xterm, [role="dialog"]')) ||
+      document.querySelector('[aria-modal="true"]')) return
+  event.preventDefault()
+  findPage()
+}
+watch(() => route.fullPath, () => { closeMenus(); closeMobileMenu() })
+let position = history.state?.position
+const removeTracker = router.afterEach((_to, _from, failure) => {
+  if (!failure) position = history.state?.position
+})
+const removeGuard = router.beforeEach(() => {
+  if (position === history.state?.position) return
+  if (mobileMenuOpen.value || nav.value?.dismissSearch()) {
+    closeMobileMenu()
+    return false
+  }
+})
+
 function toggleMobileMenu() {
+  closeMenus()
   mobileMenuOpen.value = !mobileMenuOpen.value
 }
 
 function closeMobileMenu() {
+  if (!mobileMenuOpen.value) return
   mobileMenuOpen.value = false
+  if (!desktop.matches) void nextTick(() => drawerButton.value?.focus())
 }
 
 function toggleUserMenu() {
-  userMenuOpen.value = !userMenuOpen.value
+  const open = !userMenuOpen.value
+  closeMenus()
+  userMenuOpen.value = open
 }
 
 function navigateTo(path: string) {
@@ -85,12 +145,14 @@ function handleClickOutside(event: MouseEvent) {
 }
 
 function toggleLangMenu() {
-  langMenuOpen.value = !langMenuOpen.value
+  const open = !langMenuOpen.value
+  closeMenus()
+  langMenuOpen.value = open
 }
 
 function changeLocale(code: Locale) {
   setLocale(code)
-  langMenuOpen.value = false
+  closeMenus(true)
 }
 
 function getCurrentLocaleShort(): string {
@@ -107,31 +169,42 @@ function getCurrentLocaleShort(): string {
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
+  document.addEventListener('keydown', onShortcut)
+  desktop.addEventListener('change', adjustLayout)
+  tablet.addEventListener('change', adjustLayout)
   // 启动站内信轮询
   inboxStore.startPolling()
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
+  document.removeEventListener('keydown', onShortcut)
+  desktop.removeEventListener('change', adjustLayout)
+  tablet.removeEventListener('change', adjustLayout)
+  removeGuard()
+  removeTracker()
+  inboxStore.stopPolling()
 })
 </script>
 
 <template>
   <div class="kawaii-app-shell flex min-h-0 overflow-hidden" :class="routeThemeClass">
     <!-- 侧边导航 -->
-    <SideNav 
+    <SideNav
+      ref="nav"
       :collapsed="sidebarCollapsed" 
       :mobile-open="mobileMenuOpen"
       @close-mobile="closeMobileMenu"
     />
 
     <!-- 主内容区 -->
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col" :inert="mobileMenuOpen">
       <!-- 顶部栏 -->
       <header class="kawaii-topbar nimbus-topbar flex h-14 shrink-0 items-center justify-between gap-2 px-3 sm:px-4 md:px-6 border-b border-themed">
         <div class="flex min-w-0 items-center gap-2 md:gap-4">
           <!-- Mobile: Hamburger menu -->
           <button 
+            ref="drawerButton"
             class="kawaii-header-icon md:!hidden p-1.5 rounded transition-colors touch-target"
             :aria-label="t('nav.openMenu')"
             :aria-expanded="mobileMenuOpen"
@@ -146,14 +219,23 @@ onUnmounted(() => {
           <!-- Desktop: Toggle sidebar -->
           <button 
             class="kawaii-header-icon !hidden md:!block p-1.5 rounded transition-colors"
-            :aria-label="t('nav.collapseSidebar')"
-            @click="sidebarCollapsed = !sidebarCollapsed"
+            :aria-label="sidebarCollapsed ? t('consoleUX.expand') : t('nav.collapseSidebar')"
+            aria-controls="console-side-nav"
+            :aria-expanded="!sidebarCollapsed"
+            @click="toggleSidebar"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
 
+          <button type="button" class="kawaii-header-icon search-trigger gap-2" :title="t('consoleUX.search') + ' (Ctrl / ⌘ K)'"
+            :aria-label="t('consoleUX.search')" aria-keyshortcuts="Control+k Meta+k" @click="findPage">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/>
+            </svg>
+            <span class="hidden lg:inline text-sm">{{ t('consoleUX.search') }}</span>
+          </button>
           <!-- Mobile: Logo -->
           <div class="flex min-w-0 items-center gap-2 md:hidden">
             <img
@@ -171,7 +253,7 @@ onUnmounted(() => {
           <!-- 终端管理入口 -->
           <button
             v-if="!isAdminEntry"
-            class="kawaii-header-icon p-1.5 rounded transition-colors touch-target"
+            class="kawaii-header-icon header-terminal p-1.5 rounded transition-colors touch-target"
             :title="t('nav.terminal')"
             :aria-label="t('nav.terminal')"
             @click="router.push(accountTerminalPath)"
@@ -182,7 +264,7 @@ onUnmounted(() => {
           </button>
 
           <!-- 站内信铃铛 -->
-          <NotificationBell />
+          <NotificationBell ref="bell" @opening="closeMenus()" />
 
           <!-- 主题切换按钮 -->
           <button
@@ -235,7 +317,8 @@ onUnmounted(() => {
           <div ref="langMenuRef" class="relative">
             <button
               class="kawaii-header-icon relative group px-2 py-1.5 rounded transition-colors touch-target text-xs font-medium"
-              :title="$t('language.' + (locale === 'zh-CN' ? 'zh' : 'en'))"
+              :title="supportedLocales.find(item => item.code === locale)?.name"
+              :aria-expanded="langMenuOpen" aria-controls="language-options"
               :aria-label="t('nav.toggleLanguage')"
               @click.stop="toggleLangMenu"
             >
@@ -252,7 +335,7 @@ onUnmounted(() => {
               leave-to-class="transform opacity-0 scale-95"
             >
               <div 
-                v-if="langMenuOpen"
+                v-if="langMenuOpen" id="language-options"
                 class="kawaii-menu-panel absolute right-0 mt-2 w-36 rounded-lg py-1 z-50 border"
               >
                 <button
@@ -275,6 +358,8 @@ onUnmounted(() => {
           <div ref="userMenuRef" class="relative">
             <button
               class="kawaii-header-icon nimbus-userpill flex items-center gap-2 px-2 py-1 rounded transition-colors cursor-pointer"
+              :aria-label="t('consoleUX.account') + ' · ' + (authStore.user?.username || '')"
+              :aria-expanded="userMenuOpen" aria-controls="account-options"
               @click.stop="toggleUserMenu"
             >
               <UserAvatar 
@@ -283,7 +368,7 @@ onUnmounted(() => {
                 :avatar-style="authStore.user?.avatarStyle || 'bigSmile'"
                 :size="28"
               />
-              <span class="hidden sm:block text-sm text-themed">{{ authStore.user?.username }}</span>
+              <span class="hidden sm:block max-w-[10rem] truncate text-sm text-themed">{{ authStore.user?.username }}</span>
               <svg class="hidden sm:block w-4 h-4 transition-transform text-themed-muted" :class="userMenuOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
               </svg>
@@ -299,7 +384,7 @@ onUnmounted(() => {
               leave-to-class="transform opacity-0 scale-95"
             >
               <div 
-                v-if="userMenuOpen"
+                v-if="userMenuOpen" id="account-options"
                 class="kawaii-menu-panel absolute right-0 mt-2 w-48 rounded-lg py-1 z-50 border"
               >
                 <button
@@ -338,7 +423,7 @@ onUnmounted(() => {
       </header>
 
       <!-- 页面内容 -->
-      <main class="kawaii-workspace nimbus-workspace min-h-0 flex-1 px-3 sm:px-4 md:px-6 xl:px-10 py-4 md:py-6" :class="[isSplitPane ? 'overflow-hidden' : 'overflow-auto', mobileMenuOpen && 'max-md:!overflow-hidden']">
+      <main ref="workspace" class="kawaii-workspace nimbus-workspace min-h-0 flex-1 px-3 sm:px-4 md:px-6 xl:px-10 py-4 md:py-6" :class="[isSplitPane ? 'overflow-hidden' : 'overflow-auto', mobileMenuOpen && 'max-md:!overflow-hidden']">
         <div class="w-full mx-auto" :class="isSplitPane ? 'h-full' : 'max-w-[1680px]'">
           <slot />
         </div>
@@ -351,6 +436,7 @@ onUnmounted(() => {
 .kawaii-app-shell {
   height: 100vh;
   height: 100dvh;
+  padding: env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);
 }
 
 @media (max-width: 767px) {
@@ -381,8 +467,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
-  min-width: 32px;
+  height: 36px;
+  min-width: 36px;
   padding: 0 7px;
   border-radius: var(--radius-ui);
   border: 1px solid transparent;
@@ -419,5 +505,21 @@ onUnmounted(() => {
   .kawaii-topbar :deep(.nimbus-userpill) {
     transition: none;
   }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .kawaii-topbar :deep(.kawaii-header-icon) { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 639px) {
+  .kawaii-topbar :deep(.header-terminal) { display: none; }
+  .kawaii-topbar { gap: 4px; padding-inline: 8px; }
+  .kawaii-topbar :deep(.nimbus-userpill) { padding-inline: 5px; }
+  .kawaii-topbar .search-trigger { flex-shrink: 0; }
+}
+@media (max-width: 359px) {
+  .nimbus-topbar img { display: none; }
+}
+#account-options, #language-options {
+  max-height: calc(100dvh - 4.5rem - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
 }
 </style>

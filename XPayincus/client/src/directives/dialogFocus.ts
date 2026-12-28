@@ -31,30 +31,48 @@ function containTab(event: KeyboardEvent) {
 }
 
 // Mount on a v-if dialog. The caller handles Escape so pending actions can block closing.
-export const dialogFocus: ObjectDirective<HTMLElement> = {
-  mounted(el) {
-    if (document.activeElement instanceof HTMLElement) openers.set(el, document.activeElement)
-    if (!el.hasAttribute('role')) el.setAttribute('role', 'dialog')
-    el.setAttribute('aria-modal', 'true')
-    if (!el.hasAttribute('tabindex')) el.tabIndex = -1
-    dialogs.push(el)
-    document.addEventListener('keydown', containTab)
-    void nextTick(() => {
-      if (topDialog() !== el || el.contains(document.activeElement)) return
-      const fields = controls(el)
-      const initial = fields.find(field => field.hasAttribute('autofocus')) ?? fields[0] ?? el
-      initial.focus({ preventScroll: true })
-    })
-  },
-  beforeUnmount(el) {
-    const top = topDialog() === el
-    const index = dialogs.indexOf(el)
-    if (index >= 0) dialogs.splice(index, 1)
-    if (!dialogs.length) document.removeEventListener('keydown', containTab)
-    const opener = openers.get(el)
-    if (top && opener?.isConnected && (!topDialog() || topDialog()?.contains(opener))) {
-      opener.focus({ preventScroll: true })
-    }
-    openers.delete(el)
+function open(el: HTMLElement) {
+  if (dialogs.includes(el)) return
+  if (document.activeElement instanceof HTMLElement) openers.set(el, document.activeElement)
+  if (!el.hasAttribute('role')) el.setAttribute('role', 'dialog')
+  el.setAttribute('aria-modal', 'true')
+  if (!el.hasAttribute('tabindex')) el.tabIndex = -1
+  dialogs.push(el)
+  document.addEventListener('keydown', containTab)
+  void nextTick(() => {
+    if (topDialog() !== el || el.contains(document.activeElement)) return
+    const fields = controls(el)
+    const initial = fields.find(field => field.hasAttribute('autofocus')) ?? fields[0] ?? el
+    initial.focus({ preventScroll: true })
+  })
+}
+
+function close(el: HTMLElement) {
+  if (!dialogs.includes(el)) return
+  const top = topDialog() === el
+  const index = dialogs.indexOf(el)
+  if (index >= 0) dialogs.splice(index, 1)
+  if (!dialogs.length) document.removeEventListener('keydown', containTab)
+  const opener = openers.get(el)
+  if (top && opener?.isConnected && (!topDialog() || topDialog()?.contains(opener))) {
+    opener.focus({ preventScroll: true })
   }
+  openers.delete(el)
+}
+
+export const dialogFocus: ObjectDirective<HTMLElement, boolean | undefined> = {
+  mounted(el, binding) {
+    if (binding.value !== false) open(el)
+  },
+  updated(el, { value, oldValue }) {
+    if (value === oldValue) return
+    if (value === false) {
+      close(el)
+      // A responsive drawer reverts to a normal complementary landmark.
+      el.removeAttribute('role')
+      el.removeAttribute('aria-modal')
+      el.removeAttribute('tabindex')
+    } else open(el)
+  },
+  beforeUnmount: close
 }

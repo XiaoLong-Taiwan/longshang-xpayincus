@@ -9,7 +9,7 @@ const { toasts, remove } = useToast()
   <Teleport to="body">
     <div class="toast-container">
       <Toast
-        v-for="toast in toasts"
+        v-for="toast in toasts.slice(-3)"
         :key="toast.id"
         :message="toast.message"
         :type="toast.type"

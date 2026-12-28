@@ -7,6 +7,7 @@ import { ref } from 'vue'
 import api from '@/api'
 
 export const useInboxStore = defineStore('inbox', () => {
+  let revision = 0
   // 未读消息数量
   const unreadCount = ref(0)
   
@@ -20,9 +21,10 @@ export const useInboxStore = defineStore('inbox', () => {
    * 获取未读消息数量
    */
   async function fetchUnreadCount(): Promise<void> {
+    const current = ++revision
     try {
       const res = await api.inbox.getUnreadCount()
-      unreadCount.value = res.count
+      if (revision === current) unreadCount.value = res.count
     } catch {
       // 静默失败，不影响用户体验
     }
@@ -38,7 +40,7 @@ export const useInboxStore = defineStore('inbox', () => {
     fetchUnreadCount() // 立即获取一次
     
     // 每 15 秒轮询一次
-    pollTimer = window.setInterval(fetchUnreadCount, 15000)
+    pollTimer = window.setInterval(() => { if (!document.hidden) void fetchUnreadCount() }, 15000)
     
     // 监听页面可见性变化
     document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -53,6 +55,7 @@ export const useInboxStore = defineStore('inbox', () => {
       pollTimer = null
     }
     document.removeEventListener('visibilitychange', handleVisibilityChange)
+    revision++
     initialized.value = false
     unreadCount.value = 0
   }
@@ -77,6 +80,7 @@ export const useInboxStore = defineStore('inbox', () => {
    * 减少未读数量（标记已读后调用）
    */
   function decrementUnread(count: number = 1): void {
+    revision++
     unreadCount.value = Math.max(0, unreadCount.value - count)
   }
 
@@ -84,6 +88,7 @@ export const useInboxStore = defineStore('inbox', () => {
    * 清零未读数量（全部标记已读后调用）
    */
   function clearUnread(): void {
+    revision++
     unreadCount.value = 0
   }
 

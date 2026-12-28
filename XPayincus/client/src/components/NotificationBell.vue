@@ -21,7 +21,17 @@ const themeStore = useThemeStore()
 const inboxStore = useInboxStore()
 
 // 下拉面板状态
+const emit = defineEmits<{ opening: [] }>()
 const isOpen = ref(false)
+const error = ref('')
+const lastUpdated = ref('')
+const writing = ref(false)
+let request = 0
+function closePanel(restore = false) {
+  if (restore && isOpen.value) panelRef.value?.querySelector('button')?.focus()
+  isOpen.value = false
+}
+defineExpose({ closePanel })
 const panelRef = ref<HTMLElement | null>(null)
 
 // 最近消息列表
@@ -33,6 +43,7 @@ const unreadCount = computed(() => inboxStore.unreadCount)
 
 // 打开/关闭下拉面板
 function togglePanel() {
+  if (!isOpen.value) emit('opening')
   isOpen.value = !isOpen.value
   if (isOpen.value) {
     loadRecentMessages()
@@ -41,26 +52,36 @@ function togglePanel() {
 
 // 加载最近消息
 async function loadRecentMessages() {
+  if (writing.value) return
+  const id = ++request
+  error.value = ''
   loading.value = true
   try {
     const res = await api.inbox.list({ page: 1, pageSize: 5 })
+    if (id !== request) return
     recentMessages.value = res.messages
+    lastUpdated.value = new Date().toLocaleTimeString()
   } catch {
-    // 静默失败
+    if (id === request) error.value = 'consoleUX.syncFailed'
   } finally {
-    loading.value = false
+    if (id === request) loading.value = false
   }
 }
 
 // 点击消息
 async function handleMessageClick(message: InboxMessage) {
+  if (writing.value || loading.value) return
   if (!message.isRead) {
+    writing.value = true
     try {
       await api.inbox.markAsRead(message.id)
       message.isRead = true
       inboxStore.decrementUnread()
     } catch {
-      // 静默失败
+      error.value = 'consoleUX.markFailed'
+      return
+    } finally {
+      writing.value = false
     }
   }
   isOpen.value = false
@@ -88,12 +109,17 @@ function getCategoryLabel(message: InboxMessage): string {
 
 // 全部标记已读
 async function markAllAsRead() {
+  if (writing.value || loading.value) return
+  writing.value = true
+  error.value = ''
   try {
     await api.inbox.markAllAsRead()
     recentMessages.value.forEach(m => m.isRead = true)
     inboxStore.clearUnread()
   } catch {
-    // 静默失败
+    error.value = 'consoleUX.markFailed'
+  } finally {
+    writing.value = false
   }
 }
 
@@ -120,6 +146,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  request++
   document.removeEventListener('click', handleClickOutside)
 })
 </script>
@@ -130,6 +157,7 @@ onUnmounted(() => {
     <button
       class="kawaii-header-icon relative p-1.5 rounded transition-colors touch-target"
       :aria-label="t('inbox.notifications')"
+      :aria-expanded="isOpen" aria-controls="notification-panel"
       @click.stop="togglePanel"
     >
       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -154,8 +182,9 @@ onUnmounted(() => {
       leave-to-class="transform opacity-0 scale-95"
     >
       <div
-        v-if="isOpen"
-        class="kawaii-menu-panel fixed sm:absolute left-0 right-0 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-80 sm:rounded-2xl py-2 z-50 border-y sm:border"
+        v-if="isOpen" id="notification-panel"
+        :aria-busy="loading || writing"
+        class="kawaii-menu-panel flex flex-col fixed sm:absolute left-0 right-0 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-80 sm:rounded-2xl py-2 z-50 border-y sm:border"
         :class="themeStore.isDark ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'"
       >
         <!-- 标题栏 -->
@@ -167,16 +196,21 @@ onUnmounted(() => {
             v-if="unreadCount > 0"
             class="text-xs transition-colors"
             :class="themeStore.isDark ? 'text-blue-400 hover:text-blue-300' : 'text-blue-600 hover:text-blue-700'"
-            @click="markAllAsRead"
+            :disabled="writing || loading" @click="markAllAsRead"
           >
             {{ t('inbox.markAllRead') }}
           </button>
+          <button type="button" class="px-2 min-h-9" :aria-label="t('common.close')" @click="closePanel(true)">×</button>
         </div>
 
-        <!-- 消息列表 -->
-        <div class="max-h-80 overflow-y-auto">
+        <div class="min-h-0 max-h-80 overflow-y-auto overscroll-contain">
+          <div v-if="error" role="alert" class="text-sm p-3 text-rose-600 dark:text-rose-400">
+            {{ t(error) }}
+            <span v-if="lastUpdated">{{ t('consoleUX.updated', { time: lastUpdated }) }}</span>
+            <button class="underline" @click="loadRecentMessages">{{ t('operations.retry') }}</button>
+          </div>
           <!-- 加载中 -->
-          <div v-if="loading" class="py-8 text-center">
+          <div v-if="loading && !recentMessages.length" class="py-8 text-center">
             <svg class="animate-spin h-5 w-5 mx-auto" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-400'" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -184,7 +218,7 @@ onUnmounted(() => {
           </div>
 
           <!-- 无消息 -->
-          <div v-else-if="recentMessages.length === 0" class="py-8 text-center">
+          <div v-else-if="!error && recentMessages.length === 0" class="py-8 text-center">
             <svg class="w-10 h-10 mx-auto mb-2" :class="themeStore.isDark ? 'text-gray-600' : 'text-gray-300'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
             </svg>
@@ -203,7 +237,7 @@ onUnmounted(() => {
                 themeStore.isDark ? 'hover:bg-gray-800' : 'hover:bg-gray-50',
                 !message.isRead ? (themeStore.isDark ? 'bg-gray-800/50' : 'bg-blue-50/50') : ''
               ]"
-              @click="handleMessageClick(message)"
+              :disabled="writing || loading" @click="handleMessageClick(message)"
             >
               <div class="flex items-start gap-3">
                 <!-- 未读标记 -->
@@ -222,7 +256,7 @@ onUnmounted(() => {
                   <div class="flex items-center gap-1.5 mb-0.5">
                     <!-- 类别标签 -->
                     <span
-                      class="px-1 py-0.5 text-[9px] font-medium rounded flex-shrink-0"
+                      class="px-1 py-0.5 text-xs font-medium rounded flex-shrink-0"
                       :class="getTagColorClass(message)"
                     >
                       {{ getCategoryLabel(message) }}
@@ -270,3 +304,11 @@ onUnmounted(() => {
     </Transition>
   </div>
 </template>
+
+<style scoped>
+#notification-panel {
+  max-height: calc(100dvh - 4.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+}
+#notification-panel > :first-child, #notification-panel > :last-child { flex-shrink: 0; }
+</style>

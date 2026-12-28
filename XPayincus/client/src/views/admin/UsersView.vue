@@ -988,7 +988,7 @@ function _getQuotaPercent(used, limit) {
 </script>
 
 <template>
-  <div class="kawaii-page nimbus-view space-y-6 animate-fade-in">
+  <div class="users-workspace kawaii-page nimbus-view space-y-6 animate-fade-in">
     <!-- 页面头部 -->
     <div class="page-header flex-col sm:flex-row gap-4 sm:gap-0">
       <div>
@@ -1124,7 +1124,7 @@ function _getQuotaPercent(used, limit) {
       
       <!-- 用户表格 -->
       <template v-else>
-        <div class="space-y-3 lg:hidden">
+        <div class="users-cards">
           <div
             v-for="user in users"
             :key="user.id"
@@ -1140,8 +1140,8 @@ function _getQuotaPercent(used, limit) {
                   :size="40"
                 />
                 <div class="min-w-0">
-                  <div class="truncate text-sm font-medium text-themed">{{ user.username }}</div>
-                  <div class="truncate text-xs text-themed-muted">{{ user.email || t('admin.users.noEmail') }}</div>
+                  <div class="break-all text-sm font-medium text-themed">{{ user.username }}</div>
+                  <div class="break-all text-xs text-themed-muted">{{ user.email || t('admin.users.noEmail') }}</div>
                   <div class="mt-1 font-mono tabular-nums text-xs text-themed-muted">#{{ user.id }}</div>
                 </div>
               </div>
@@ -1302,8 +1302,8 @@ function _getQuotaPercent(used, limit) {
           </div>
         </div>
 
-        <div class="card hidden overflow-x-auto lg:block">
-          <table class="w-full min-w-[1100px]">
+        <div class="card users-table overflow-hidden">
+          <table class="w-full table-fixed">
             <thead class="bg-themed-tertiary border-b border-themed">
               <tr>
                 <th class="text-left text-[11px] font-mono font-medium text-themed-faint uppercase tracking-wider px-4 py-2.5 whitespace-nowrap">ID</th>
@@ -1462,7 +1462,7 @@ function _getQuotaPercent(used, limit) {
                 </td>
                 <!-- 操作 -->
                 <td class="px-4 py-3 text-right whitespace-nowrap">
-                  <div class="flex items-center justify-end gap-1">
+                  <div class="flex flex-wrap items-center justify-end gap-1">
                     <button class="btn-ghost btn-sm" :title="t('admin.users.viewInstances')" @click="viewUserInstances(user)">
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2" />
@@ -3056,6 +3056,24 @@ function _getQuotaPercent(used, limit) {
 </template>
 
 <style scoped>
+.users-workspace { container: users / inline-size; }
+.users-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 1rem; }
+.users-cards > *, .users-cards :deep(button) { min-width: 0; overflow-wrap: anywhere; }
+.users-table { display: none; }
+@container users (min-width: 75rem) {
+  .users-cards { display: none; }
+  .users-table { display: block; }
+  .users-table :is(td, th) { white-space: normal; overflow-wrap: anywhere; padding-inline: .5rem; }
+  .users-table th:first-child { width: 5%; }
+  .users-table th:nth-child(2) { width: 16%; }
+  .users-table th:nth-child(3), .users-table th:nth-child(4) { width: 7%; }
+  .users-table th:nth-child(n+5):nth-child(-n+8) { width: 9%; }
+  .users-table th:nth-child(9) { width: 14%; }
+  .users-table th:last-child { width: 15%; }
+  .users-table td > div { flex-wrap: wrap; max-width: 100%; }
+  .users-table td :is(button, .truncate) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

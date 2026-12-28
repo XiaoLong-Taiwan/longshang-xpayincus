@@ -238,8 +238,10 @@ function getProviderInfo(provider: string): ProviderInfo {
       <div class="card nimbus-card" data-reveal>
         <form class="space-y-4" @submit.prevent="handleLogin">
           <div class="nimbus-field">
-            <label class="nimbus-label">{{ $t('auth.usernameOrEmail') }}</label>
+            <label for="login-username" class="nimbus-label">{{ $t('auth.usernameOrEmail') }}</label>
             <input
+              id="login-username"
+              :aria-describedby="error ? 'login-error' : undefined"
               v-model="username"
               type="text"
               class="input"
@@ -249,8 +251,10 @@ function getProviderInfo(provider: string): ProviderInfo {
           </div>
 
           <div class="nimbus-field">
-            <label class="nimbus-label">{{ $t('auth.password') }}</label>
+            <label for="login-password" class="nimbus-label">{{ $t('auth.password') }}</label>
             <input
+              id="login-password"
+              :aria-describedby="error ? 'login-error' : undefined"
               v-model="password"
               type="password"
               class="input"
@@ -263,11 +267,13 @@ function getProviderInfo(provider: string): ProviderInfo {
           <div class="nimbus-field">
             <!-- TOTP 验证码 -->
             <div v-if="!useRecoveryCode">
-              <label class="nimbus-label flex items-center gap-2">
+              <label for="login-totpCode" class="nimbus-label flex items-center gap-2">
                 <span>{{ $t('auth.twoFactorCode') }}</span>
                 <span class="nimbus-chip">{{ $t('auth.twoFactorOptional') }}</span>
               </label>
               <input
+                id="login-totpCode" inputmode="numeric"
+                :aria-describedby="error ? 'login-error' : 'login-totpCode-hint'"
                 v-model="totpCode"
                 type="text"
                 maxlength="6"
@@ -275,20 +281,22 @@ function getProviderInfo(provider: string): ProviderInfo {
                 :placeholder="$t('auth.twoFactorCodePlaceholder')"
                 autocomplete="one-time-code"
               />
-              <p class="nimbus-hint">
+              <p id="login-totpCode-hint" class="nimbus-hint">
                 {{ $t('auth.twoFactorOptionalHint') }}
               </p>
             </div>
             <!-- 恢复码 -->
             <div v-else>
-              <label class="nimbus-label">{{ $t('auth.recoveryCode') }}</label>
+              <label for="login-recoveryCode" class="nimbus-label">{{ $t('auth.recoveryCode') }}</label>
               <input
+                id="login-recoveryCode"
+                :aria-describedby="error ? 'login-error' : 'login-recoveryCode-hint'"
                 v-model="recoveryCode"
                 type="text"
                 class="input font-mono"
                 :placeholder="$t('auth.recoveryCodePlaceholder')"
               />
-              <p class="nimbus-hint">
+              <p id="login-recoveryCode-hint" class="nimbus-hint">
                 {{ $t('auth.recoveryCodeHint') }}
               </p>
             </div>
@@ -319,7 +327,7 @@ function getProviderInfo(provider: string): ProviderInfo {
           </div>
 
           <!-- 错误提示 -->
-          <div v-if="error" class="nimbus-alert" role="alert">
+          <div v-if="error" id="login-error" class="nimbus-alert" role="alert">
             <svg class="h-4 w-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3.75m0 3.75h.008M10.34 3.94l-8.52 14.06A1.875 1.875 0 003.424 20.9h17.152a1.875 1.875 0 001.604-2.9L13.66 3.94a1.875 1.875 0 00-3.32 0z" />
             </svg>

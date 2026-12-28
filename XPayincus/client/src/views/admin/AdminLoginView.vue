@@ -217,8 +217,10 @@ function getProviderInfo(provider: string): ProviderInfo {
       <div class="admin-auth-card card p-6">
         <form class="space-y-4" @submit.prevent="handleLogin">
           <div>
-            <label class="admin-auth-label">{{ $t('auth.usernameOrEmail') }}</label>
+            <label for="login-username" class="admin-auth-label">{{ $t('auth.usernameOrEmail') }}</label>
             <input
+              id="login-username"
+              :aria-describedby="error ? 'login-error' : undefined"
               v-model="username"
               type="text"
               class="input"
@@ -228,8 +230,10 @@ function getProviderInfo(provider: string): ProviderInfo {
           </div>
 
           <div>
-            <label class="admin-auth-label">{{ $t('auth.password') }}</label>
+            <label for="login-password" class="admin-auth-label">{{ $t('auth.password') }}</label>
             <input
+              id="login-password"
+              :aria-describedby="error ? 'login-error' : undefined"
               v-model="password"
               type="password"
               class="input"
@@ -242,13 +246,15 @@ function getProviderInfo(provider: string): ProviderInfo {
           <div>
             <!-- TOTP 验证码 -->
             <div v-if="!useRecoveryCode">
-              <label class="admin-auth-label flex items-center">
+              <label for="login-totpCode" class="admin-auth-label flex items-center">
                 {{ $t('auth.twoFactorCode') }}
                 <span class="ml-2 text-xs font-normal normal-case tracking-normal text-themed-faint">
                   ({{ $t('auth.twoFactorOptional') }})
                 </span>
               </label>
               <input
+                id="login-totpCode" inputmode="numeric"
+                :aria-describedby="error ? 'login-error' : 'login-totpCode-hint'"
                 v-model="totpCode"
                 type="text"
                 maxlength="6"
@@ -256,20 +262,22 @@ function getProviderInfo(provider: string): ProviderInfo {
                 :placeholder="$t('auth.twoFactorCodePlaceholder')"
                 autocomplete="one-time-code"
               />
-              <p class="mt-1.5 text-xs text-themed-faint">
+              <p id="login-totpCode-hint" class="mt-1.5 text-xs text-themed-faint">
                 {{ $t('auth.twoFactorOptionalHint') }}
               </p>
             </div>
             <!-- 恢复码 -->
             <div v-else>
-              <label class="admin-auth-label">{{ $t('auth.recoveryCode') }}</label>
+              <label for="login-recoveryCode" class="admin-auth-label">{{ $t('auth.recoveryCode') }}</label>
               <input
+                id="login-recoveryCode"
+                :aria-describedby="error ? 'login-error' : 'login-recoveryCode-hint'"
                 v-model="recoveryCode"
                 type="text"
                 class="input font-mono"
                 :placeholder="$t('auth.recoveryCodePlaceholder')"
               />
-              <p class="mt-1.5 text-xs text-themed-faint">
+              <p id="login-recoveryCode-hint" class="mt-1.5 text-xs text-themed-faint">
                 {{ $t('auth.recoveryCodeHint') }}
               </p>
             </div>
@@ -294,7 +302,7 @@ function getProviderInfo(provider: string): ProviderInfo {
           />
 
           <!-- 错误提示 -->
-          <div v-if="error" class="admin-auth-error">
+          <div v-if="error" id="login-error" role="alert" class="admin-auth-error">
             <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3.75m0 3.75h.008M10.34 3.94 1.9 18.06A1.5 1.5 0 0 0 3.2 20.3h17.6a1.5 1.5 0 0 0 1.3-2.24L13.66 3.94a1.5 1.5 0 0 0-2.6 0Z" />
             </svg>

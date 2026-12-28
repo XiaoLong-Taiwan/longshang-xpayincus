@@ -1,3 +1,5 @@
+import { zhCN as billingUX } from './billingUX'
+import { zhCN as consoleUX } from './consoleUX'
 import { zhCN as panelBackup } from './panelBackup'
 import { zhCN as panelUpdate } from './panelUpdate'
 import { zhCN as adminOrders } from './adminOrders'
@@ -6,6 +8,8 @@ import { zhCN as reconciliation } from './reconciliation'
 import { zhCN as orderCenter } from './orderCenter'
 import { zhCN as cardCenter } from './cardCenter'
 export default {
+    billingUX,
+    consoleUX,
     cardCenter,
     orderCenter,
     reconciliation,

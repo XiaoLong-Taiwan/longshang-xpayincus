@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -96,6 +96,7 @@ const activeGroupLabels = computed(() => {
 })
 
 const visibleMenuItems = computed<MenuItem[]>(() => {
+  if (props.collapsed && !props.mobileOpen) return menuItems.value
   const visibleItems: MenuItem[] = []
   let currentGroup = ''
   for (const item of menuItems.value) {
@@ -148,6 +149,35 @@ function isActive(item: MenuItem): boolean {
   return activePath.value === item.path
 }
 
+const searchOpen = ref(false)
+const term = ref('')
+const recent = ref<string[]>([])
+watch(() => authStore.user?.id, () => { recent.value = []; searchOpen.value = false })
+watch(() => route.path, path => {
+  if (menuItems.value.some(item => item.path === path)) {
+    recent.value = [path, ...recent.value.filter(value => value !== path)].slice(0, 5)
+  }
+  searchOpen.value = false
+}, { immediate: true })
+const matches = computed(() => {
+  const query = term.value.trim().toLocaleLowerCase()
+  const allowed = menuItems.value.filter(item => item.path && !item.divider)
+  if (!query) return allowed
+  return allowed.filter(item => getNavLabel(item).toLocaleLowerCase().includes(query) ||
+    item.path?.toLowerCase().includes(query))
+})
+const recentItems = computed(() => recent.value.flatMap(path => matches.value.filter(item => item.path === path)))
+function openSearch() {
+  term.value = ''
+  searchOpen.value = true
+}
+function dismissSearch() {
+  if (!searchOpen.value) return false
+  searchOpen.value = false
+  return true
+}
+defineExpose({ openSearch, dismissSearch })
+
 function handleLinkClick() {
   // 点击链接时关闭移动端抽屉
   if (props.mobileOpen) {
@@ -158,6 +188,28 @@ function handleLinkClick() {
 </script>
 
 <template>
+  <Teleport to="body">
+    <div v-if="searchOpen" class="modal-overlay" @click.self="dismissSearch">
+      <section v-dialog-focus class="modal-content max-w-lg p-4" aria-labelledby="nav-search-title" @keydown.esc.stop.prevent="dismissSearch">
+        <div class="flex items-center justify-between gap-3 mb-3">
+          <h2 id="nav-search-title" class="font-semibold">{{ t('consoleUX.search') }}</h2>
+          <button type="button" class="btn-ghost btn-sm" @click="dismissSearch">{{ t('common.close') }}</button>
+        </div>
+        <input v-model="term" autofocus type="search" class="input w-full" :aria-label="t('consoleUX.search')"
+          autocomplete="off" :placeholder="t('consoleUX.search')" @keydown.enter.prevent="matches[0]?.path && $router.push(matches[0].path).then(dismissSearch)" />
+        <div v-if="!term.trim() && recentItems.length" class="mt-3">
+          <h3 class="text-xs text-themed-muted">{{ t('consoleUX.recent') }}</h3>
+          <div class="flex flex-wrap gap-1 mt-1">
+            <RouterLink v-for="item in recentItems" :key="item.path" class="btn-secondary btn-sm" :to="item.path!" @click="dismissSearch">{{ getNavLabel(item) }}</RouterLink>
+          </div>
+        </div>
+        <nav class="mt-3 divide-y divide-themed" :aria-label="t('consoleUX.search')">
+          <RouterLink v-for="item in matches" :key="item.path" class="block rounded hover:bg-themed-hover px-2 py-3 text-sm" :to="item.path!" @click="dismissSearch">{{ getNavLabel(item) }}</RouterLink>
+          <p v-if="!matches.length" role="status" class="py-4 text-sm">{{ t('consoleUX.noMatches') }}</p>
+        </nav>
+      </section>
+    </div>
+  </Teleport>
   <!-- Mobile: Backdrop -->
   <Teleport to="body">
     <Transition
@@ -177,8 +229,11 @@ function handleLinkClick() {
   <!-- Sidebar -->
   <aside
     id="console-side-nav"
+    v-dialog-focus="!!mobileOpen"
+    :aria-label="t('nav.openMenu')"
+    @keydown.esc.stop="mobileOpen && emit('closeMobile')"
     :class="[
-      'kawaii-sidebar nimbus-sidebar flex min-h-0 flex-col transition-all duration-200 border-r z-50',
+      'kawaii-sidebar nimbus-sidebar shrink-0 flex min-h-0 flex-col transition-all duration-200 border-r z-50',
       // 移动端：mobileOpen 为 true 时显示，否则隐藏；桌面端始终显示 (md:flex)
       mobileOpen ? 'flex' : 'hidden md:flex',
       // 宽度：展开 240px / 折叠 64px / 移动端全宽
@@ -207,6 +262,8 @@ function handleLinkClick() {
           class="nimbus-brand-name text-themed truncate"
         >{{ brand.brandName }}</span>
       </RouterLink>
+      <button v-if="mobileOpen" type="button" autofocus class="btn-ghost ms-auto shrink-0 min-h-11 min-w-11 text-xl"
+        :aria-label="t('common.close')" @click="emit('closeMobile')">×</button>
     </div>
 
     <!-- 导航菜单 -->
@@ -215,7 +272,8 @@ function handleLinkClick() {
         <!-- 分组标签 / 分隔线 -->
         <div v-if="item.divider" class="nimbus-group-row">
           <button
-            v-if="!collapsed || mobileOpen"
+            v-if="(!collapsed || mobileOpen) && item.label && collapsibleGroupLabels.has(item.label) && !activeGroupLabels.has(item.label)"
+            :aria-expanded="!isGroupCollapsed(item.label)"
             class="nimbus-group-label"
             type="button"
             @click="toggleGroup(item.label)"
@@ -232,6 +290,7 @@ function handleLinkClick() {
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
             </svg>
           </button>
+          <h2 v-else-if="!collapsed || mobileOpen" class="nimbus-group-label">{{ getNavLabel(item) }}</h2>
           <div
             v-else
             class="nimbus-hairline"
@@ -242,6 +301,8 @@ function handleLinkClick() {
         <RouterLink
           v-else
           :to="item.path || '/'"
+          :aria-label="getNavLabel(item)"
+          :title="collapsed && !mobileOpen ? getNavLabel(item) : undefined"
           class="nimbus-nav-item"
           :class="[
             collapsed && !mobileOpen ? 'is-icon-only' : '',
@@ -625,4 +686,14 @@ function handleLinkClick() {
     transition: none;
   }
 }
+@media (max-width: 767px) {
+  .nimbus-sidebar {
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+}
+@media (max-height: 480px) {
+  .nimbus-footer { display: none; }
+}
+.nimbus-nav-item { flex-shrink: 0; }
+h2.nimbus-group-label { cursor: default; }
 </style>
