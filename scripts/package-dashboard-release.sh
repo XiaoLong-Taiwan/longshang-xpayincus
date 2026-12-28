@@ -7,6 +7,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/release-common.sh"
 OUTPUT="$DIST_DIR/xpayincus-dashboard-${VERSION}-compose.tar.gz"
 BOOTSTRAP="$DIST_DIR/xpayincus-compose-${VERSION}.sh"
 require_new "$OUTPUT"
+require_new "$DIST_DIR/xpb.py"
 require_new "$BOOTSTRAP"
 require_new "$DIST_DIR/xpayincus-compose-${VERSION}.tar.gz"
 STAGING="$(mktemp -d "$DIST_DIR/.dashboard.XXXXXXXX")"
@@ -30,7 +31,7 @@ for entry in \
   deploy/compose/docker-compose.yml deploy/compose/compose.yaml deploy/compose/Dockerfile deploy/compose/Dockerfile.dockerignore \
   deploy/compose/panel.sh deploy/compose/download.sh deploy/compose/update.py deploy/compose/operations.py deploy/compose/api-entrypoint.sh deploy/compose/nginx.conf.template \
   deploy/compose/origin-entrypoint.sh deploy/compose/edge-nginx.conf.template deploy/compose/tunnel-nginx.conf.template \
-  deploy/compose/README.md deploy/compose/https-proxy.conf.example; do
+  deploy/compose/README.md deploy/compose/xpb.py deploy/compose/PANEL_BACKUP.md deploy/compose/https-proxy.conf.example; do
   [[ -f "$STAGING/source/XPayincus/$entry" && -r "$STAGING/source/XPayincus/$entry" && -s "$STAGING/source/XPayincus/$entry" ]] || { printf 'Missing, unreadable or empty committed Dashboard source: %s\n' "$entry" >&2; exit 1; }
 done
 node "$ROOT_DIR/scripts/prepare-compose-release.mjs" "$STAGING/source"
@@ -39,3 +40,4 @@ tar -czf "$STAGING/archive.tar.gz" -C "$STAGING/source" .
 node "$ROOT_DIR/scripts/package-compose-bundle.mjs" "$STAGING/source" "$DIST_DIR"
 publish_file "$STAGING/archive.tar.gz" "$OUTPUT"
 publish_file "$STAGING/source/XPayincus/deploy/compose/download.sh" "$BOOTSTRAP"
+publish_file "$STAGING/source/XPayincus/deploy/compose/xpb.py" "$DIST_DIR/xpb.py"

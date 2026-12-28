@@ -175,7 +175,9 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           cd release-assets
-          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 30
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 32
+          test -s xpb.py
+          test -s xpb.py.sha256
           test -s "xpayincus-compose-${VERSION}.tar.gz"
           test -s "xpayincus-compose-${VERSION}.tar.gz.sha256"
           sha256sum --check SHA256SUMS

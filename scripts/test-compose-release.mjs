@@ -54,7 +54,7 @@ try {
     sha256: crypto.createHash('sha256').update(content).digest('hex'), size: content.length, gzip: true
   }]))
   for (const name of artifactNames(version)) {
-    if (name.includes('dashboard-') || name.includes('zfs-builder-') || name.startsWith('xpayincus-compose-')) continue
+    if (name === 'xpb.py' || name.includes('dashboard-') || name.includes('zfs-builder-') || name.startsWith('xpayincus-compose-')) continue
     fs.writeFileSync(path.join(group, name), name === 'manifest.json' ? JSON.stringify({ version, files: filesByArch }) : content)
   }
   const duplicate = path.join(incoming, 'duplicate')
@@ -92,7 +92,10 @@ try {
   assert.equal(bundle.size, bundleContent.length)
   assert.equal(bundle.url, `https://github.com/fixture/repository/releases/download/${version}/${bundleName}`)
   const sums = fs.readFileSync(path.join(artifacts, 'SHA256SUMS'), 'utf8').trim().split('\n')
-  assert.equal(sums.length, 16)
+  assert.equal(sums.length, 17)
+  assert.ok(manifest.artifacts.some(item => item.name === 'xpb.py'))
+  assert.ok(sums.some(line => line.endsWith('  xpb.py')))
+  assert.ok(fs.existsSync(path.join(artifacts, 'xpb.py.sha256')))
   for (const line of sums) {
     const [hash, name] = line.split('  ')
     assert.equal(hash, crypto.createHash('sha256').update(fs.readFileSync(path.join(artifacts, name))).digest('hex'))
@@ -105,11 +108,11 @@ try {
   const bootstrap = manifest.artifacts.find(item => item.name === `xpayincus-compose-${version}.sh`)
   assert.equal(bootstrap.sha256, crypto.createHash('sha256').update(content).digest('hex'))
   assert.ok(fs.readFileSync(path.join(artifacts, 'SHA256SUMS'), 'utf8').includes(`${bootstrap.sha256}  ${bootstrap.name}`))
-  assert.equal(fs.readdirSync(artifacts).length, 30)
+  assert.equal(fs.readdirSync(artifacts).length, 32)
   run('generate-release-manifests.mjs', artifacts, false)
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8')
   assert.ok(workflow.includes('bash scripts/package-dashboard-release.sh'))
-  assert.ok(workflow.includes('-eq 30'))
+  assert.ok(workflow.includes('-eq 32'))
   assert.ok(workflow.includes('test -s "xpayincus-compose-${VERSION}.tar.gz"'))
   assert.ok(workflow.includes('sha256sum --check SHA256SUMS'))
   assert.ok(workflow.includes('gh release create "$VERSION" ./*'))

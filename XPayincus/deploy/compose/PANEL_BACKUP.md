@@ -8,8 +8,36 @@
 
 API 僅接觸已指定的 secrets file、唯讀 `.env` 單檔掛載、面板 certs 目錄及專用 backups 目錄；不掛 Docker socket、不讀 PostgreSQL volume、不讀宿主任意路徑。啟動時由 root 將 secrets 與 `.env` 複製至容器內 `/run/incudal-backup`，目錄 0700、檔案 0600 並交給 node；備份讀取此啟動快照，變更部署憑證後須重建 API 容器。原唯讀掛載不修改權限或擁有者。封裝內 `.env` 與 secrets 含有可重用憑證，雖有 passphrase 加密仍應視為高度敏感資料。API image 從 PGDG 安裝 `postgresql-client-16`，建置時檢查 `pg_dump` 主版本為 16，並使用 GNU tar。下載回應使用 `no-store`，伺服器封存檔以 0600 建立。
 
-## 還原
+## 離線驗證與還原演練
 
-目前 UI **只建立及下載備份，不提供解密、封裝驗證或資料庫還原功能**。復原時先在可信、離線且磁碟加密的 Linux 主機上依 XPB1 格式解密；必須先成功驗證 AES-GCM tag，驗證失敗即丟棄整份輸出，不可解壓／匯入。再檢查 tar 僅有預期的 `database.dump`、`.env`、`secrets/`、`certs/` 路徑，拒絕絕對路徑、`..`、連結與特殊檔案。確認內容後才將各檔安全還原至部署目錄；確認原 `encryption_key` 和其他 secrets／憑證已復原後，依 Compose 操作手冊使用 `bash panel.sh import /absolute/path/database.dump --confirm-replace-incudal`。匯入會覆寫面板資料庫並停止既有面板；必須先確認目標與相容版本，另留現況備份。還原需要額外空間容納解密後封裝、dump、DB 與 WAL。此 UI 不執行解密或資料庫還原。
+面板建立與下載備份。驗證、解包與還原演練都在可信的離線 Linux 主機執行，不需將備份或 passphrase 上傳至任何網站。請使用專用的非 root 帳號、加密磁碟及不含正式憑證的隔離環境。PostgreSQL 還原會執行 dump 內的 SQL，請只演練來源可信的備份。
 
-此備份是面板資料與明確列出的部署憑證／設定，不是整機災難復原映像；Compose profile 的 TLS 憑證、Cloudflare Tunnel token 和宿主 Nginx 設定不包含在包內。TLS／Tunnel 憑證應依各自儲存位置另行保護備份。
+1. 取得同版本 GitHub Release 的 `xpb.py` 與 `SHA256SUMS`，或使用已驗證 Dashboard 來源包內的 `XPayincus/deploy/compose/xpb.py`。最小 Compose 安裝包保持舊版更新相容性，工具另行交付。
+2. 準備 Python 3.9 以上及 `cryptography`（Debian／Ubuntu 套件 `python3-cryptography`）。演練另需 PostgreSQL 16 以上的本機伺服器與用戶端執行檔，建議與來源資料庫同一主版本。無須啟動既有 PostgreSQL 服務。工具優先使用 PATH 中的 `postgres` 所在目錄，另可自動尋找 `/usr/lib/postgresql/<版本>/bin`。
+3. 在有足夠空間的加密磁碟執行。驗證會暫存解密後的壓縮封存。解包另需容納全部檔案，演練另需 dump、全新資料庫與 WAL。可設定 `TMPDIR` 指向現有且可寫的私有目錄。解包暫存於目的地的上層目錄。
+
+若單獨下載工具，請在放置 `SHA256SUMS` 和 `xpb.py` 的目錄核對檔案。校驗值來自同一個 Release，請另行確認來源可信。
+
+```bash
+awk '$2 == "xpb.py" {print}' SHA256SUMS | sha256sum --check --strict -
+```
+
+將以下 `backup.xpb` 換成已下載的檔案。每次執行都會提示輸入 passphrase，輸入時不回顯。自動化可加 `--passphrase-stdin`，由安全管線提供一行 UTF-8 文字。勿將 passphrase 放入命令列、環境變數、日誌或 shell 歷史。
+
+```bash
+python3 xpb.py verify backup.xpb
+python3 xpb.py rehearse backup.xpb
+python3 xpb.py extract backup.xpb ./recovered-panel
+```
+
+- `verify` 先驗證 XPB1 標頭及 AES-GCM tag，成功後才解壓並檢查 gzip、tar、必要檔案與 PostgreSQL custom dump 識別碼。它不會連接資料庫。確認 SQL 與資料是否可匯入請再執行 `rehearse`。
+- `rehearse` 每次都以 `initdb` 建立獨立叢集，只在私有 Unix socket 接受本機連線，停用 TCP，不使用現有 `DATABASE_URL`、任何 `PG*` 連線設定或備份內的 `.env`。它以非超級使用者在單一交易還原，確認 `users`、`hosts` 及 `_prisma_migrations` 有已完成紀錄且沒有未處理的失敗遷移。結束時停止臨時伺服器，清除暫存資料庫及 dump。這項檢查不會執行新版 migration，也不會啟動面板、寄信、付款或呼叫 Agent。
+- `extract` 驗證通過後才發布新目錄。目的地必須不存在，其上層必須是受信任且可寫的目錄。輸出目錄權限為 0700，檔案為 0600。檔案包含可重用的憑證，使用後請依組織的資料清理規範移除。
+
+只接受一般檔案 `database.dump`、`.env`、五個指定的 `secrets/` 檔案及 `certs/` 直屬檔案。拒絕重複、路徑穿越、連結、特殊檔案與額外封裝內容。僅原生部署建立的備份可能不含 `.env`，確認來源後可在各命令加 `--native`，並另行復原原始環境設定。最多接受 4096 個檔案，dump 上限 128 GiB，其他檔案合計上限 64 MiB。若主機斷電或程序遭強制終止，應檢查隔離環境中的臨時程序與 `.xpb-*` 暫存目錄。刪除檔案無法保證實體媒體已抹除。
+
+## 正式還原前
+
+先比對目標版本的 migration 清單，於隔離環境驗證原 `encryption_key` 可解密資料、帳號可登入及憑證信任正常。正式切換前另留現況備份，停止既有寫入，核對部署目錄、原始 secrets、環境設定及憑證。確認後再依 Compose 操作手冊使用 `bash panel.sh import /absolute/path/database.dump --confirm-replace-incudal`。**此匯入會停止既有面板並覆寫資料庫**，上述三個離線命令都不會呼叫此操作。
+
+Compose profile 的 TLS 憑證、Cloudflare Tunnel token 和宿主 Nginx 設定須另外保護與還原。

@@ -75,7 +75,7 @@ export const composeBundleFiles = [
 ]
 
 export function artifactNames(version) {
-  const names = ['manifest.json', `xpayincus-zfs-builder-${version}-source.tar.gz`, `xpayincus-dashboard-${version}-compose.tar.gz`, `xpayincus-compose-${version}.tar.gz`, `xpayincus-compose-${version}.sh`]
+  const names = ['manifest.json', 'xpb.py', `xpayincus-zfs-builder-${version}-source.tar.gz`, `xpayincus-dashboard-${version}-compose.tar.gz`, `xpayincus-compose-${version}.tar.gz`, `xpayincus-compose-${version}.sh`]
   for (const arch of ['amd64', 'arm64']) {
     names.push(`xpayincus-panel-${version}-linux-${arch}.tar.gz`)
     names.push(`xpayincus-agent-${version}-linux-${arch}`, `xpayincus-agent-${version}-linux-${arch}.gz`)

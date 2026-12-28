@@ -24,6 +24,10 @@ jobs:
         run: node scripts/release-contract.mjs
       - name: Test Docker publication guards
         run: node --test scripts/test-docker-release.mjs
+      - name: Verify encrypted backups and rehearse recovery in a disposable database
+        run: |
+          /usr/bin/python3 -c "import cryptography" || (sudo apt-get update && sudo apt-get install -y python3-cryptography)
+          /usr/bin/python3 scripts/test-xpb.py
       - name: Test Compose release and bootstrap contracts
         run: |
           node scripts/test-compose-release.mjs
