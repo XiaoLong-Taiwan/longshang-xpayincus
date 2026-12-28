@@ -1,3 +1,4 @@
+import { en as catalogUX } from './catalogUX'
 import { en as billingUX } from './billingUX'
 import { en as consoleUX } from './consoleUX'
 import { en as panelBackup } from './panelBackup'
@@ -8,6 +9,7 @@ import { en as reconciliation } from './reconciliation'
 import { en as orderCenter } from './orderCenter'
 import { en as cardCenter } from './cardCenter'
 export default {
+    catalogUX,
     billingUX,
     consoleUX,
     cardCenter,

@@ -1,3 +1,4 @@
+import { zhTW as catalogUX } from './catalogUX'
 import { zhTW as billingUX } from './billingUX'
 import { zhTW as consoleUX } from './consoleUX'
 import { zhTW as panelBackup } from './panelBackup'
@@ -12,6 +13,7 @@ import { zhTW as cardCenter } from './cardCenter'
 import en from './en'
 
 const zhTW = {
+    catalogUX,
     billingUX,
     consoleUX,
     cardCenter,

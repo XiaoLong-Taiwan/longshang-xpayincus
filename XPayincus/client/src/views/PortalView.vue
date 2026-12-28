@@ -1,138 +1,85 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { ArrowRight, Check, CircleAlert, Globe2, Server } from 'lucide-vue-next'
 import api from '@/api'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useAuthStore } from '@/stores/auth'
 import { useBrand } from '@/composables/useBrand'
+import { useConfigStore } from '@/stores/config'
+import { useCatalogDisplay } from '@/composables/useCatalogDisplay'
+import { useCatalogComparison } from '@/stores/catalogComparison'
+import CatalogComparison from '@/components/public/CatalogComparison.vue'
 import {
-  formatPublicPrice,
-  formatPublicTraffic,
-  getStartingMonthlyPrice,
-  type PackageSource,
-  type PublicPackage
+  availablePublicRegions, catalogCandidates, catalogFilterQuery, parseCatalogFilters, publicPlanKey,
+  type PublicPackage, type PublicRegion
 } from '@/utils/publicCatalog'
 import { dashboardPath, loginPath, marketPath } from '@/utils/app-paths'
-import { useReveal } from '@/composables/useReveal'
+import { helpPath } from '@/utils/app-paths'
 
-defineOptions({
-  name: 'PortalView'
-})
+defineOptions({ name: 'PortalView' })
 
+const TermsOfServiceModal = defineAsyncComponent(() => import('@/components/TermsOfServiceModal.vue'))
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const authStore = useAuthStore()
+const config = useConfigStore()
+const comparison = useCatalogComparison()
 const brand = useBrand()
-
-// 门面首页滚动揭示（GSAP + IntersectionObserver，渐进增强、内容默认可见）
-const portalRoot = ref<HTMLElement | null>(null)
-useReveal(portalRoot)
+const { capacity, cpu, network, traffic, regionLabel, startingPrice, periodPrice, monthlyPrice, cycle } = useCatalogDisplay()
 
 const packages = ref<PublicPackage[]>([])
+const regions = ref<PublicRegion[]>([])
 const loading = ref(true)
-type ProductLineKey = PackageSource | 'all'
-const activeProductLine = ref<ProductLineKey>('all')
-
-const heroTitlePrimary = computed(() => t('publicSite.portal.heroTitlePrimary'))
-const heroTitlePrefix = computed(() => t('publicSite.portal.heroTitlePrefix'))
-const heroTitleAccent = computed(() => t('publicSite.portal.heroTitleAccent'))
-
-const spotlightPackages = computed(() => {
-  const allPackages = [...packages.value].sort((left, right) => {
-    if (left.soldOut !== right.soldOut) {
-      return left.soldOut ? 1 : -1
-    }
-
-    const leftPrice = getStartingMonthlyPrice(left)
-    const rightPrice = getStartingMonthlyPrice(right)
-
-    if (leftPrice !== null && rightPrice !== null && leftPrice !== rightPrice) {
-      return leftPrice - rightPrice
-    }
-
-    return left.name.localeCompare(right.name, 'zh')
-  })
-
-  return allPackages.slice(0, 4)
+const loadError = ref(false)
+const regionError = ref(false)
+const updatedAt = ref<Date>()
+const termsOpen = ref(false)
+const purpose = ref<'' | 'web' | 'dev' | 'vm'>('')
+const region = ref('')
+const budget = ref<number | ''>('')
+const budgetInvalid = computed(() => parseCatalogFilters({ maxPrice: budget.value }).invalid)
+const filters = computed(() => parseCatalogFilters({
+  minRam: purpose.value === 'web' ? 1024 : purpose.value === 'dev' ? 2048 : '',
+  type: purpose.value === 'vm' ? 'vm' : '',
+  maxPrice: budget.value
+}).filters)
+const available = computed(() => packages.value.filter(pkg => !pkg.soldOut))
+const availableRegions = computed(() => availablePublicRegions(regions.value, available.value))
+const matches = computed(() => {
+  const selected = regions.value.find(item => item.code === region.value)
+  const candidates = selected ? packages.value.filter(pkg => selected.packageIds.includes(pkg.id)) : packages.value
+  return catalogCandidates(candidates, filters.value)
 })
-
-const heroFeatureCards = computed(() => [
-  {
-    icon: 'network',
-    title: t('publicSite.portal.experienceNoLoginTitle'),
-    description: t('publicSite.portal.experienceNoLoginDescription')
-  },
-  {
-    icon: 'compute',
-    title: t('publicSite.portal.experienceRoutingTitle'),
-    description: t('publicSite.portal.experienceRoutingDescription')
-  },
-  {
-    icon: 'secure',
-    title: t('publicSite.portal.officialTitle'),
-    description: t('publicSite.portal.officialPoint2')
-  },
-  {
-    icon: 'ops',
-    title: t('publicSite.portal.previewTitle'),
-    description: t('publicSite.portal.previewDescription')
-  }
+const inStock = computed(() => matches.value.filter(pkg => !pkg.soldOut))
+const spotlight = computed(() => inStock.value.slice(0, 4))
+const firstOffer = computed(() => inStock.value[0])
+const soldOut = computed(() => matches.value.find(pkg => pkg.soldOut && pkg.plans.length))
+const purposes = computed(() => [
+  { id: 'web' as const, name: t('catalogUX.website'), rule: t('catalogUX.webReason') },
+  { id: 'dev' as const, name: t('catalogUX.development'), rule: t('catalogUX.devReason') },
+  { id: 'vm' as const, name: t('catalogUX.fullVm'), rule: t('catalogUX.vmReason') }
 ])
-
-const ecosystemCards = computed(() => [
-  {
-    key: 'official',
-    source: 'official' as PackageSource,
-    title: t('publicSite.portal.officialTitle'),
-    description: t('publicSite.portal.officialDescription'),
-    points: [
-      t('publicSite.portal.officialPoint1'),
-      t('publicSite.portal.officialPoint2'),
-      t('publicSite.portal.officialPoint3')
-    ]
-  },
-  {
-    key: 'market',
-    source: 'market' as PackageSource,
-    title: t('publicSite.portal.marketTitle'),
-    description: t('publicSite.portal.marketDescription'),
-    points: [
-      t('publicSite.portal.marketPoint1'),
-      t('publicSite.portal.marketPoint2'),
-      t('publicSite.portal.marketPoint3')
-    ]
-  }
+const reason = computed(() => purposes.value.find(item => item.id === purpose.value)?.rule || t('catalogUX.defaultReason'))
+const sources = computed(() => (['official', 'market'] as const).map(source => ({
+  source,
+  label: source === 'official' ? t('publicSite.market.official') : t('publicSite.market.market'),
+  count: available.value.filter(pkg => pkg.sourceType === source).length
+})))
+const questions = computed(() => [
+  { q: t('catalogUX.ipQuestion'), a: t('catalogUX.ipAnswer') },
+  { q: t('catalogUX.vmQuestion'), a: t('catalogUX.vmAnswer') },
+  { q: t('catalogUX.sourceQuestion'), a: t('catalogUX.sourceAnswer') }
 ])
-
-const consoleActionLabel = computed(() => (
-  authStore.isAuthenticated ? t('publicSite.actions.console') : t('publicSite.actions.signIn')
-))
-
-const consoleActionCompactLabel = computed(() => (
-  authStore.isAuthenticated ? t('publicSite.actions.consoleCompact') : t('publicSite.actions.signIn')
-))
-
-const ui = {
-  badge: 'kawaii-chip',
-  body: 'text-themed-muted',
-  primaryButton: 'kawaii-primary-button',
-  statValue: 'text-themed',
-  statLabel: 'text-themed-muted',
-  platformTitle: 'text-themed',
-  sectionLabel: 'text-themed-faint',
-  sectionBody: 'text-themed-muted',
-  ecosystemOfficialBody: 'text-themed-muted',
-  ecosystemMarketBody: 'text-themed-muted',
-  ecosystemOfficialList: 'text-themed',
-  ecosystemMarketList: 'text-themed',
-  ecosystemOfficialButton: 'kawaii-primary-button',
-  ecosystemMarketButton: 'kawaii-secondary-button',
-  browseWrap: 'kawaii-browse-wrap',
-  browseCard: '',
-  emptyState: 'kawaii-empty-state',
-  skeleton: 'kawaii-skeleton'
-}
+const email = computed(() => {
+  const contact = config.loaded && config.footerContactEmail?.trim()
+  return contact && /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(contact) ? contact : ''
+})
+const telegram = computed(() => {
+  const link = config.loaded && config.footerTelegramLink?.trim()
+  return link && /^https:\/\/t\.me\/[a-z\d_+-]+\/?$/i.test(link) ? link : ''
+})
 
 usePageSeo(() => ({
   title: `${brand.brandName} - ${brand.brandSubtitle}`,
@@ -141,78 +88,60 @@ usePageSeo(() => ({
   keywords: t('publicSite.seo.keywords').replace(/Incudal/g, brand.brandName)
 }))
 
-function formatTraffic(bytes: string | null): string {
-  return formatPublicTraffic(bytes, t('common.unlimited'))
-}
-
-function getPriceLabel(pkg: PublicPackage): string {
-  const startPrice = getStartingMonthlyPrice(pkg)
-  if (startPrice === null) {
-    return t('publicSite.market.free')
-  }
-
-  return t('publicSite.market.fromMonthly', { price: formatPublicPrice(startPrice) })
-}
-
-function getSourceChipClass(source: PackageSource): string {
-  return `kawaii-source-chip ${source === 'official' ? 'official' : 'market'}`
-}
-
-function getSourceDotClass(source: PackageSource): string {
-  return `kawaii-source-dot ${source === 'official' ? 'official' : 'market'}`
-}
-
-function getInstanceChipClass(instanceType: string): string {
-  return `kawaii-instance-chip ${instanceType === 'vm' ? 'vm' : 'lxc'}`
-}
-
-function getPackageCardClass(source: PackageSource): string {
-  return `kawaii-package-card ${source === 'official' ? 'official' : 'market'}`
-}
-
-function getPriceTextClass(source: PackageSource): string {
-  return `kawaii-price-text ${source === 'official' ? 'official' : 'market'}`
-}
-
-function setActiveProductLine(source: ProductLineKey): void {
-  activeProductLine.value = source
-}
-
-function browseCatalog(source?: PackageSource): void {
-  void router.push({
-    path: marketPath(),
-    query: source ? { source } : undefined
-  })
-}
-
-function openPackage(pkg: PublicPackage): void {
-  void router.push({
+function marketLink(pkg?: PublicPackage, notify = false) {
+  const plan = pkg?.plans[0]
+  return {
     path: marketPath(),
     query: {
-      source: pkg.sourceType,
-      package: String(pkg.id)
+      ...catalogFilterQuery(filters.value),
+      source: pkg?.sourceType ?? 'all',
+      region: region.value || undefined,
+      package: pkg?.id,
+      plan: plan?.id,
+      stock: pkg ? undefined : '1',
+      details: pkg && !notify ? '1' : undefined,
+      notify: notify ? '1' : undefined
     }
-  })
+  }
 }
 
-function goToConsole(): void {
+function resetFilters() {
+  purpose.value = ''
+  region.value = ''
+  budget.value = ''
+}
+
+function goToConsole() {
   if (authStore.isAuthenticated) {
     void router.push(dashboardPath())
     return
   }
-
   void router.push(loginPath())
 }
 
-async function loadCatalog(): Promise<void> {
-  loading.value = true
-
+async function loadRegions() {
+  regionError.value = false
   try {
-    const packagesResponse = await api.packages.listPublic()
-    packages.value = (packagesResponse.packages || []) as unknown as PublicPackage[]
-  } catch (error) {
-    console.error('Failed to load public catalog:', error)
-    packages.value = []
+    const response = await api.packages.getPublicRegions()
+    if (!Array.isArray(response.regions)) throw new Error()
+    regions.value = response.regions
+  } catch {
+    regionError.value = true
+  }
+}
+
+async function loadCatalog() {
+  loading.value = true
+  loadError.value = false
+  void config.loadPublicConfig()
+  try {
+    const response = await api.packages.listPublic()
+    if (!Array.isArray(response.packages)) throw new Error()
+    packages.value = catalogCandidates(response.packages as unknown as PublicPackage[], parseCatalogFilters().filters)
+    comparison.refresh(packages.value, 'all')
+    updatedAt.value = new Date()
+  } catch {
+    loadError.value = true
   } finally {
     loading.value = false
   }
@@ -220,865 +149,260 @@ async function loadCatalog(): Promise<void> {
 
 onMounted(() => {
   void loadCatalog()
+  void loadRegions()
 })
 </script>
 
 <template>
-  <div ref="portalRoot" class="kawaii-page kawaii-home-page nimbus-home relative">
-
-    <!-- 1. HERO -->
-    <section class="nimbus-hero relative overflow-hidden">
-      <div class="nimbus-hero-bg" aria-hidden="true"></div>
-      <div class="relative mx-auto max-w-7xl px-4 pb-16 pt-14 sm:px-6 sm:pt-20 lg:px-8 lg:pb-24 lg:pt-28">
-        <div class="mx-auto flex max-w-3xl flex-col items-center text-center" data-reveal>
-          <div class="nimbus-eyebrow">
-            <span class="nimbus-eyebrow-dot"></span>
-            {{ t('publicSite.portal.badge') }}
-          </div>
-
-          <h1 class="nimbus-hero-title mt-6">
-            <span class="block">{{ heroTitlePrimary }}</span>
-            <span class="block">{{ heroTitlePrefix }}<span class="nimbus-grad">{{ heroTitleAccent }}</span></span>
-          </h1>
-
-          <p class="nimbus-hero-sub">{{ t('publicSite.portal.description') }}</p>
-
-          <div class="nimbus-hero-actions">
-            <button class="kawaii-primary-button nimbus-btn nimbus-btn-primary" @click="browseCatalog()">
-              <span>{{ t('publicSite.actions.browseProducts') }}</span>
-              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.5 4.5l6 6m0 0l-6 6m6-6h-15" />
-              </svg>
-            </button>
-
-            <button class="kawaii-secondary-button nimbus-btn nimbus-btn-ghost" @click="goToConsole">
-              <span class="sm:hidden">{{ consoleActionCompactLabel }}</span>
-              <span class="hidden sm:inline">{{ consoleActionLabel }}</span>
+  <div class="kawaii-page kawaii-home-page portal text-themed">
+    <div class="mx-auto w-full max-w-7xl px-4 pb-14 sm:px-6 lg:px-8">
+      <section class="hero">
+        <div class="min-w-0">
+          <p class="flex items-center gap-2 text-sm font-semibold text-themed-muted">
+            <Server :size="17" aria-hidden="true" /> {{ brand.brandName }} · {{ t('publicSite.portal.heroTitlePrimary') }}
+          </p>
+          <h1 class="hero-title">{{ t('catalogUX.title') }}</h1>
+          <p class="mt-4 max-w-lg text-sm leading-7 text-themed-muted sm:text-base">{{ t('catalogUX.intro') }}</p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <RouterLink class="action primary" :to="marketLink()">
+              {{ t('catalogUX.viewStock') }} <ArrowRight :size="17" aria-hidden="true" />
+            </RouterLink>
+            <button type="button" class="action" @click="goToConsole">
+              {{ authStore.isAuthenticated ? t('catalogUX.console') : t('publicSite.actions.signIn') }}
             </button>
           </div>
-
-          <div class="nimbus-hero-trust">
-            <span class="nimbus-trust-chip">Direct / Hosted</span>
-            <span class="nimbus-trust-chip">LXC / KVM</span>
-            <span class="nimbus-trust-chip">IPv4 NAT / BGP</span>
+          <div v-if="!loading && !loadError && comparison.plans.length" class="mt-4 flex flex-wrap items-center gap-x-4 text-sm">
+            <a class="link" href="#catalog-comparison">{{ t('catalogUX.resume', { count: comparison.plans.length }) }}</a>
+            <button type="button" class="link" @click="comparison.clear">{{ t('catalogUX.clearAll') }}</button>
           </div>
         </div>
-      </div>
-    </section>
 
-    <!-- 2. STAT STRIP -->
-    <section class="nimbus-section nimbus-stat-section">
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="nimbus-stat-strip" data-reveal>
-          <div class="nimbus-stat">
-            <div class="nimbus-stat-value">{{ packages.length }}</div>
-            <div class="nimbus-stat-label">{{ t('publicSite.portal.stats.packages') }}</div>
-          </div>
-          <div class="nimbus-stat">
-            <div class="nimbus-stat-value">{{ packages.filter((item) => item.sourceType === 'official').length }}</div>
-            <div class="nimbus-stat-label">{{ t('publicSite.portal.stats.official') }}</div>
-          </div>
-          <div class="nimbus-stat">
-            <div class="nimbus-stat-value">{{ packages.filter((item) => item.sourceType === 'market').length }}</div>
-            <div class="nimbus-stat-label">{{ t('publicSite.portal.stats.market') }}</div>
-          </div>
-          <div class="nimbus-stat">
-            <div class="nimbus-stat-value">8+</div>
-            <div class="nimbus-stat-label">{{ t('publicSite.portal.stats.regions') }}</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. DUAL SELECTOR: 官方直营 / 托管市场 -->
-    <section class="nimbus-section">
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="nimbus-section-head" data-reveal>
-          <div class="nimbus-kicker">{{ t('publicSite.portal.catalogLabel') }}</div>
-          <h2 class="nimbus-h2">{{ t('publicSite.portal.catalogTitle') }}</h2>
-          <p class="nimbus-lead">{{ t('publicSite.portal.catalogDescription') }}</p>
-        </div>
-
-        <div class="nimbus-choice-grid" data-reveal @mouseleave="setActiveProductLine('all')">
-          <article
-            v-for="line in ecosystemCards"
-            :key="line.key"
-            class="nimbus-choice-card nimbus-lift"
-            :class="[line.source, { 'is-active': activeProductLine === line.source }]"
-            tabindex="0"
-            @mouseenter="setActiveProductLine(line.source)"
-            @focusin="setActiveProductLine(line.source)"
-            @click="browseCatalog(line.source)"
-          >
-            <div class="nimbus-choice-top">
-              <div class="nimbus-icon-tile">
-                <svg v-if="line.source === 'official'" class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 3l7 3v5c0 4.5-2.9 8.4-7 9.8C7.9 19.4 5 15.5 5 11V6l7-3z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M9.3 12l1.9 1.9 3.8-4.1" />
-                </svg>
-                <svg v-else class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
-                </svg>
-              </div>
-              <div class="nimbus-choice-tags">
-                <span
-                  class="rounded-lg px-2.5 py-1 text-[11px] font-semibold tracking-normal"
-                  :class="getSourceChipClass(line.source)"
-                >
-                  {{ line.source === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }}
-                </span>
-                <span class="nimbus-choice-badge">
-                  {{ line.source === 'official' ? t('publicSite.portal.stableSupply') : t('publicSite.portal.moreChoices') }}
-                </span>
-              </div>
-            </div>
-
-            <h3 class="nimbus-choice-title">{{ line.title }}</h3>
-            <p class="nimbus-choice-desc">{{ line.description }}</p>
-
-            <ul class="nimbus-choice-points">
-              <li v-for="point in line.points.slice(0, 3)" :key="point">
-                <span class="nimbus-point-dot" :class="getSourceDotClass(line.source)"></span>
-                <span>{{ point }}</span>
-              </li>
-            </ul>
-
-            <button
-              type="button"
-              class="nimbus-choice-action"
-              @click.stop="browseCatalog(line.source)"
-            >
-              {{ line.source === 'official' ? t('publicSite.actions.browseOfficial') : t('publicSite.actions.browseMarket') }}
-              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.5 4.5l6 6m0 0l-6 6m6-6h-15" />
-              </svg>
-            </button>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. FEATURE HIGHLIGHTS -->
-    <section class="nimbus-section">
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="nimbus-section-head" data-reveal>
-          <div class="nimbus-kicker">{{ t('publicSite.portal.previewLabel') }}</div>
-          <h2 class="nimbus-h2">{{ t('publicSite.portal.title') }}</h2>
-          <p class="nimbus-lead">{{ t('publicSite.portal.previewDescription') }}</p>
-        </div>
-
-        <div class="nimbus-feature-grid" data-reveal>
-          <article
-            v-for="feature in heroFeatureCards"
-            :key="feature.title"
-            class="nimbus-feature-card nimbus-lift"
-          >
-            <div class="nimbus-icon-tile">
-              <svg v-if="feature.icon === 'network'" class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M4 16.5A4.5 4.5 0 018.5 12H9a6 6 0 1111.31 3.73A3.5 3.5 0 0117.5 21h-10A3.5 3.5 0 014 16.5z" />
-              </svg>
-              <svg v-else-if="feature.icon === 'compute'" class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M7 8h10M7 12h10M7 16h6M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z" />
-              </svg>
-              <svg v-else-if="feature.icon === 'secure'" class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 3l7 3v5c0 4.5-2.9 8.4-7 9.8C7.9 19.4 5 15.5 5 11V6l7-3z" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M9.5 12l1.7 1.7 3.8-4" />
-              </svg>
-              <svg v-else class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 3v3m0 12v3M4.64 5.64l2.12 2.12m10.48 10.48l2.12 2.12M3 12h3m12 0h3M4.64 18.36l2.12-2.12M17.24 7.76l2.12-2.12" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M9 12a3 3 0 106 0 3 3 0 00-6 0z" />
-              </svg>
-            </div>
-            <h3 class="nimbus-feature-title">{{ feature.title }}</h3>
-            <p class="nimbus-feature-desc">{{ feature.description }}</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. PACKAGE SPOTLIGHT -->
-    <section class="nimbus-section">
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="nimbus-plan-head" data-reveal>
-          <div class="max-w-2xl">
-            <div class="nimbus-kicker">{{ t('publicSite.portal.browseLabel') }}</div>
-            <h2 class="nimbus-h2">{{ t('publicSite.portal.browseTitle') }}</h2>
-            <p class="nimbus-lead">{{ t('publicSite.portal.browseDescription') }}</p>
-          </div>
-
-          <button class="kawaii-secondary-button nimbus-btn nimbus-btn-ghost nimbus-plan-head-btn" @click="browseCatalog()">
-            {{ t('publicSite.actions.browseProducts') }}
-          </button>
-        </div>
-
-        <div class="nimbus-plan-grid" data-reveal>
+        <div class="hero-panel" role="status" :aria-busy="loading">
           <template v-if="loading">
-            <div
-              v-for="index in 4"
-              :key="index"
-              class="nimbus-plan-skeleton animate-pulse"
-              :class="ui.skeleton"
-            ></div>
+            <span class="sr-only">{{ t('common.loading') }}</span>
+            <div class="kawaii-skeleton h-5 w-2/5 rounded-lg"></div>
+            <div class="kawaii-skeleton mt-6 h-9 w-3/4 rounded-lg"></div>
+            <div class="kawaii-skeleton mt-6 h-12 rounded-lg"></div>
           </template>
-
-          <template v-else-if="spotlightPackages.length > 0">
-            <button
-              v-for="pkg in spotlightPackages"
-              :key="pkg.id"
-              class="nimbus-plan-card nimbus-lift"
-              :class="getPackageCardClass(pkg.sourceType)"
-              @click="openPackage(pkg)"
-            >
-              <div class="nimbus-plan-card-head">
-                <span
-                  class="rounded-lg px-2 py-0.5 text-[11px] font-semibold tracking-normal"
-                  :class="getSourceChipClass(pkg.sourceType)"
-                >
-                  {{ pkg.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }}
-                </span>
-                <span
-                  class="rounded-lg px-2 py-0.5 text-[11px] font-semibold tracking-normal"
-                  :class="getInstanceChipClass(pkg.instance_type)"
-                >
-                  {{ pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}
-                </span>
-              </div>
-
-              <div class="nimbus-plan-name">{{ pkg.name }}</div>
-              <p class="nimbus-plan-desc">{{ pkg.description || t('publicSite.portal.packageFallback') }}</p>
-
-              <div class="nimbus-plan-foot">
-                <span class="nimbus-plan-price" :class="getPriceTextClass(pkg.sourceType)">
-                  {{ getPriceLabel(pkg) }}
-                </span>
-                <span class="nimbus-plan-traffic">{{ formatTraffic(pkg.monthly_traffic_limit) }}</span>
-              </div>
-            </button>
+          <template v-else-if="loadError">
+            <CircleAlert :size="26" aria-hidden="true" />
+            <p class="mt-4 font-semibold">{{ t('catalogUX.loadError') }}</p>
+            <button type="button" class="action mt-5" @click="loadCatalog">{{ t('common.retry') }}</button>
           </template>
-
-          <div v-else class="nimbus-empty" :class="ui.emptyState">
-            {{ t('publicSite.portal.emptyPackages') }}
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 6. CLOSING CTA BAND -->
-    <section class="nimbus-section nimbus-cta-section">
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="nimbus-cta-band" data-reveal>
-          <div class="nimbus-cta-grid" aria-hidden="true"></div>
-          <div class="nimbus-cta-inner">
-            <h2 class="nimbus-cta-title">
-              {{ heroTitlePrefix }}<span>{{ heroTitleAccent }}</span>
-            </h2>
-            <p class="nimbus-cta-sub">{{ t('publicSite.portal.authPanelDescription') }}</p>
-            <div class="nimbus-cta-actions">
-              <button class="nimbus-btn nimbus-cta-primary" @click="browseCatalog()">
-                {{ t('publicSite.actions.browseProducts') }}
-              </button>
-              <button class="nimbus-btn nimbus-cta-ghost" @click="goToConsole">
-                <span class="sm:hidden">{{ consoleActionCompactLabel }}</span>
-                <span class="hidden sm:inline">{{ consoleActionLabel }}</span>
-              </button>
+          <template v-else-if="!packages.length">
+            <p class="font-semibold">{{ t('publicSite.market.noPackages') }}</p>
+            <RouterLink class="link" :to="helpPath()">{{ t('publicSite.nav.help') }}</RouterLink>
+          </template>
+          <template v-else-if="firstOffer">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="flex items-center gap-2 text-sm font-semibold">
+                <span class="h-2 w-2 rounded-full bg-green-500"></span>{{ t('catalogUX.available', { count: inStock.length }) }}
+              </span>
+              <span class="text-sm text-themed-muted">{{ firstOffer.instance_type === 'vm' ? 'KVM' : 'LXC' }} · {{ network(firstOffer) }}</span>
             </div>
+            <h2 class="mt-5 text-xl font-bold tracking-tight sm:text-2xl">{{ firstOffer.name }}</h2>
+            <p class="mt-1 text-sm text-themed-muted">{{ firstOffer.plans[0]?.name || t('catalogUX.packageLimits') }}</p>
+            <dl class="mt-5 grid grid-cols-3 gap-2">
+              <div><dt>CPU</dt><dd>{{ cpu(firstOffer.plans[0] ? firstOffer.plans[0].cpu : firstOffer.cpu_max) }}</dd></div>
+              <div><dt>{{ t('publicSite.market.labels.memory') }}</dt><dd>{{ capacity(firstOffer.plans[0] ? firstOffer.plans[0].memory : firstOffer.memory_max) }}</dd></div>
+              <div><dt>{{ t('publicSite.market.labels.disk') }}</dt><dd>{{ capacity(firstOffer.plans[0] ? firstOffer.plans[0].disk : firstOffer.disk_max) }}</dd></div>
+            </dl>
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-themed pt-3">
+              <strong>{{ startingPrice(firstOffer) }}</strong>
+              <RouterLink class="link" :to="marketLink(firstOffer)">{{ t('catalogUX.viewSpecs') }} <ArrowRight :size="15" aria-hidden="true" /></RouterLink>
+            </div>
+          </template>
+          <template v-else>
+            <p class="font-semibold">{{ soldOut ? t('publicSite.market.soldOut') : t('publicSite.market.noResults') }}</p>
+            <p v-if="soldOut" class="mt-2 text-sm">{{ soldOut.name }} · {{ soldOut.plans[0].name }}</p>
+            <RouterLink v-if="soldOut" class="action mt-4" :to="marketLink(soldOut, true)">{{ t('publicSite.market.stockSubscribe') }}</RouterLink>
+            <button v-if="available.length" type="button" class="link mt-3 block" @click="resetFilters">{{ t('catalogUX.relax') }}</button>
+            <RouterLink v-else class="link mt-3 block" :to="{ path: marketPath(), query: { source: 'all' } }">{{ t('catalogUX.browseAll') }}</RouterLink>
+          </template>
+        </div>
+      </section>
+
+      <section v-if="loading || (!loadError && packages.length)" class="border-y border-themed py-4">
+        <div v-if="loading" class="grid grid-cols-3 gap-5" aria-hidden="true">
+          <div v-for="i in 3" :key="i" class="kawaii-skeleton h-7 rounded-lg"></div>
+        </div>
+        <template v-else>
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+            <RouterLink v-for="item in sources" :key="item.source" :to="{ path: marketPath(), query: { source: item.source, stock: '1' } }" class="link">
+              {{ item.label }} <strong class="text-base">{{ item.count }}</strong>
+            </RouterLink>
+            <RouterLink v-if="availableRegions.length" class="link" :to="{ path: marketPath(), query: { source: 'all', stock: '1' } }">
+              <Globe2 :size="16" aria-hidden="true" /> {{ t('catalogUX.regions') }} <strong class="text-base">{{ availableRegions.length }}</strong>
+            </RouterLink>
+            <button v-if="regionError" class="link" type="button" @click="loadRegions">{{ t('catalogUX.regionRetry') }}</button>
+            <time v-if="updatedAt" class="text-xs text-themed-muted sm:ml-auto" :datetime="updatedAt.toISOString()">{{ t('catalogUX.updated', { time: updatedAt.toLocaleTimeString(locale) }) }}</time>
+          </div>
+          <p class="text-xs leading-5 text-themed-muted">{{ t('catalogUX.scope') }}</p>
+        </template>
+      </section>
+
+      <section v-if="!loading && !loadError && packages.length" class="mt-10">
+        <header class="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="section-title">{{ t('catalogUX.find') }}</h2>
+          <RouterLink class="link" :to="{ path: marketPath(), query: { source: 'all' } }">{{ t('catalogUX.browseAll') }} <ArrowRight :size="16" aria-hidden="true" /></RouterLink>
+        </header>
+        <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div>
+            <fieldset class="flex flex-wrap gap-2">
+              <legend class="sr-only">{{ t('catalogUX.purpose') }}</legend>
+              <button v-for="entry in purposes" :key="entry.id" type="button" class="action" :aria-pressed="purpose === entry.id" @click="purpose = purpose === entry.id ? '' : entry.id">
+                <Check v-if="purpose === entry.id" :size="15" aria-hidden="true" />{{ entry.name }}
+              </button>
+            </fieldset>
+            <div class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+              <label class="min-w-0">
+                {{ t('publicSite.market.summary.regions') }}
+                <select v-model="region" class="input mt-1 w-full" :disabled="!regions.length">
+                  <option value="">{{ t('publicSite.market.allRegions') }}</option>
+                  <option v-for="item in regions" :key="item.code" :value="item.code">{{ regionLabel(item.code) }}</option>
+                </select>
+              </label>
+              <label class="min-w-0">
+                {{ config.freeSiteMode ? t('catalogUX.creditBudget') : t('catalogUX.budget') }}
+                <input v-model.number="budget" class="input mt-1 w-full" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" :aria-invalid="budgetInvalid" :placeholder="t('common.unlimited')" />
+              </label>
+            </div>
+            <p v-if="budgetInvalid" role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">{{ t('catalogUX.invalidFilters') }}</p>
+          </div>
+          <div class="rounded-xl border border-themed p-4 text-sm leading-6" aria-live="polite">
+            <strong class="text-base">{{ t('catalogUX.available', { count: inStock.length }) }}</strong>
+            <p class="mt-1 text-themed-muted">{{ inStock.length ? reason : t('catalogUX.changeFilters') }}</p>
+            <RouterLink v-if="inStock.length" class="link mr-4" :to="marketLink()">{{ t('catalogUX.viewStock') }}</RouterLink>
+            <button type="button" class="link" @click="resetFilters">{{ t('common.reset') }}</button>
           </div>
         </div>
+        <p v-if="config.freeSiteMode" class="mt-4 text-sm text-themed-muted">{{ t('catalogUX.freeSite') }}</p>
+        <div v-if="spotlight.length" class="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <article v-for="pkg in spotlight" :key="pkg.id" class="plan">
+            <p class="text-xs font-medium text-themed-muted">{{ pkg.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }} · {{ pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}</p>
+            <h3 class="mt-2 text-lg font-bold">{{ pkg.name }}</h3>
+            <p class="mt-1 text-sm text-themed-muted">{{ pkg.plans[0]?.name || t('catalogUX.packageLimits') }}</p>
+            <p class="mt-4 font-bold">{{ pkg.plans[0] ? periodPrice(pkg.plans[0]) + ' / ' + cycle(pkg.plans[0]) : startingPrice(pkg) }}</p>
+            <p v-if="pkg.plans[0]" class="mt-1 text-sm text-themed-muted">{{ monthlyPrice(pkg.plans[0]) }}</p>
+            <dl class="specs">
+              <div><dt>CPU</dt><dd>{{ cpu(pkg.plans[0] ? pkg.plans[0].cpu : pkg.cpu_max) }}</dd></div>
+              <div><dt>{{ t('publicSite.market.labels.memory') }}</dt><dd>{{ capacity(pkg.plans[0] ? pkg.plans[0].memory : pkg.memory_max) }}</dd></div>
+              <div><dt>{{ t('publicSite.market.labels.disk') }}</dt><dd>{{ capacity(pkg.plans[0] ? pkg.plans[0].disk : pkg.disk_max) }}</dd></div>
+              <div><dt>{{ t('publicSite.market.labels.traffic') }}</dt><dd>{{ traffic(pkg.plans[0] ? pkg.plans[0].trafficLimit : pkg.monthly_traffic_limit) }}</dd></div>
+              <div><dt>{{ t('publicSite.market.labels.network') }}</dt><dd>{{ network(pkg) }}</dd></div>
+            </dl>
+            <details class="mb-4 text-sm leading-6">
+              <summary class="cursor-pointer py-2 font-medium">{{ t('catalogUX.why') }}</summary>
+              <p class="text-themed-muted">{{ reason }} {{ t('catalogUX.caveat') }}</p>
+            </details>
+            <RouterLink class="action primary mt-auto" :to="marketLink(pkg)">{{ t('catalogUX.viewSpecs') }}</RouterLink>
+            <button v-if="pkg.plans[0]" type="button" class="action mt-2" :disabled="comparison.keys.length >= 4 || comparison.keys.includes(publicPlanKey(pkg, pkg.plans[0]))" @click="comparison.add(pkg, pkg.plans[0])">
+              {{ comparison.keys.includes(publicPlanKey(pkg, pkg.plans[0])) ? t('catalogUX.added') : t('operations.addCompare') }} ({{ comparison.keys.length }}/4)
+            </button>
+          </article>
+        </div>
+        <div v-else class="mt-6 grid gap-4 sm:grid-cols-2">
+          <div v-if="soldOut" class="plan">
+            <strong>{{ t('publicSite.market.soldOut') }} · {{ soldOut.name }} / {{ soldOut.plans[0].name }}</strong>
+            <p class="mt-2 text-sm">{{ cpu(soldOut.plans[0].cpu) }} CPU · {{ capacity(soldOut.plans[0].memory) }} RAM · {{ capacity(soldOut.plans[0].disk) }} · {{ network(soldOut) }}</p>
+            <RouterLink class="link mt-2" :to="marketLink(soldOut, true)">{{ t('publicSite.market.stockSubscribe') }}</RouterLink>
+          </div>
+          <div v-if="available.length" class="plan">
+            <strong>{{ t('catalogUX.alternative') }} · {{ available[0].name }}</strong>
+            <p class="mt-2 text-sm text-themed-muted">{{ t('catalogUX.relax') }}</p>
+            <button type="button" class="link mt-2" @click="resetFilters">{{ t('catalogUX.viewStock') }}</button>
+          </div>
+          <p v-else-if="!soldOut">{{ t('publicSite.market.soldOut') }}</p>
+        </div>
+        <CatalogComparison class="mt-6" />
+      </section>
+
+      <section class="mt-12 grid gap-5 border-t border-themed pt-9 lg:grid-cols-3">
+        <div>
+          <h2 class="section-title">{{ t('catalogUX.guide') }}</h2>
+          <RouterLink class="link" :to="helpPath()">{{ t('publicSite.nav.help') }} <ArrowRight :size="15" aria-hidden="true" /></RouterLink>
+        </div>
+        <div class="lg:col-span-2">
+          <details v-for="item in questions" :key="item.q" class="border-b border-themed">
+            <summary class="cursor-pointer py-4 font-semibold">{{ item.q }}</summary>
+            <p class="pb-5 text-sm leading-7 text-themed-muted">{{ item.a }}</p>
+          </details>
+        </div>
+      </section>
+      <div class="mt-8 flex flex-wrap items-center gap-x-5 text-sm">
+        <button type="button" class="link" @click="termsOpen = true">{{ t('auth.tos.title') }}<span v-if="locale === 'zh-TW'">({{ t('catalogUX.termsLang') }})</span></button>
+        <a v-if="email" class="link" :href="'mailto:' + email">{{ email }}</a>
+        <a v-if="telegram" class="link" :href="telegram" target="_blank" rel="noopener noreferrer">Telegram</a>
       </div>
-    </section>
+      <TermsOfServiceModal v-if="termsOpen" :show="termsOpen" @close="termsOpen = false" />
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* ══════════════════════════════════════════════════════════════
-   Nimbus landing — white-primary + indigo, FAANG-grade rebuild.
-   Uses --kawaii-* token layer (indigo/white) so light & dark both hold.
-   ══════════════════════════════════════════════════════════════ */
-
-/* 清掉遗留门面装饰（斜线/透视网格/发光），保持干净 */
-.kawaii-page::before,
-.kawaii-home-page::before,
-.kawaii-home-page::after {
-  content: none !important;
-  background: none !important;
-}
-
-.nimbus-home {
+.portal {
+  overflow-wrap: anywhere;
   background: var(--kawaii-bg);
 }
-
-/* ── 状态色中和：源/实例徽章在首页统一为 墨/靛，不出现绿/琥珀 ── */
-.kawaii-source-chip.market {
-  background: var(--kawaii-primary) !important;
-  color: #fff !important;
+.portal::before, .portal::after { content: none !important; }
+.hero {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.75rem, 5vw, 5rem);
+  padding-block: clamp(2rem, 5vw, 4rem);
 }
-.kawaii-price-text.market {
-  color: var(--kawaii-text) !important;
-}
-.kawaii-source-dot.market {
-  background: var(--kawaii-primary) !important;
-}
-.kawaii-instance-chip.vm,
-.kawaii-instance-chip.lxc {
-  color: var(--kawaii-text) !important;
-}
-
-/* ── 通用节奏 ── */
-.nimbus-section {
-  padding-block: clamp(3rem, 6vw, 5.5rem);
-}
-.nimbus-stat-section {
-  padding-top: clamp(1.5rem, 3vw, 2.5rem);
-}
-.nimbus-cta-section {
-  padding-bottom: clamp(3.5rem, 7vw, 6rem);
-}
-
-/* ── 段落标题簇 ── */
-.nimbus-kicker {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--kawaii-primary-strong);
-}
-.nimbus-section-head {
-  max-width: 44rem;
-}
-.nimbus-h2 {
-  margin-top: 0.85rem;
-  font-size: clamp(1.75rem, 3vw + 0.5rem, 2.75rem);
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-  font-weight: 800;
-  color: var(--kawaii-text);
-  text-wrap: balance;
-}
-.nimbus-lead {
+.hero-title {
   margin-top: 1rem;
-  max-width: 52ch;
-  font-size: clamp(0.98rem, 1.4vw, 1.075rem);
-  line-height: 1.7;
-  color: var(--kawaii-muted);
-}
-
-/* ── HERO ── */
-.nimbus-hero {
-  position: relative;
-  isolation: isolate;
-}
-.nimbus-hero-bg {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    radial-gradient(60% 55% at 50% -6%, color-mix(in srgb, var(--kawaii-primary) 16%, transparent), transparent 72%),
-    linear-gradient(var(--kawaii-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--kawaii-line) 1px, transparent 1px);
-  background-size: 100% 100%, 48px 48px, 48px 48px;
-  opacity: 0.55;
-  -webkit-mask-image: radial-gradient(75% 62% at 50% 0%, #000 30%, transparent 82%);
-  mask-image: radial-gradient(75% 62% at 50% 0%, #000 30%, transparent 82%);
-}
-.nimbus-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.85rem;
-  border-radius: var(--radius-ui);
-  border: 1px solid color-mix(in srgb, var(--kawaii-primary) 30%, var(--kawaii-line));
-  background: color-mix(in srgb, var(--kawaii-primary) 8%, var(--kawaii-surface));
-  color: var(--kawaii-primary-strong);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-}
-.nimbus-eyebrow-dot {
-  position: relative;
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: var(--radius-ui);
-  background: var(--kawaii-primary);
-}
-.nimbus-eyebrow-dot::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: var(--radius-ui);
-  border: 1px solid var(--kawaii-primary);
-  opacity: 0;
-  animation: nimbus-eyebrow-ping 2.6s ease-out infinite;
-}
-@keyframes nimbus-eyebrow-ping {
-  0% { transform: scale(0.55); opacity: 0.6; }
-  100% { transform: scale(1.75); opacity: 0; }
-}
-.nimbus-hero-title {
-  font-size: clamp(2.375rem, 5vw + 1rem, 3.75rem);
-  line-height: 1.04;
-  letter-spacing: -0.03em;
-  font-weight: 800;
-  color: var(--kawaii-text);
+  max-width: 12em;
+  font-weight: 750;
+  font-size: clamp(1.875rem, 4.3vw, 3.75rem);
+  letter-spacing: -.035em;
+  line-height: 1.15;
   text-wrap: balance;
 }
-.nimbus-grad {
-  background: linear-gradient(120deg, var(--kawaii-primary), var(--kawaii-primary-strong));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.nimbus-hero-sub {
-  margin-top: 1.35rem;
-  max-width: 46ch;
-  font-size: clamp(1rem, 1.5vw, 1.15rem);
-  line-height: 1.7;
-  color: var(--kawaii-muted);
-}
-.nimbus-hero-actions {
-  margin-top: 2rem;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.75rem;
-}
-.nimbus-hero-trust {
-  margin-top: 2.25rem;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem;
-}
-.nimbus-trust-chip {
-  padding: 0.35rem 0.75rem;
-  border-radius: var(--radius-ui);
-  border: 1px solid var(--kawaii-line);
-  background: var(--kawaii-surface);
-  color: var(--kawaii-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  letter-spacing: 0.01em;
-}
-
-/* ── 按钮 ── */
-.nimbus-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  height: 2.85rem;
-  padding: 0 1.6rem;
-  border-radius: var(--radius-ui);
-  font-size: 0.9rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: transform 180ms ease, box-shadow 200ms ease, filter 200ms ease, background-color 200ms ease, border-color 200ms ease;
-}
-.nimbus-btn:focus-visible {
-  outline: 2px solid var(--kawaii-primary);
-  outline-offset: 2px;
-}
-.nimbus-btn-ghost {
-  color: var(--kawaii-text);
-}
-
-/* ── 悬浮抬升（卡片通用） ── */
-.nimbus-lift {
-  transition: transform 300ms cubic-bezier(0.22, 0.61, 0.36, 1), box-shadow 300ms ease, border-color 300ms ease;
-}
-.nimbus-lift:hover {
-  transform: translateY(-4px);
-}
-
-/* ── 数据条 ── */
-.nimbus-stat-strip {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1px;
-  border: 1px solid var(--kawaii-line);
-  border-radius: var(--radius-ui);
-  overflow: hidden;
-  background: var(--kawaii-line);
-}
-.nimbus-stat {
-  background: var(--kawaii-surface);
-  padding: 1.5rem 1rem;
-  text-align: center;
-}
-.nimbus-stat-value {
-  font-size: clamp(1.6rem, 3.4vw, 2.25rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--kawaii-text);
-  font-variant-numeric: tabular-nums;
-}
-.nimbus-stat-label {
-  margin-top: 0.35rem;
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--kawaii-muted);
-}
-
-/* ── 双选卡：官方直营 / 托管市场 ── */
-.nimbus-choice-grid {
-  margin-top: 2.25rem;
-  display: grid;
-  gap: 1.25rem;
-  grid-template-columns: 1fr;
-}
-.nimbus-choice-card {
-  display: flex;
-  flex-direction: column;
-  padding: 1.75rem;
-  border-radius: var(--radius-ui);
-  border: 1px solid var(--kawaii-line);
-  background: var(--kawaii-surface);
-  box-shadow: var(--kawaii-shadow);
-  cursor: pointer;
-  outline: none;
-}
-.nimbus-choice-card:hover,
-.nimbus-choice-card:focus-visible,
-.nimbus-choice-card.is-active {
-  border-color: color-mix(in srgb, var(--kawaii-primary) 42%, var(--kawaii-line));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--kawaii-primary) 28%, transparent),
-    0 22px 46px -22px color-mix(in srgb, var(--kawaii-primary) 55%, transparent);
-}
-.nimbus-choice-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.nimbus-choice-tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-.nimbus-choice-badge {
-  padding: 0.3rem 0.6rem;
-  border-radius: var(--radius-ui);
-  border: 1px solid var(--kawaii-line);
-  background: var(--kawaii-surface-soft);
-  color: var(--kawaii-muted);
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-.nimbus-choice-title {
-  margin-top: 1.25rem;
-  font-size: 1.3rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--kawaii-text);
-}
-.nimbus-choice-desc {
-  margin-top: 0.6rem;
-  font-size: 0.9rem;
-  line-height: 1.6;
-  color: var(--kawaii-muted);
-}
-.nimbus-choice-points {
-  margin-top: 1.15rem;
-  display: grid;
-  gap: 0.6rem;
-  list-style: none;
-  padding: 0;
-}
-.nimbus-choice-points li {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.55rem;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  color: var(--kawaii-text);
-}
-.nimbus-point-dot {
-  margin-top: 0.45rem;
-  width: 0.4rem;
-  height: 0.4rem;
-  flex-shrink: 0;
-  border-radius: var(--radius-ui);
-  background: var(--kawaii-primary);
-}
-.nimbus-choice-action {
-  margin-top: 1.5rem;
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.55rem 1.1rem;
-  border-radius: var(--radius-ui);
-  background: var(--kawaii-primary);
-  color: #fff;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: filter 180ms ease, transform 180ms ease;
-}
-.nimbus-choice-action:hover {
-  filter: brightness(1.05);
-  transform: translateX(2px);
-}
-.nimbus-choice-action:focus-visible {
-  outline: 2px solid var(--kawaii-primary);
-  outline-offset: 2px;
-}
-
-/* ── 图标底片（靛蓝浅底） ── */
-.nimbus-icon-tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: var(--radius-ui);
-  border: 1px solid color-mix(in srgb, var(--kawaii-primary) 22%, transparent);
-  background: color-mix(in srgb, var(--kawaii-primary) 12%, var(--kawaii-surface));
-  color: var(--kawaii-primary);
-  flex-shrink: 0;
-}
-
-/* ── 能力 bento ── */
-.nimbus-feature-grid {
-  margin-top: 2.25rem;
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: 1fr;
-}
-.nimbus-feature-card {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 1.5rem;
-  border-radius: var(--radius-ui);
-  border: 1px solid var(--kawaii-line);
-  background: var(--kawaii-surface);
-}
-.nimbus-feature-card:hover {
-  border-color: color-mix(in srgb, var(--kawaii-primary) 35%, var(--kawaii-line));
-  box-shadow: 0 18px 38px -24px color-mix(in srgb, var(--kawaii-primary) 45%, transparent);
-}
-.nimbus-feature-title {
-  font-size: 1rem;
+.section-title {
+  font-size: clamp(1.375rem, 2.4vw, 1.875rem);
   font-weight: 700;
-  color: var(--kawaii-text);
+  letter-spacing: -.025em;
 }
-.nimbus-feature-desc {
-  font-size: 0.85rem;
-  line-height: 1.6;
-  color: var(--kawaii-muted);
+.hero-panel, .plan {
+  min-width: 0;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--kawaii-line);
+  background: var(--kawaii-surface);
+  border-radius: 1rem;
 }
-
-/* ── 套餐聚焦 ── */
-.nimbus-plan-head {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-.nimbus-plan-head-btn {
-  align-self: flex-start;
-}
-.nimbus-plan-grid {
-  margin-top: 2.25rem;
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: 1fr;
-}
-.nimbus-plan-skeleton {
-  height: 11rem;
-  border-radius: var(--radius-ui);
-}
-.nimbus-plan-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  min-height: 11rem;
-  padding: 1.5rem;
-  border-radius: var(--radius-ui) !important;
-  border: 1px solid var(--kawaii-line) !important;
-  background: var(--kawaii-surface) !important;
-  box-shadow: none !important;
-  text-align: left;
-  cursor: pointer;
-}
-/* 中和 kawaii-package-card 遗留斜线/角标装饰 */
-.nimbus-plan-card::before,
-.nimbus-plan-card::after {
-  content: none !important;
-}
-.nimbus-plan-card:hover {
-  border-color: color-mix(in srgb, var(--kawaii-primary) 40%, var(--kawaii-line)) !important;
-  box-shadow: 0 20px 42px -24px color-mix(in srgb, var(--kawaii-primary) 55%, transparent) !important;
-}
-.nimbus-plan-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-.nimbus-plan-name {
-  margin-top: 0.3rem;
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--kawaii-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.nimbus-plan-desc {
-  font-size: 0.85rem;
-  line-height: 1.5;
-  color: var(--kawaii-muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.nimbus-plan-foot {
-  margin-top: auto;
-  padding-top: 0.75rem;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border-top: 1px solid var(--kawaii-line);
-}
-.nimbus-plan-price {
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: var(--kawaii-text);
-}
-.nimbus-plan-traffic {
-  font-size: 0.78rem;
-  color: var(--kawaii-muted);
-}
-.nimbus-empty {
-  grid-column: 1 / -1;
-  padding: 2.5rem 1rem;
-  border-radius: var(--radius-ui);
-  border: 1px dashed var(--kawaii-line-strong);
-  text-align: center;
-  font-size: 0.9rem;
-  color: var(--kawaii-muted);
-}
-
-/* ── 收尾 CTA 靛蓝渐变带 ── */
-.nimbus-cta-band {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-ui);
-  padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.5rem, 5vw, 4rem);
-  /* 固定深靛蓝，双主题下白字对比稳定 */
-  background: linear-gradient(135deg, #4f46e5 0%, #4338ca 52%, #3730a3 100%);
-  color: #fff;
-  text-align: center;
-}
-.nimbus-cta-grid {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.09) 1px, transparent 1px);
-  background-size: 46px 46px;
-  -webkit-mask-image: radial-gradient(circle at 50% 38%, #000, transparent 78%);
-  mask-image: radial-gradient(circle at 50% 38%, #000, transparent 78%);
-}
-.nimbus-cta-inner {
-  position: relative;
-  z-index: 1;
-}
-.nimbus-cta-title {
-  font-size: clamp(1.75rem, 4vw, 2.75rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: #fff;
-  text-wrap: balance;
-}
-.nimbus-cta-title span {
-  color: #c7c8fb;
-}
-.nimbus-cta-sub {
-  margin: 1rem auto 0;
-  max-width: 52ch;
-  font-size: clamp(0.95rem, 1.4vw, 1.075rem);
-  line-height: 1.7;
-  color: rgba(255, 255, 255, 0.82);
-}
-.nimbus-cta-actions {
-  margin-top: 2rem;
-  display: flex;
-  flex-wrap: wrap;
+.hero-panel { box-shadow: 0 .75rem 2rem rgb(0 0 0 / .05); }
+.plan { display: flex; flex-direction: column; }
+.specs { margin-block: 1.25rem .5rem; }
+.specs > div { display: flex; justify-content: space-between; gap: .75rem; padding-block: .35rem; }
+.specs dd { text-align: right; }
+dt { color: var(--kawaii-muted); font-size: .825rem; }
+dd { font-weight: 600; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.action, .link {
+  display: inline-flex;
   justify-content: center;
-  gap: 0.75rem;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  font-size: .875rem;
+  font-weight: 600;
 }
-.nimbus-cta-primary {
-  background: #fff;
-  color: #3730a3;
+.link:hover { text-decoration: underline; text-underline-offset: .25rem; }
+.action {
+  padding: .625rem 1rem;
+  border-radius: .75rem;
+  border: 1px solid var(--kawaii-line-strong);
+  text-align: center;
 }
-.nimbus-cta-primary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.4);
+.action:hover { border-color: currentColor; }
+.primary, .action[aria-pressed=true] {
+  background: var(--kawaii-text);
+  color: var(--kawaii-bg);
+  border-color: var(--kawaii-text);
 }
-.nimbus-cta-ghost {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-}
-.nimbus-cta-ghost:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-.nimbus-cta-primary:focus-visible,
-.nimbus-cta-ghost:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-
-/* ── 响应式 ── */
-@media (min-width: 640px) {
-  .nimbus-feature-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-@media (min-width: 768px) {
-  .nimbus-stat-strip {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-@media (min-width: 1024px) {
-  .nimbus-choice-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .nimbus-feature-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
-  .nimbus-plan-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .nimbus-plan-head {
-    flex-direction: row;
-    align-items: flex-end;
-    justify-content: space-between;
-  }
-}
-
-/* ── 尊重减少动态偏好 ── */
-@media (prefers-reduced-motion: reduce) {
-  .nimbus-lift,
-  .nimbus-btn,
-  .nimbus-choice-action {
-    transition: none;
-  }
-  .nimbus-lift:hover,
-  .nimbus-choice-action:hover,
-  .nimbus-cta-primary:hover {
-    transform: none;
-  }
+.action:disabled { opacity: .65; cursor: default; }
+@media (min-width: 56rem) {
+  .hero { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 }
 </style>

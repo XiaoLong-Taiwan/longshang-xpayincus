@@ -391,19 +391,49 @@ router.beforeEach(async (to: RouteLocationNormalized, _from: RouteLocationNormal
   next()
 })
 
-// 预加载常用页面，提升切换速度
-router.isReady().then(() => {
-  // 延迟预加载，避免影响首屏加载
-  setTimeout(() => {
-    // 预加载核心页面
-    import('@/views/DashboardView.vue')
-    import('@/views/InstancesView.vue')
-    import('@/views/InstanceDetailView.vue')
-    import('@/views/ProfileView.vue')
-    import('@/views/WalletView.vue')
-    import('@/views/OrdersView.vue')
-    import('@/views/TicketsView.vue')
+// Warm each set at most once. Check the session and network again when the
+// browser is idle so signing out cannot trigger private page preloads.
+let publicPreloaded = false
+let userPreloaded = false
+let preloadPending = false
+
+function schedulePreload() {
+  const auth = useAuthStore()
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  const canPreload = () => !document.hidden && navigator.onLine !== false && !connection?.saveData
+    && !['slow-2g', '2g'].includes(connection?.effectiveType || '')
+    && !auth.isAdmin && !(auth.isAuthenticated ? userPreloaded : publicPreloaded)
+
+  if (preloadPending || !canPreload()) return
+  preloadPending = true
+  const run = () => {
+    preloadPending = false
+    if (!canPreload()) return
+    if (!auth.isAuthenticated) {
+      publicPreloaded = true
+      void Promise.allSettled([import('@/views/MarketView.vue'), import('@/views/LoginView.vue')])
+      return
+    }
+    userPreloaded = true
+    void Promise.allSettled([
+      import('@/views/DashboardView.vue'),
+      import('@/views/InstancesView.vue'),
+      import('@/views/InstanceDetailView.vue'),
+      import('@/views/ProfileView.vue'),
+      import('@/views/WalletView.vue'),
+      import('@/views/OrdersView.vue'),
+      import('@/views/TicketsView.vue')
+    ])
+  }
+  window.setTimeout(() => {
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run)
+    else run()
   }, 1000)
+}
+
+void router.isReady().then(() => {
+  schedulePreload()
+  router.afterEach(schedulePreload)
 })
 
 export default router

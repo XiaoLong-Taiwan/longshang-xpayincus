@@ -1,209 +1,84 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { PackageOpen, SearchX } from 'lucide-vue-next'
 import api from '@/api'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useBrand } from '@/composables/useBrand'
+import { useCatalogDisplay } from '@/composables/useCatalogDisplay'
 import FlagIcon from '@/components/FlagIcon.vue'
+import CatalogComparison from '@/components/public/CatalogComparison.vue'
+import MarketStockAlerts from '@/components/public/MarketStockAlerts.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import { useToast } from '@/stores/toast'
-import { getLocalizedCountryName } from '@/utils/countryDisplay'
+import { useCatalogComparison } from '@/stores/catalogComparison'
 import {
-  formatPublicPrice,
-  formatPublicTraffic,
-  getStartingMonthlyPrice,
-  normalizePackageSourceQuery,
-  parsePackageIdQuery,
-  parseTextQuery,
-  type PublicPackage,
-  type PublicPackagePlan,
-  type PublicRegion
+  availablePublicRegions, catalogCandidates, catalogFilterQuery, parseCatalogFilters,
+  parsePackageIdQuery, parseTextQuery, publicPlanKey, stockLocation,
+  type PublicPackage, type PublicRegion
 } from '@/utils/publicCatalog'
-import { freeSiteCopy, getFreeSiteBillingCycleLabel } from '@/utils/freeSiteFun'
+import { freeSiteCopy } from '@/utils/freeSiteFun'
 import { instanceCreatePath, loginPath } from '@/utils/app-paths'
-import { useReveal } from '@/composables/useReveal'
-import { PackageOpen, SearchX } from 'lucide-vue-next'
 
-defineOptions({
-  name: 'MarketView'
-})
+defineOptions({ name: 'MarketView' })
 
 const route = useRoute()
 const router = useRouter()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
-const toast = useToast()
+const comparison = useCatalogComparison()
 const brand = useBrand()
+const { regionLabel, cpu, capacity, network, traffic, startingPrice, periodPrice, monthlyPrice, cycle } = useCatalogDisplay()
 void configStore.loadPublicConfig()
 
-const revealRoot = ref<HTMLElement | null>(null)
-useReveal(revealRoot)
-
-type PublicPackageSource = 'official' | 'market'
-
-function normalizePublicPackageSource(value: unknown): PublicPackageSource {
-  return normalizePackageSourceQuery(value) === 'market' ? 'market' : 'official'
-}
-
-const packageSource = ref<PublicPackageSource>(normalizePublicPackageSource(route.query.source))
-const selectedRegion = ref<string | null>(parseTextQuery(route.query.region) || null)
-const selectedPackageId = ref<number | null>(parsePackageIdQuery(route.query.package))
-const selectedPlanId = ref<number | null>(parsePackageIdQuery(route.query.plan))
-const searchQuery = ref(parseTextQuery(route.query.q))
+type Source = PublicPackage['sourceType'] | 'all'
+const packageSource = ref<Source>('official')
+const selectedRegion = ref<string | null>(null)
+const selectedPackageId = ref<number | null>(null)
+const selectedPlanId = ref<number | null>(null)
+const searchQuery = ref('')
+const filters = ref(parseCatalogFilters().filters)
+const invalidQuery = ref(false)
+const expired = ref(false)
 const packages = ref<PublicPackage[]>([])
 const regions = ref<PublicRegion[]>([])
 const loading = ref(true)
-const loadError = ref('')
-const stockSubscriptions = ref<Array<{ id: number; packageId: number; planId: number; region: string; cooldownHours: number; active: boolean; lastNotifiedAt: string | null }>>([])
-const stockSubscriptionsOpen = ref(false)
-const stockBusy = ref(false)
-
-const minCpu = ref<number | ''>('')
-const minRam = ref<number | ''>('')
-const minDisk = ref<number | ''>('')
-const maxPrice = ref<number | ''>('')
-const instanceType = ref('')
-const comparisons = ref<Array<{ key: string; pkg: PublicPackage; plan: PublicPackagePlan }>>([])
-function matchesResources(plan: { cpu: number; memory: number; disk: number; monthlyPrice: number }) {
-  return plan.cpu >= Number(minCpu.value) && plan.memory >= Number(minRam.value)
-    && plan.disk >= Number(minDisk.value)
-    && (maxPrice.value === '' || plan.monthlyPrice / 100 <= Number(maxPrice.value))
-}
-function addComparison() {
-  const pkg = selectedPackage.value
-  const plan = selectedPlan.value
-  if (!pkg || !plan || comparisons.value.length >= 4) return
-  const key = `${pkg.sourceType}:${pkg.id}:${plan.id}`
-  if (!comparisons.value.some(item => item.key === key)) comparisons.value.push({ key, pkg: { ...pkg }, plan: { ...plan } })
-}
-const canCompare = computed(() => !!selectedPackage.value && !!selectedPlan.value && comparisons.value.length < 4
-  && !comparisons.value.some(item => item.key === `${selectedPackage.value?.sourceType}:${selectedPackage.value?.id}:${selectedPlan.value?.id}`))
-
-let searchTimer: number | null = null
-
-function getRegionLabel(code: string): string {
-  return getLocalizedCountryName(code, locale.value, (key, fallback) => t(key, fallback))
-}
-
-const filteredPackages = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase()
-  let result = packages.value
-
-  if (selectedRegion.value) {
-    const region = regions.value.find(item => item.code === selectedRegion.value)
-    if (region) {
-      result = result.filter(pkg => region.packageIds.includes(pkg.id))
-    } else {
-      result = []
-    }
-  }
-
-  if (query) {
-    result = result.filter(pkg => {
-      const text = [
-        pkg.name,
-        pkg.description || '',
-        pkg.instance_type === 'vm' ? 'kvm' : 'lxc'
-      ].join(' ').toLowerCase()
-      return text.includes(query)
-    })
-  }
-
-  result = result.filter(pkg => (!instanceType.value || pkg.instance_type === instanceType.value)
-    && (pkg.plans.length ? pkg.plans.some(matchesResources) : matchesResources({ cpu: pkg.cpu_max, memory: pkg.memory_max, disk: pkg.disk_max, monthlyPrice: 0 })))
-
-  return [...result].sort((left, right) => {
-    if (left.soldOut !== right.soldOut) {
-      return left.soldOut ? 1 : -1
-    }
-
-    const leftPrice = getStartingMonthlyPrice(left)
-    const rightPrice = getStartingMonthlyPrice(right)
-
-    if (leftPrice !== null && rightPrice !== null && leftPrice !== rightPrice) {
-      return leftPrice - rightPrice
-    }
-
-    if (leftPrice === null && rightPrice !== null) {
-      return -1
-    }
-
-    if (leftPrice !== null && rightPrice === null) {
-      return 1
-    }
-
-    return left.name.localeCompare(right.name, 'zh')
-  })
-})
-
-const selectedPackage = computed(() => {
-  if (!selectedPackageId.value) {
-    return null
-  }
-
-  return filteredPackages.value.find(pkg => pkg.id === selectedPackageId.value) || null
-})
-
-const selectedPlan = computed(() => {
-  if (!selectedPackage.value || !selectedPlanId.value) {
-    return null
-  }
-
-  return selectedPackage.value.plans.find(plan => plan.id === selectedPlanId.value && !plan.isSoldOut && matchesResources(plan)) || null
-})
-
-const ui = {
-  body: 'text-themed-muted',
-  title: 'text-themed',
-  badge: 'kawaii-chip',
-  badgeDot: 'kawaii-source-dot official',
-  infoBanner: 'kawaii-market-notice',
-  summaryCard: 'kawaii-stat-tile',
-  summaryLabel: 'text-themed-muted',
-  summaryValue: 'text-themed',
-  filterWrap: 'kawaii-browse-wrap',
-  chipActive: 'kawaii-market-pill active',
-  chipIdle: 'kawaii-market-pill',
-  searchInput: 'border-themed bg-themed text-themed placeholder:text-themed-muted focus:border-accent',
-  searchClear: 'text-themed-muted hover:bg-themed-hover hover:text-themed',
-  errorBanner: 'bg-red-500/10 text-red-500 border border-red-500/20',
-  skeleton: 'kawaii-skeleton',
-  emptyState: 'kawaii-empty-state',
-  emptyStateTitle: 'text-themed',
-  emptyStateButton: 'kawaii-primary-button',
-  packageCard: 'kawaii-package-card text-themed',
-  packageCardSelected: 'kawaii-package-card selected text-themed',
-  packageCardMuted: 'text-themed-muted',
-  chipKvm: 'kawaii-instance-chip vm',
-  chipLxc: 'kawaii-instance-chip lxc',
-  chipInStock: 'kawaii-market-status in-stock',
-  chipSoldOut: 'kawaii-market-status sold-out',
-  chipOfficial: 'kawaii-source-chip official',
-  chipMarket: 'kawaii-source-chip market',
-  statChip: 'border border-themed text-themed-muted',
-  statDivider: 'border-themed',
-  statBlockLabel: 'text-themed-muted',
-  detailCard: 'kawaii-market-detail',
-  detailSummaryCard: 'kawaii-stat-tile text-themed',
-  detailSummaryLabel: 'text-themed-muted',
-  detailSummaryIcon: 'text-accent',
-  planIdle: 'kawaii-market-plan text-themed',
-  planSelected: 'kawaii-market-plan selected text-themed',
-  radioIdle: 'border-themed',
-  radioActive: 'border-accent bg-accent',
-  infoCard: 'kawaii-market-info',
-  ctaButton: 'kawaii-primary-button'
-}
-
-const summaryCards = computed(() => [
-  { label: t('publicSite.market.summary.total'), value: String(packages.value.length) },
-  { label: t('publicSite.market.summary.available'), value: String(packages.value.filter(pkg => !pkg.soldOut).length) },
-  { label: t('publicSite.market.summary.regions'), value: String(regions.value.length) },
-  { label: t('publicSite.market.summary.source'), value: packageSource.value === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }
+const loadError = ref(false)
+const comparisonError = ref(false)
+const summaryOpen = ref(false)
+const detail = ref<HTMLElement>()
+const stockAlerts = ref<InstanceType<typeof MarketStockAlerts>>()
+const sources = computed(() => [
+  { key: 'all' as const, label: t('operations.all') },
+  { key: 'official' as const, label: t('publicSite.market.official') },
+  { key: 'market' as const, label: t('publicSite.market.market') }
 ])
+const regionCount = computed(() => availablePublicRegions(regions.value, packages.value).length)
+const summaryCards = computed(() => [
+  { label: t('publicSite.market.summary.total'), value: packages.value.length },
+  { label: t('publicSite.market.summary.available'), value: packages.value.filter(pkg => !pkg.soldOut).length },
+  ...(regionCount.value ? [{ label: t('catalogUX.regions'), value: regionCount.value }] : []),
+  { label: t('publicSite.market.summary.source'), value: sources.value.find(item => item.key === packageSource.value)?.label }
+])
+
+const normalized = computed(() => parseCatalogFilters({ ...filters.value, stock: filters.value.stock ? '1' : '0' }))
+const filteredPackages = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  const region = regions.value.find(item => item.code === selectedRegion.value)
+  const candidates = packages.value.filter(pkg => {
+    if (selectedRegion.value && !region?.packageIds.includes(pkg.id)) return false
+    if (!q) return true
+    return [pkg.name, pkg.description || '', pkg.instance_type === 'vm' ? 'kvm' : 'lxc'].join(' ').toLowerCase().includes(q)
+  })
+  return catalogCandidates(candidates, normalized.value.filters)
+})
+const selectedPackage = computed(() => filteredPackages.value.find(pkg => pkg.id === selectedPackageId.value))
+const selectedPlan = computed(() => selectedPackage.value?.plans.find(plan => plan.id === selectedPlanId.value))
+const selectedSoldOut = computed(() => selectedPackage.value?.soldOut || selectedPlan.value?.isSoldOut)
+const selectedCompared = computed(() => selectedPackage.value && selectedPlan.value &&
+  comparison.keys.includes(publicPlanKey(selectedPackage.value, selectedPlan.value)))
 
 usePageSeo(() => {
   const selected = selectedPackage.value
@@ -221,7 +96,7 @@ usePageSeo(() => {
       description: t('publicSite.seo.marketPackageDescription', {
         name: selected.name,
         type: selected.instance_type === 'vm' ? 'KVM' : 'LXC',
-        traffic: formatTraffic(selected.monthly_traffic_limit)
+        traffic: traffic(plan ? plan.trafficLimit : selected.monthly_traffic_limit)
       }),
       canonical,
       keywords: t('publicSite.seo.keywords').replace(/Incudal/g, brand.brandName)
@@ -236,322 +111,181 @@ usePageSeo(() => {
   }
 })
 
-const infoBannerText = computed(() => {
-  if (!authStore.isAuthenticated && parsePackageIdQuery(route.query.package)) {
-    return t('publicSite.market.buyLinkNotice')
-  }
-
-  return t('publicSite.market.publicNotice')
-})
-
-function formatTraffic(bytes: string | null): string {
-  return formatPublicTraffic(bytes, t('common.unlimited'))
-}
-
-function formatMemory(mb: number): string {
-  if (mb >= 1024) {
-    return `${(mb / 1024).toFixed(mb % 1024 === 0 ? 0 : 1)} GB`
-  }
-
-  return `${mb} MB`
-}
-
-function formatDisk(mb: number): string {
-  if (mb >= 1024) {
-    return `${(mb / 1024).toFixed(mb % 1024 === 0 ? 0 : 1)} GB`
-  }
-
-  return `${mb} MB`
-}
-
-function getNetworkLabel(pkg: PublicPackage): string {
-  return t(`common.networkMode.${pkg.network_mode}`)
-}
-
-function getPackagePriceLabel(pkg: PublicPackage): string {
-  if (configStore.freeSiteMode) {
-    return freeSiteCopy.marketPriceFree
-  }
-
-  const startPrice = getStartingMonthlyPrice(pkg)
-  if (startPrice === null) {
-    return t('publicSite.market.free')
-  }
-
-  return t('publicSite.market.fromMonthly', { price: formatPublicPrice(startPrice) })
-}
-
-function getPlanLabel(pkg: PublicPackage): string {
-  if (!pkg.isPaid || pkg.plans.length === 0) {
-    return t('publicSite.market.free')
-  }
-
-  if (configStore.freeSiteMode) {
-    return freeSiteCopy.marketPlanCount.replace('{count}', String(pkg.plans.length))
-  }
-
-  return t('publicSite.market.planCount', { count: pkg.plans.length })
-}
-
-function getMarketPlanCycleLabel(months: number): string {
-  return configStore.freeSiteMode ? getFreeSiteBillingCycleLabel(months) : t('publicSite.market.planCycle', { months })
-}
-
-function getMarketMonthlyPriceLabel(price: number): string {
-  return configStore.freeSiteMode ? freeSiteCopy.marketMonthlyPrice : `≈ ¥${formatPublicPrice(price)}/${t('common.month')}`
-}
-
-function getMarketCtaText(pkg: PublicPackage): string {
-  if (pkg.soldOut) return t('publicSite.market.soldOut')
-  if (configStore.freeSiteMode) {
-    return authStore.isAuthenticated ? freeSiteCopy.marketCreateNow : freeSiteCopy.marketLoginToOrder
-  }
-  return authStore.isAuthenticated ? t('publicSite.market.createNow') : t('publicSite.market.loginToOrder')
-}
-
-function getPackageRegions(pkg: PublicPackage): PublicRegion[] {
+function getPackageRegions(pkg: PublicPackage) {
   return regions.value.filter(region => region.packageIds.includes(pkg.id)).slice(0, 3)
 }
 
-function getRouteSignatureFromState(): string {
-  return JSON.stringify({
-    source: packageSource.value,
-    region: selectedRegion.value || '',
-    packageId: selectedPackageId.value || '',
-    planId: selectedPlanId.value || '',
-    q: searchQuery.value.trim()
-  })
+function getMarketCtaText() {
+  if (selectedSoldOut.value) return t('publicSite.market.soldOut')
+  if (configStore.freeSiteMode) return authStore.isAuthenticated ? freeSiteCopy.marketCreateNow : freeSiteCopy.marketLoginToOrder
+  return authStore.isAuthenticated ? t('publicSite.market.createNow') : t('publicSite.market.loginToOrder')
 }
 
-function getRouteSignatureFromQuery(): string {
-  return JSON.stringify({
-    source: normalizePublicPackageSource(route.query.source),
-    region: parseTextQuery(route.query.region),
-    packageId: parsePackageIdQuery(route.query.package) || '',
-    planId: parsePackageIdQuery(route.query.plan) || '',
-    q: parseTextQuery(route.query.q)
-  })
-}
-
-function syncRouteQuery(): void {
-  if (getRouteSignatureFromState() === getRouteSignatureFromQuery()) {
-    return
-  }
-
-  const nextQuery: Record<string, string> = {}
-
-  if (packageSource.value !== 'official') {
-    nextQuery.source = packageSource.value
-  }
-
-  if (selectedRegion.value) {
-    nextQuery.region = selectedRegion.value
-  }
-
-  if (selectedPackageId.value) {
-    nextQuery.package = String(selectedPackageId.value)
-  }
-
-  if (selectedPlanId.value) {
-    nextQuery.plan = String(selectedPlanId.value)
-  }
-
-  const trimmedSearch = searchQuery.value.trim()
-  if (trimmedSearch) {
-    nextQuery.q = trimmedSearch
-  }
-
-  void router.replace({
-    name: 'market',
-    query: nextQuery
-  })
-}
-
-function ensureSelectedPackage(
-  preferredPackageId: number | null = selectedPackageId.value,
-  options: { syncRegionWithPackage?: boolean } = {}
-): void {
-  const { syncRegionWithPackage = true } = options
-
-  if (selectedRegion.value && !regions.value.some(region => region.code === selectedRegion.value)) {
-    selectedRegion.value = null
-  }
-
-  if (preferredPackageId && syncRegionWithPackage) {
-    const preferredPackage = packages.value.find(pkg => pkg.id === preferredPackageId)
-    if (preferredPackage) {
-      const currentRegion = selectedRegion.value
-        ? regions.value.find(region => region.code === selectedRegion.value)
-        : null
-
-      if (currentRegion && !currentRegion.packageIds.includes(preferredPackage.id)) {
-        const preferredRegion = regions.value.find(region => region.packageIds.includes(preferredPackage.id))
-        if (preferredRegion) {
-          selectedRegion.value = preferredRegion.code
-        }
-      }
-    }
-  }
-
-  if (filteredPackages.value.length === 0 && selectedRegion.value !== null) {
-    selectedRegion.value = null
-  }
-
-  if (filteredPackages.value.length === 0) {
-    selectedPackageId.value = null
-    return
-  }
-
-  if (!selectedPackageId.value || !filteredPackages.value.some(pkg => pkg.id === selectedPackageId.value)) {
-    selectedPackageId.value = filteredPackages.value[0].id
+function syncRouteQuery() {
+  if (route.name !== 'market' || loading.value || loadError.value) return
+  const query: Record<string, string> = catalogFilterQuery(normalized.value.filters)
+  if (packageSource.value !== 'official') query.source = packageSource.value
+  if (selectedRegion.value) query.region = selectedRegion.value
+  if (selectedPackageId.value) query.package = String(selectedPackageId.value)
+  if (selectedPlanId.value) query.plan = String(selectedPlanId.value)
+  if (searchQuery.value.trim()) query.q = searchQuery.value.trim()
+  const location = { name: 'market', query }
+  const path = router.resolve(location).fullPath
+  if (route.fullPath !== path) {
+    pendingQuery = path
+    void router.replace(location)
   }
 }
 
-function ensureSelectedPlan(preferredPlanId: number | null = selectedPlanId.value): void {
-  if (!selectedPackage.value || selectedPackage.value.plans.length === 0) {
-    selectedPlanId.value = null
-    return
-  }
-
-  const matchedPlan = preferredPlanId
-    ? selectedPackage.value.plans.find(plan => plan.id === preferredPlanId && !plan.isSoldOut && matchesResources(plan))
-    : null
-
-  const firstAvailablePlan = selectedPackage.value.plans.find(plan => !plan.isSoldOut && matchesResources(plan))
-  selectedPlanId.value = matchedPlan?.id || firstAvailablePlan?.id || null
+function ensureSelection(pkgId: number | null = selectedPackageId.value, planId: number | null = selectedPlanId.value) {
+  const pkg = filteredPackages.value.find(item => item.id === pkgId) ?? filteredPackages.value[0]
+  selectedPackageId.value = pkg?.id ?? null
+  const plan = pkg?.id === pkgId ? pkg?.plans.find(item => item.id === planId) : undefined
+  selectedPlanId.value = plan?.id ?? pkg?.plans[0]?.id ?? null
 }
 
-async function loadData(
-  preferredPackageId: number | null = selectedPackageId.value,
-  preferredPlanId: number | null = selectedPlanId.value
-): Promise<void> {
-  loading.value = true
-  loadError.value = ''
-
-  try {
-    const [packagesResponse, regionsResponse] = await Promise.all([
-      api.packages.listPublic({ source: packageSource.value }),
-      api.packages.getPublicRegions({ source: packageSource.value })
-    ])
-
-    packages.value = (packagesResponse.packages || []) as unknown as PublicPackage[]
-    regions.value = regionsResponse.regions || []
-
-    ensureSelectedPackage(preferredPackageId)
-    ensureSelectedPlan(preferredPlanId)
-    syncRouteQuery()
-  } catch (error) {
-    console.error('Failed to load public market:', error)
-    packages.value = []
-    regions.value = []
-    loadError.value = t('common.loadFailed')
-  } finally {
-    loading.value = false
-  }
-}
-
-async function syncFromRoute(): Promise<void> {
-  const nextSource = normalizePublicPackageSource(route.query.source)
-  const nextRegion = parseTextQuery(route.query.region) || null
-  const nextPackageId = parsePackageIdQuery(route.query.package)
-  const nextPlanId = parsePackageIdQuery(route.query.plan)
-  const nextSearch = parseTextQuery(route.query.q)
-  const sourceChanged = nextSource !== packageSource.value
-
-  packageSource.value = nextSource
-  selectedRegion.value = nextRegion
-  selectedPackageId.value = nextPackageId
-  selectedPlanId.value = nextPlanId
-  searchQuery.value = nextSearch
-
-  if (sourceChanged || packages.value.length === 0) {
-    await loadData(nextPackageId, nextPlanId)
-    return
-  }
-
-  ensureSelectedPackage(nextPackageId)
-  ensureSelectedPlan(nextPlanId)
+function filtersChanged() {
+  invalidQuery.value = false
+  expired.value = false
+  summaryOpen.value = false
+  ensureSelection(selectedPackageId.value, null)
   syncRouteQuery()
 }
 
-async function switchSource(source: PublicPackageSource): Promise<void> {
-  if (source === packageSource.value) {
-    return
-  }
-
-  packageSource.value = source
+function resetFilters() {
+  searchQuery.value = ''
+  filters.value = parseCatalogFilters().filters
   selectedRegion.value = null
-  selectedPackageId.value = null
-  selectedPlanId.value = null
-  searchQuery.value = ''
-  await loadData(null, null)
+  filtersChanged()
 }
 
-function selectRegion(code: string | null): void {
-  const currentPackageId = selectedPackageId.value
+function selectRegion(code: string | null) {
   selectedRegion.value = code
+  filtersChanged()
+}
 
-  // 用户主动切换地区时，优先尊重新地区筛选；
-  // 只有当前套餐仍在筛选结果内时才保留，避免把地区强行改回旧值。
-  const preferredPackageId = currentPackageId !== null && filteredPackages.value.some(pkg => pkg.id === currentPackageId)
-    ? currentPackageId
-    : null
+function switchSource(source: Source) {
+  if (source === packageSource.value) return
+  void router.replace({ name: 'market', query: { ...catalogFilterQuery(normalized.value.filters), source } })
+}
 
-  if (preferredPackageId === null) {
-    selectedPlanId.value = null
+function selectPackage(pkg: PublicPackage) {
+  ensureSelection(pkg.id, null)
+  expired.value = false
+  summaryOpen.value = true
+  if (detail.value) detail.value.scrollTop = 0
+  syncRouteQuery()
+}
+
+function selectPlan(planId: number) {
+  ensureSelection(selectedPackageId.value, planId)
+  syncRouteQuery()
+}
+
+function viewDetails() {
+  summaryOpen.value = false
+  detail.value?.focus({ preventScroll: true })
+  detail.value?.scrollIntoView({ block: 'start' })
+}
+
+function returnToList() {
+  const card = document.getElementById('market-package-' + selectedPackageId.value)
+  card?.focus({ preventScroll: true })
+  card?.scrollIntoView({ block: 'center' })
+}
+
+function addComparison() {
+  if (selectedPackage.value && selectedPlan.value) comparison.add(selectedPackage.value, selectedPlan.value)
+}
+
+let generation = 0
+let pendingQuery = ''
+let loadedSource: Source | undefined
+
+async function loadData() {
+  const current = ++generation
+  const source = packageSource.value
+  const params = source === 'all' ? undefined : { source }
+  loading.value = true
+  loadError.value = comparisonError.value = false
+  loadedSource = undefined
+  try {
+    const [catalog, locations] = await Promise.all([api.packages.listPublic(params), api.packages.getPublicRegions(params)])
+    if (current !== generation) return
+    if (!Array.isArray(catalog.packages) || !Array.isArray(locations.regions)) throw new Error()
+    packages.value = catalogCandidates(catalog.packages as unknown as PublicPackage[], parseCatalogFilters().filters)
+    regions.value = locations.regions
+    loadedSource = source
+    comparison.refresh(packages.value, source)
+    if (source !== 'all' && comparison.keys.some(key => !key.startsWith(source + ':'))) {
+      const other = source === 'market' ? 'official' : 'market'
+      void api.packages.listPublic({ source: other }).then(response => {
+        if (current === generation) comparison.refresh(response.packages as unknown as PublicPackage[], other)
+      }).catch(() => { if (current === generation) comparisonError.value = true })
+    }
+  } catch {
+    if (current === generation) {
+      packages.value = []
+      regions.value = []
+      loadError.value = true
+    }
+  } finally {
+    if (current === generation) loading.value = false
   }
+}
 
-  ensureSelectedPackage(preferredPackageId, { syncRegionWithPackage: false })
-  ensureSelectedPlan(selectedPlanId.value)
+async function restoreRoute(force = false) {
+  if (route.name !== 'market') return
+  const query = route.query
+  const parsed = parseCatalogFilters(query)
+  const pkgId = parsePackageIdQuery(query.package)
+  const planId = parsePackageIdQuery(query.plan)
+  const code = parseTextQuery(query.region) || null
+  const source = query.source === 'market' || query.source === 'all' ? query.source : 'official'
+  packageSource.value = source
+  filters.value = parsed.filters
+  invalidQuery.value = parsed.invalid || (!!query.source && query.source !== source)
+  searchQuery.value = parseTextQuery(query.q)
+  selectedRegion.value = code
+  summaryOpen.value = expired.value = false
+  if (force || loadedSource !== source) {
+    await loadData()
+    if (query !== route.query || loadError.value || loadedSource !== source) return
+  }
+  if (code && !regions.value.some(item => item.code === code)) {
+    selectedRegion.value = null
+    invalidQuery.value = true
+  }
+  ensureSelection(pkgId, planId)
+  const pkg = selectedPackage.value
+  const plan = selectedPlan.value
+  const exact = pkg?.id === pkgId && (!planId || plan?.id === planId) && code === selectedRegion.value
+  if ((pkgId && !exact) || (query.notify === '1' && (!exact || !planId))) expired.value = true
+  await nextTick()
+  if (query !== route.query) return
+  if (query.notify === '1' && exact && pkg && plan && planId && !invalidQuery.value && stockLocation(pkg, regions.value, code) !== null) {
+    await stockAlerts.value?.open(pkg, plan, true)
+  } else if (query.notify === '1') {
+    expired.value = true
+  } else if (query.details === '1' && exact) {
+    viewDetails()
+  }
   syncRouteQuery()
 }
 
-function selectPackage(pkg: PublicPackage): void {
-  selectedPackageId.value = pkg.id
-  ensureSelectedPlan(null)
-  syncRouteQuery()
-}
-
-function selectPlan(planId: number): void {
-  const plan = selectedPackage.value?.plans.find(item => item.id === planId)
-  if (!plan || plan.isSoldOut || !matchesResources(plan)) {
+watch(() => route.fullPath, path => {
+  if (pendingQuery === path) {
+    pendingQuery = ''
     return
   }
-
-  selectedPlanId.value = planId
-  syncRouteQuery()
-}
-
-function handleSearchInput(): void {
-  ensureSelectedPackage(selectedPackageId.value)
-
-  if (searchTimer !== null) {
-    window.clearTimeout(searchTimer)
-  }
-
-  searchTimer = window.setTimeout(() => {
-    syncRouteQuery()
-    searchTimer = null
-  }, 120)
-}
-
-function resetFilters(): void {
-  searchQuery.value = ''
-  minCpu.value = ''
-  minRam.value = ''
-  minDisk.value = ''
-  maxPrice.value = ''
-  instanceType.value = ''
-  selectRegion(null)
-}
-
-function clearSearch(): void {
-  searchQuery.value = ''
-  ensureSelectedPackage(selectedPackageId.value)
-  syncRouteQuery()
-}
+  pendingQuery = ''
+  void restoreRoute()
+})
+onMounted(() => { void restoreRoute() })
+onUnmounted(() => { generation++ })
 
 function createInstance(pkg: PublicPackage): void {
+  if (pkg.soldOut || (pkg.isPaid && (!selectedPlan.value || selectedPlan.value.isSoldOut))) return
   const source = pkg.sourceType === 'official' ? 'official' : 'market'
   const query: Record<string, string> = {
     source,
@@ -577,596 +311,299 @@ function createInstance(pkg: PublicPackage): void {
   })
 }
 
-watch([minCpu, minRam, minDisk, maxPrice, instanceType], () => {
-  if (!filteredPackages.value.some(pkg => pkg.id === selectedPackageId.value)) {
-    selectedPackageId.value = filteredPackages.value[0]?.id || null
-  }
-  const plans = selectedPackage.value?.plans.filter(plan => matchesResources(plan) && !plan.isSoldOut) || []
-  if (!plans.some(plan => plan.id === selectedPlanId.value)) selectedPlanId.value = plans[0]?.id || null
-})
-
-watch(
-  () => route.fullPath,
-  () => {
-    void syncFromRoute()
-  }
-)
-
-onMounted(() => {
-  void loadData(selectedPackageId.value)
-  if (authStore.isAuthenticated) void loadStockSubscriptions()
-})
-
-async function loadStockSubscriptions() {
-  try {
-    const response = await api.packages.getStockSubscriptions()
-    stockSubscriptions.value = response.subscriptions
-  } catch {
-    stockSubscriptions.value = []
-  }
-}
-
-async function subscribeToStock(pkg: PublicPackage, plan?: PublicPackagePlan) {
-  if (!plan) return
-  if (!authStore.isAuthenticated) {
-    const query = new URLSearchParams({ source: pkg.sourceType === 'official' ? 'official' : 'market', package: String(pkg.id), plan: String(plan.id) })
-    void router.push({ path: loginPath(), query: { redirect: `${instanceCreatePath()}?${query}` } })
-    return
-  }
-  stockBusy.value = true
-  try {
-    await api.packages.createStockSubscription(pkg.id, { planId: plan.id, region: selectedRegion.value || '' })
-    await loadStockSubscriptions()
-  } catch (error: any) {
-    toast.error(error?.message || t('publicSite.market.stockSubscribeFailed'))
-  } finally {
-    stockBusy.value = false
-  }
-}
-
-async function unsubscribeFromStock(id: number) {
-  stockBusy.value = true
-  try {
-    await api.packages.deleteStockSubscription(id)
-    stockSubscriptions.value = stockSubscriptions.value.filter(item => item.id !== id)
-  } catch (error: any) {
-    toast.error(error?.message || t('publicSite.market.stockUnsubscribeFailed'))
-  } finally {
-    stockBusy.value = false
-  }
-}
-
-onUnmounted(() => {
-  if (searchTimer !== null) {
-    window.clearTimeout(searchTimer)
-  }
-})
 </script>
 
 <template>
-  <div ref="revealRoot" class="kawaii-page kawaii-market-page relative">
-    <section class="market-hero relative px-4 pb-8 pt-14 sm:px-6 lg:px-8">
-      <div class="relative mx-auto max-w-7xl">
-        <div class="max-w-3xl" data-reveal>
-          <div
-            class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium"
-            :class="ui.badge"
-          >
-            <span class="h-1.5 w-1.5 rounded-full" :class="ui.badgeDot"></span>
-            {{ t('publicSite.market.badge') }}
-          </div>
-
-          <h1 class="mt-6 text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-[2.9rem] lg:leading-[1.06]" :class="ui.title">
-            {{ t('publicSite.market.title') }}
-          </h1>
-          <p class="mt-4 max-w-2xl text-base leading-7 sm:text-lg sm:leading-8" :class="ui.body">
-            {{ t('publicSite.market.description') }}
-          </p>
-
-          <div class="market-stat-strip mt-7 flex flex-wrap items-center" data-reveal>
-            <div v-for="card in summaryCards" :key="card.label" class="market-stat">
-              <span class="market-stat-value" :class="ui.summaryValue">{{ card.value }}</span>
-              <span class="market-stat-label" :class="ui.summaryLabel">{{ card.label }}</span>
+  <div class="kawaii-page kawaii-market-page text-themed">
+    <div class="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+      <header class="mb-5">
+        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">{{ t('publicSite.market.title') }}</h1>
+        <p class="mt-2 text-sm leading-6 text-themed-muted">{{ t('publicSite.market.description') }}</p>
+        <template v-if="!loading && !loadError">
+          <dl class="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+            <div v-for="card in summaryCards" :key="card.label" class="inline-flex items-baseline gap-2">
+              <dt class="text-sm text-themed-muted">{{ card.label }}</dt>
+              <dd class="font-semibold tabular-nums">{{ card.value }}</dd>
             </div>
-          </div>
+          </dl>
+          <p class="mt-1 text-xs leading-5 text-themed-muted">{{ t('catalogUX.scope') }}</p>
+        </template>
+      </header>
+      <MarketStockAlerts ref="stockAlerts" :regions="regions" :selected-region="selectedRegion" @details="viewDetails" />
 
-          <div
-            v-if="!authStore.isAuthenticated && parsePackageIdQuery(route.query.package)"
-            class="mt-7 flex items-start gap-3 rounded-xl px-4 py-3.5 text-sm leading-6"
-            :class="ui.infoBanner"
-          >
-            <svg class="mt-0.5 h-5 w-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>{{ infoBannerText }}</span>
+      <div class="border-y border-themed py-4">
+        <div class="grid items-end gap-3 md:grid-cols-2 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)]">
+          <div class="flex flex-wrap gap-1 rounded-xl border border-themed p-1 md:col-span-2 lg:col-span-1">
+            <button v-for="item in sources" :key="item.key" type="button" class="source-tab" :aria-pressed="item.key === packageSource" @click="switchSource(item.key)">
+              {{ item.label }}
+            </button>
           </div>
+          <label class="min-w-0 text-sm">
+            {{ t('publicSite.market.summary.regions') }}
+            <select class="input mt-1 w-full" :value="selectedRegion || ''" :disabled="loading || !regions.length" @change="selectRegion(($event.target as HTMLSelectElement).value || null)">
+              <option value="">{{ t('publicSite.market.allRegions') }}</option>
+              <option v-for="region in regions" :key="region.code" :value="region.code">{{ regionLabel(region.code) }}</option>
+            </select>
+          </label>
+          <label class="min-w-0 text-sm">
+            {{ t('catalogUX.search') }}
+            <input v-model="searchQuery" type="search" class="input mt-1 w-full" :placeholder="t('publicSite.market.searchPlaceholder')" @input="filtersChanged" />
+          </label>
         </div>
+        <div class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+          <label>{{ t('operations.minCpu') }}<input v-model.number="filters.minCpu" type="number" min="0" max="2147483647" inputmode="numeric" class="input mt-1 w-full" @input="filtersChanged" /></label>
+          <label>{{ t('operations.minRam') }}<input v-model.number="filters.minRam" type="number" min="0" max="2147483647" inputmode="numeric" class="input mt-1 w-full" @input="filtersChanged" /></label>
+          <label>{{ t('operations.minDisk') }}<input v-model.number="filters.minDisk" type="number" min="0" max="2147483647" inputmode="numeric" class="input mt-1 w-full" @input="filtersChanged" /></label>
+          <label>
+            {{ t('operations.type') }}
+            <select v-model="filters.type" class="input mt-1 w-full" @change="filtersChanged">
+              <option value="">{{ t('operations.all') }}</option>
+              <option value="container">LXC</option>
+              <option value="vm">KVM</option>
+            </select>
+          </label>
+          <label>
+            {{ configStore.freeSiteMode ? t('catalogUX.creditBudget') : t('catalogUX.budget') }}
+            <input v-model.number="filters.maxPrice" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" class="input mt-1 w-full" @input="filtersChanged" />
+          </label>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <label class="inline-flex min-h-11 items-center gap-2">
+            <input v-model="filters.stock" type="checkbox" @change="filtersChanged" />{{ t('catalogUX.onlyStock') }}
+          </label>
+          <button type="button" class="btn btn-secondary" @click="resetFilters">{{ t('common.reset') }}</button>
+          <span v-if="!loading && !loadError" class="text-themed-muted sm:ml-auto" role="status">{{ t('catalogUX.matches', { count: filteredPackages.length }) }}</span>
+        </div>
+        <p v-if="invalidQuery || normalized.invalid" role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">{{ t('catalogUX.invalidFilters') }}</p>
+        <p v-if="expired" role="alert" class="mt-2 text-sm">{{ t('catalogUX.expired') }}</p>
       </div>
-    </section>
+      <div v-if="!configStore.loaded" class="mt-4 flex flex-wrap items-center gap-2 text-sm">
+        {{ t('catalogUX.priceUnknown') }}
+        <button type="button" class="btn btn-secondary" @click="configStore.loadPublicConfig()">{{ t('common.retry') }}</button>
+      </div>
+      <p v-else-if="configStore.freeSiteMode" class="mt-4 text-sm text-themed-muted">{{ t('catalogUX.freeSite') }}</p>
+      <div v-if="comparisonError && comparison.keys.length" role="alert" class="mt-4 flex flex-wrap items-center gap-3 text-sm">
+        {{ t('catalogUX.compareError') }}
+        <button type="button" class="btn btn-secondary" @click="restoreRoute(true)">{{ t('common.retry') }}</button>
+        <button type="button" class="btn btn-secondary" @click="comparison.clear">{{ t('catalogUX.clearAll') }}</button>
+      </div>
+      <CatalogComparison v-if="!loading && !loadError && !comparisonError" class="mt-5" />
 
-    <section class="relative px-4 pb-20 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-7xl">
-        <div class="market-toolbar" data-reveal>
-          <div v-if="authStore.isAuthenticated" class="mb-3 flex flex-wrap justify-end gap-2">
-            <button class="btn btn-secondary" @click="stockSubscriptionsOpen = !stockSubscriptionsOpen">{{ t('publicSite.market.stockSubscriptions', { count: stockSubscriptions.filter(item => item.active).length }) }}</button>
+      <div v-if="loadError" role="alert" class="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-themed p-4 text-sm">
+        <span>{{ t('catalogUX.loadError') }}</span>
+        <button class="btn btn-secondary" type="button" @click="restoreRoute(true)">{{ t('common.retry') }}</button>
+      </div>
+      <div v-else-if="loading" role="status" class="mt-7 grid gap-4 md:grid-cols-2">
+        <span class="sr-only">{{ t('common.loading') }}</span>
+        <div v-for="index in 4" :key="index" class="kawaii-skeleton h-56 rounded-xl motion-safe:animate-pulse"></div>
+      </div>
+      <div v-else-if="packages.length === 0" class="empty">
+        <PackageOpen :size="36" aria-hidden="true" />
+        <div>{{ t('publicSite.market.noPackages') }}</div>
+      </div>
+      <div v-else-if="!filteredPackages.length" class="empty">
+        <SearchX :size="36" aria-hidden="true" />
+        <div>{{ t('publicSite.market.noResults') }}</div>
+        <button type="button" class="btn btn-secondary" @click="resetFilters">{{ t('common.reset') }}</button>
+      </div>
+      <div v-else class="catalog mt-6 grid items-start gap-5">
+        <div class="min-w-0">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <button
+              v-for="pkg in filteredPackages"
+              :id="'market-package-' + pkg.id"
+              :key="pkg.id"
+              type="button"
+              class="product"
+              :aria-pressed="selectedPackage?.id === pkg.id"
+              aria-controls="market-detail"
+              @click="selectPackage(pkg)"
+            >
+              <span class="flex flex-wrap items-center gap-2 text-xs font-medium text-themed-muted">
+                <span>{{ pkg.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }}</span>
+                <span>{{ pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}</span>
+                <span class="status ml-auto" :class="{ 'sold-out': pkg.soldOut }">{{ pkg.soldOut ? t('publicSite.market.soldOut') : t('operations.available') }}</span>
+              </span>
+              <span class="mt-4 text-lg font-bold">{{ pkg.name }}</span>
+              <span class="mt-1 font-semibold tabular-nums">{{ startingPrice(pkg) }}</span>
+              <span class="mt-2 line-clamp-2 text-sm leading-6 text-themed-muted">{{ pkg.description || t('publicSite.portal.packageFallback') }}</span>
+              <span class="mt-3 flex flex-wrap gap-2 text-xs">
+                <span v-for="region in getPackageRegions(pkg)" :key="region.code" class="inline-flex items-center gap-1.5">
+                  <FlagIcon :code="region.code" class="h-3 w-4" />
+                  {{ regionLabel(region.code) }}
+                </span>
+              </span>
+              <span class="mt-auto block pt-4">
+                <span class="flex flex-wrap justify-between gap-2 border-t border-themed pt-3 text-sm">
+                  <span>{{ pkg.isPaid ? t('publicSite.market.planCount', { count: pkg.plans.length }) : t('publicSite.market.customConfigTitle') }}</span>
+                  <span>{{ network(pkg) }}</span>
+                </span>
+                <span v-if="pkg.plans[0]" class="mt-2 block text-xs leading-5 text-themed-muted">
+                  {{ pkg.plans[0].name }} · CPU {{ cpu(pkg.plans[0].cpu) }} · {{ capacity(pkg.plans[0].memory) }} RAM · {{ capacity(pkg.plans[0].disk) }} · {{ traffic(pkg.plans[0].trafficLimit) }}
+                </span>
+              </span>
+            </button>
           </div>
-          <div v-if="stockSubscriptionsOpen" class="mb-4 space-y-2 border-b border-themed pb-4">
-            <p v-if="stockSubscriptions.length === 0" class="text-sm text-themed-muted">{{ t('publicSite.market.stockSubscriptionsEmpty') }}</p>
-            <div v-for="subscription in stockSubscriptions" :key="subscription.id" class="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span>{{ subscription.packageId }} / {{ subscription.planId }} <span v-if="subscription.region">· {{ subscription.region }}</span></span>
-              <button class="btn btn-secondary text-xs" :disabled="stockBusy" @click="unsubscribeFromStock(subscription.id)">{{ t('publicSite.market.stockUnsubscribe') }}</button>
-            </div>
-          </div>
-          <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
-            <div class="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-themed bg-themed-surface p-1">
-              <button
-                class="h-9 rounded-lg px-4 text-sm font-semibold tracking-normal transition-colors duration-150"
-                :class="packageSource === 'official' ? 'bg-primary-500 text-white shadow-sm' : 'text-themed-muted hover:text-themed'"
-                @click="switchSource('official')"
-              >
-                {{ t('publicSite.market.official') }}
-              </button>
-              <button
-                class="h-9 rounded-lg px-4 text-sm font-semibold tracking-normal transition-colors duration-150"
-                :class="packageSource === 'market' ? 'bg-primary-500 text-white shadow-sm' : 'text-themed-muted hover:text-themed'"
-                @click="switchSource('market')"
-              >
-                {{ t('publicSite.market.market') }}
-              </button>
-            </div>
-
-            <div v-if="regions.length > 0" class="market-chips flex min-w-0 flex-1 gap-2 overflow-x-auto">
-              <button
-                class="inline-flex h-9 shrink-0 items-center rounded-xl px-3.5 text-sm font-semibold transition-colors duration-150"
-                :class="selectedRegion === null ? ui.chipActive : ui.chipIdle"
-                @click="selectRegion(null)"
-              >
-                <svg v-if="selectedRegion === null" class="mr-1.5 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
-                </svg>
-                {{ t('publicSite.market.allRegions') }}
-              </button>
-
-              <button
-                v-for="region in regions"
-                :key="region.code"
-                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold transition-colors duration-150"
-                :class="selectedRegion === region.code ? ui.chipActive : ui.chipIdle"
-                @click="selectRegion(region.code)"
-              >
-                <svg v-if="selectedRegion === region.code" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
-                </svg>
-                <FlagIcon :code="region.code" class="h-3 w-4" />
-                <span>{{ getRegionLabel(region.code) }}</span>
-              </button>
-            </div>
-
-            <div class="market-search relative w-full lg:w-72 lg:shrink-0">
-              <svg class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2" :class="ui.searchClear" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M11 19a8 8 0 110-16 8 8 0 010 16z" />
-              </svg>
-              <input
-                v-model="searchQuery"
-                type="text"
-                class="h-11 w-full rounded-xl border pl-11 pr-12 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30"
-                :class="ui.searchInput"
-                :placeholder="t('publicSite.market.searchPlaceholder')"
-                @input="handleSearchInput"
-              />
-              <button
-                v-if="searchQuery"
-                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-2 transition-colors duration-150"
-                :class="ui.searchClear"
-                @click="clearSearch"
-              >
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
+          <div v-if="summaryOpen && selectedPackage" class="selection-strip">
+            <p class="min-w-0 flex-1 text-sm" role="status">
+              <strong class="block truncate">{{ selectedPackage.name }}</strong>
+              {{ selectedSoldOut ? t('publicSite.market.soldOut') : startingPrice(selectedPackage) }}
+            </p>
+            <button type="button" class="btn btn-primary" @click="viewDetails">{{ t('catalogUX.viewSpecs') }}</button>
+            <button type="button" class="btn btn-secondary" @click="summaryOpen = false">{{ t('common.close') }}</button>
           </div>
         </div>
 
-        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <label class="text-sm">{{ t('operations.minCpu') }}<input v-model.number="minCpu" type="number" min="0" class="input w-full" /></label>
-          <label class="text-sm">{{ t('operations.minRam') }}<input v-model.number="minRam" type="number" min="0" class="input w-full" /></label>
-          <label class="text-sm">{{ t('operations.minDisk') }}<input v-model.number="minDisk" type="number" min="0" class="input w-full" /></label>
-          <label class="text-sm">{{ t('operations.type') }}<select v-model="instanceType" class="input w-full"><option value="">{{ t('operations.all') }}</option><option value="container">LXC</option><option value="vm">KVM</option></select></label>
-          <label class="text-sm">{{ t('operations.maxPrice') }}<input v-model.number="maxPrice" type="number" min="0" step="0.01" class="input w-full" /></label>
-        </div>
-        <section v-if="comparisons.length" class="mt-5 space-y-3 rounded-xl border border-themed p-4">
-          <h2 class="font-semibold">{{ t('operations.compare') }}</h2>
-          <p class="text-sm text-themed-muted">{{ t('operations.compareHint') }}</p>
-          <div class="flex flex-wrap gap-2"><button v-for="item in comparisons" :key="item.key" class="btn btn-secondary break-words" @click="comparisons = comparisons.filter(entry => entry.key !== item.key)">{{ item.pkg.name }} / {{ item.plan.name }} · {{ t('operations.remove') }}</button></div>
-          <template v-if="comparisons.length >= 2">
-            <div class="grid gap-3 lg:hidden"><article v-for="item in comparisons" :key="item.key" class="space-y-2 rounded-lg border border-themed p-3"><h3 class="break-words font-medium">{{ item.pkg.name }} / {{ item.plan.name }}</h3><p>{{ item.pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }} · CPU {{ item.plan.cpu }}% · {{ formatMemory(item.plan.memory) }} · {{ formatDisk(item.plan.disk) }}</p><p>{{ t('operations.price') }}: ¥{{ formatPublicPrice(item.plan.monthlyPrice) }} / {{ t('common.month') }}</p><p>{{ t('operations.cycle') }}: {{ item.plan.billingCycle }} · ¥{{ formatPublicPrice(item.plan.price) }}</p><p>{{ t('operations.setup') }}: ¥{{ formatPublicPrice(item.plan.setupFee) }}</p><p>{{ t('operations.stock') }}: {{ t(item.pkg.soldOut || item.plan.isSoldOut ? 'operations.soldOut' : 'operations.available') }}</p></article></div>
-            <div class="hidden overflow-hidden lg:block"><table class="w-full table-fixed text-sm"><thead><tr class="text-left"><th class="w-[25%] p-2">{{ t('operations.name') }}</th><th class="w-[25%] p-2">CPU / RAM / Disk</th><th class="w-[25%] p-2">{{ t('operations.price') }} / {{ t('operations.cycle') }}</th><th class="w-[25%] p-2">{{ t('operations.setup') }} / {{ t('operations.stock') }}</th></tr></thead><tbody><tr v-for="item in comparisons" :key="item.key"><td class="break-words p-2">{{ item.pkg.name }} / {{ item.plan.name }}<br />{{ item.pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}</td><td class="break-words p-2">{{ item.plan.cpu }}% / {{ formatMemory(item.plan.memory) }} / {{ formatDisk(item.plan.disk) }}</td><td class="break-words p-2">¥{{ formatPublicPrice(item.plan.monthlyPrice) }} / {{ t('common.month') }}<br />{{ item.plan.billingCycle }} {{ t('operations.cycle') }} · ¥{{ formatPublicPrice(item.plan.price) }}</td><td class="break-words p-2">¥{{ formatPublicPrice(item.plan.setupFee) }}<br />{{ t(item.pkg.soldOut || item.plan.isSoldOut ? 'operations.soldOut' : 'operations.available') }}</td></tr></tbody></table></div>
+        <aside v-if="selectedPackage" id="market-detail" ref="detail" tabindex="-1" class="detail">
+          <button class="btn btn-secondary mb-4" type="button" @click="returnToList">{{ t('catalogUX.backList') }}</button>
+          <div class="flex flex-wrap items-center gap-2 text-sm text-themed-muted">
+            <span>{{ selectedPackage.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }}</span>
+            <span>{{ selectedPackage.instance_type === 'vm' ? 'KVM' : 'LXC' }}</span>
+            <span>{{ network(selectedPackage) }}</span>
+            <span class="status" :class="{ 'sold-out': selectedSoldOut }">{{ selectedSoldOut ? t('publicSite.market.soldOut') : t('operations.available') }}</span>
+          </div>
+          <h2 class="mt-3 text-2xl font-bold">{{ selectedPackage.name }}</h2>
+          <p class="mt-2 text-sm leading-6 text-themed-muted">{{ selectedPackage.description || t('publicSite.portal.packageFallback') }}</p>
+          <div v-if="getPackageRegions(selectedPackage).length" class="mt-3 flex flex-wrap gap-3 text-sm">
+            <span v-for="region in getPackageRegions(selectedPackage)" :key="region.code" class="inline-flex items-center gap-1.5">
+              <FlagIcon :code="region.code" class="h-3 w-4" />{{ regionLabel(region.code) }}
+            </span>
+          </div>
+          <template v-if="selectedPackage.isPaid">
+            <h3 class="mt-5 font-semibold">{{ t('publicSite.market.plansTitle') }}</h3>
+            <div class="mt-3 space-y-3">
+              <button v-for="plan in selectedPackage.plans" :key="plan.id" type="button" class="plan" :aria-pressed="selectedPlan?.id === plan.id" @click="selectPlan(plan.id)">
+                <span class="flex flex-wrap items-baseline justify-between gap-2 font-semibold">
+                  <span>{{ plan.name }}</span>
+                  <span class="tabular-nums">{{ periodPrice(plan) }} / {{ cycle(plan) }}</span>
+                </span>
+                <span class="mt-1 flex flex-wrap justify-between gap-1 text-xs text-themed-muted">
+                  <span v-if="plan.isSoldOut || selectedPackage.soldOut" class="status sold-out">{{ t('publicSite.market.soldOut') }}</span>
+                  <span class="ml-auto">{{ monthlyPrice(plan) }}</span>
+                </span>
+                <span class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                  <span>CPU {{ cpu(plan.cpu) }}</span>
+                  <span>{{ t('publicSite.market.labels.memory') }} {{ capacity(plan.memory) }}</span>
+                  <span>{{ t('publicSite.market.labels.disk') }} {{ capacity(plan.disk) }}</span>
+                  <span>{{ t('publicSite.market.labels.traffic') }} {{ traffic(plan.trafficLimit) }}</span>
+                </span>
+              </button>
+            </div>
           </template>
-        </section>
-        <div v-if="loadError" class="mt-6 flex items-start gap-3 rounded-lg px-4 py-4 text-sm leading-6" :class="ui.errorBanner">
-          <svg class="mt-0.5 h-5 w-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M4.93 19h14.14a2 2 0 001.73-3l-7.07-12a2 2 0 00-3.46 0L3.2 16a2 2 0 001.73 3z" />
-          </svg>
-          <span>{{ loadError }}</span>
-        </div>
-
-        <div v-else-if="loading" class="mt-7 grid gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(22rem,0.82fr)]">
-          <div class="grid gap-4 md:grid-cols-2">
-            <div
-              v-for="index in 6"
-              :key="index"
-              class="h-60 animate-pulse rounded-lg"
-              :class="ui.skeleton"
-            ></div>
+          <div v-else class="mt-5 rounded-lg border border-themed p-4 text-sm leading-6">
+            <strong>{{ t('publicSite.market.free') }} · {{ t('publicSite.market.customConfigTitle') }}</strong>
+            <p class="mt-2">{{ t('publicSite.market.customConfigDescription') }}</p>
+            <p class="mt-2">{{ t('catalogUX.packageLimits') }} · CPU {{ cpu(selectedPackage.cpu_max) }} · {{ capacity(selectedPackage.memory_max) }} RAM · {{ capacity(selectedPackage.disk_max) }} · {{ traffic(selectedPackage.monthly_traffic_limit) }}</p>
           </div>
-          <div class="h-[36rem] animate-pulse rounded-lg" :class="ui.skeleton"></div>
-        </div>
-
-        <div v-else-if="packages.length === 0" class="market-empty mt-8" :class="ui.emptyState">
-          <PackageOpen class="market-empty-ic" :size="44" :stroke-width="1.6" aria-hidden="true" />
-          <div class="market-empty-title" :class="ui.emptyStateTitle">{{ t('publicSite.market.noPackages') }}</div>
-        </div>
-
-        <div v-else class="kawaii-market-catalog-layout mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(22rem,0.82fr)]">
-          <div class="min-w-0">
-            <div v-if="filteredPackages.length === 0" class="market-empty" :class="ui.emptyState">
-              <SearchX class="market-empty-ic" :size="44" :stroke-width="1.6" aria-hidden="true" />
-              <div class="market-empty-title" :class="ui.emptyStateTitle">
-                {{ t('publicSite.market.noResults') }}
-              </div>
-              <button
-                v-if="searchQuery || selectedRegion || minCpu !== '' || minRam !== '' || minDisk !== '' || maxPrice !== '' || instanceType"
-                class="mt-4 inline-flex h-10 items-center rounded-full px-6 text-sm font-semibold transition-colors duration-150"
-                :class="ui.emptyStateButton"
-                @click="resetFilters"
-              >
-                {{ t('common.reset') }}
-              </button>
-            </div>
-
-            <div v-else class="kawaii-market-package-grid grid gap-4 md:grid-cols-2">
-              <button
-                v-for="pkg in filteredPackages"
-                :key="pkg.id"
-                class="kawaii-package-card rounded-lg p-5 text-left transition-[background-color,box-shadow,transform,border-color] duration-150"
-                :class="[
-                  selectedPackage?.id === pkg.id ? 'selected' : '',
-                  pkg.soldOut ? 'opacity-70' : ''
-                ]"
-                @click="selectPackage(pkg)"
-              >
-                <div class="flex min-w-0 items-start justify-between gap-4">
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="rounded-lg px-2 py-0.5 text-[11px] font-semibold tracking-normal" :class="pkg.sourceType === 'official' ? ui.chipOfficial : ui.chipMarket">
-                        {{ pkg.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }}
-                      </span>
-                      <span class="rounded-lg px-2 py-0.5 text-[11px] font-semibold tracking-normal" :class="pkg.instance_type === 'vm' ? ui.chipKvm : ui.chipLxc">
-                        {{ pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}
-                      </span>
-                      <span class="rounded-lg px-2 py-0.5 text-[11px] font-semibold tracking-normal" :class="pkg.soldOut ? ui.chipSoldOut : ui.chipInStock">
-                        {{ pkg.soldOut ? t('publicSite.market.soldOut') : t('publicSite.market.inStock') }}
-                      </span>
-                    </div>
-
-                    <div class="mt-4 line-clamp-2 text-xl font-extrabold tracking-normal">
-                      {{ pkg.name }}
-                    </div>
-                  </div>
-
-                  <div class="shrink-0 text-right">
-                    <div class="text-sm font-extrabold text-accent">
-                      {{ getPackagePriceLabel(pkg) }}
-                    </div>
-                    <div class="mt-1 text-xs" :class="selectedPackage?.id === pkg.id ? '' : ui.packageCardMuted">
-                      {{ formatTraffic(pkg.monthly_traffic_limit) }}
-                    </div>
-                  </div>
-                </div>
-
-                <p class="mt-3 line-clamp-2 text-sm leading-6" :class="selectedPackage?.id === pkg.id ? '' : ui.packageCardMuted">
-                  {{ pkg.description || t('publicSite.portal.packageFallback') }}
-                </p>
-
-                <div v-if="getPackageRegions(pkg).length > 0" class="mt-4 flex flex-wrap gap-2">
-                  <span
-                    v-for="region in getPackageRegions(pkg)"
-                    :key="region.code"
-                    class="inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold"
-                    :class="ui.statChip"
-                  >
-                    <FlagIcon :code="region.code" class="h-3 w-4" />
-                    {{ getRegionLabel(region.code) }}
-                  </span>
-                </div>
-
-                <div class="mt-5 grid grid-cols-2 gap-3 border-t pt-4" :class="selectedPackage?.id === pkg.id ? 'border-accent/30' : ui.statDivider">
-                  <div class="kawaii-market-card-stat">
-                    <div class="text-[11px] font-semibold" :class="selectedPackage?.id === pkg.id ? 'opacity-70' : ui.statBlockLabel">{{ t('publicSite.market.labels.plans') }}</div>
-                    <div class="mt-1 text-sm font-extrabold">{{ getPlanLabel(pkg) }}</div>
-                  </div>
-                  <div class="kawaii-market-card-stat">
-                    <div class="text-[11px] font-semibold" :class="selectedPackage?.id === pkg.id ? 'opacity-70' : ui.statBlockLabel">{{ t('publicSite.market.labels.network') }}</div>
-                    <div class="mt-1 text-sm font-extrabold leading-5">{{ getNetworkLabel(pkg) }}</div>
-                  </div>
-                </div>
-              </button>
-            </div>
+          <div v-if="selectedPlan" class="mt-5">
+            <h3 class="font-semibold">{{ t('publicSite.market.selectedPlanTitle') }} · {{ selectedPlan.name }}</h3>
+            <dl class="quote">
+              <div><dt>{{ t('catalogUX.periodFee') }} · {{ cycle(selectedPlan) }}</dt><dd>{{ periodPrice(selectedPlan) }}</dd></div>
+              <div><dt>{{ t('catalogUX.monthAverage') }}</dt><dd>{{ monthlyPrice(selectedPlan) }}</dd></div>
+              <div><dt>{{ t('operations.setup') }}</dt><dd>{{ t('catalogUX.noSetup') }}</dd></div>
+              <div><dt>{{ t('catalogUX.due') }}</dt><dd>{{ selectedSoldOut ? t('publicSite.market.soldOut') : t('catalogUX.pendingQuote') }}</dd></div>
+            </dl>
+            <p class="mt-2 text-xs leading-5 text-themed-muted">{{ configStore.freeSiteMode ? t('catalogUX.freeSite') : t('catalogUX.billingHint') }}</p>
+            <p class="mt-2 text-xs leading-5 text-themed-muted">
+              {{ t('publicSite.market.labels.hosts') }} {{ selectedPackage.host_ids.length }} · {{ t('publicSite.market.labels.nesting') }} {{ selectedPackage.nested ? t('common.yes') : t('common.no') }}
+            </p>
+            <button type="button" class="btn btn-secondary mt-4 w-full" :disabled="comparison.keys.length >= 4 || selectedCompared" @click="addComparison">
+              {{ selectedCompared ? t('catalogUX.added') : t('operations.addCompare') }} ({{ comparison.keys.length }}/4)
+            </button>
+            <a v-if="comparison.plans.length && !comparisonError" href="#catalog-comparison" class="flex min-h-11 items-center justify-center text-sm underline underline-offset-4">{{ t('catalogUX.resume', { count: comparison.plans.length }) }}</a>
           </div>
-
-          <aside class="min-w-0 lg:self-start">
-            <div class="kawaii-market-detail-shell rounded-lg border p-5 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto sm:p-6" :class="ui.detailCard">
-              <template v-if="selectedPackage">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="rounded-lg px-2 py-0.5 text-[11px] font-semibold tracking-normal" :class="selectedPackage.sourceType === 'official' ? ui.chipOfficial : ui.chipMarket">
-                    {{ selectedPackage.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }}
-                  </span>
-                  <span class="rounded-lg px-2 py-0.5 text-[11px] font-semibold tracking-normal" :class="selectedPackage.instance_type === 'vm' ? ui.chipKvm : ui.chipLxc">
-                    {{ selectedPackage.instance_type === 'vm' ? 'KVM' : 'LXC' }}
-                  </span>
-                  <span class="rounded-lg px-2 py-0.5 text-[11px] font-semibold tracking-normal" :class="selectedPackage.soldOut ? ui.chipSoldOut : ui.chipInStock">
-                    {{ selectedPackage.soldOut ? t('publicSite.market.soldOut') : t('publicSite.market.inStock') }}
-                  </span>
-                </div>
-
-                <h2 class="mt-4 text-2xl font-extrabold tracking-normal" :class="ui.title">
-                  {{ selectedPackage.name }}
-                </h2>
-                <p class="mt-3 text-sm leading-6" :class="ui.body">
-                  {{ selectedPackage.description || t('publicSite.portal.packageFallback') }}
-                </p>
-
-                <div v-if="getPackageRegions(selectedPackage).length > 0" class="mt-4 flex flex-wrap gap-2">
-                  <span
-                    v-for="region in getPackageRegions(selectedPackage)"
-                    :key="region.code"
-                    class="inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold"
-                    :class="ui.statChip"
-                  >
-                    <FlagIcon :code="region.code" class="h-3 w-4" />
-                    {{ getRegionLabel(region.code) }}
-                  </span>
-                </div>
-
-                <div class="mt-6 grid grid-cols-2 gap-3">
-                  <div class="kawaii-market-detail-metric rounded-lg p-4" :class="ui.detailSummaryCard">
-                    <div class="text-xs font-semibold" :class="ui.detailSummaryLabel">
-                      {{ t('publicSite.market.labels.startingPrice') }}
-                    </div>
-                    <div class="mt-2 text-lg font-extrabold">{{ getPackagePriceLabel(selectedPackage) }}</div>
-                  </div>
-                  <div class="kawaii-market-detail-metric rounded-lg p-4" :class="ui.detailSummaryCard">
-                    <div class="text-xs font-semibold" :class="ui.detailSummaryLabel">
-                      {{ t('publicSite.market.labels.traffic') }}
-                    </div>
-                    <div class="mt-2 text-lg font-extrabold">{{ formatTraffic(selectedPackage.monthly_traffic_limit) }}</div>
-                  </div>
-                </div>
-
-                <div class="mt-6">
-                  <div class="flex items-center justify-between gap-4">
-                    <div class="text-sm font-extrabold" :class="ui.title">
-                      {{ t('publicSite.market.plansTitle') }}
-                    </div>
-                    <div class="text-xs" :class="ui.statBlockLabel">
-                      {{ getNetworkLabel(selectedPackage) }}
-                    </div>
-                  </div>
-
-                  <div v-if="selectedPackage.isPaid && selectedPackage.plans.length > 0" class="mt-3 space-y-2">
-                    <button
-                      v-for="plan in selectedPackage.plans.filter(matchesResources)"
-                      :key="plan.id"
-                      class="kawaii-market-plan w-full rounded-lg px-3 py-3 text-left transition-[background-color,border-color,transform] duration-150"
-                      :class="[
-                        selectedPlan?.id === plan.id ? 'selected text-themed' : 'text-themed',
-                        plan.isSoldOut ? 'cursor-not-allowed opacity-60 hover:bg-inherit' : ''
-                      ]"
-                      :disabled="plan.isSoldOut"
-                      @click="selectPlan(plan.id)"
-                    >
-                      <div class="flex items-start gap-3">
-                        <div class="mt-1 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border-2" :class="selectedPlan?.id === plan.id ? ui.radioActive : ui.radioIdle">
-                          <div v-if="selectedPlan?.id === plan.id" class="h-1.5 w-1.5 rounded-full bg-accent"></div>
-                        </div>
-                        <div class="min-w-0 flex-1">
-                          <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                              <div class="truncate text-sm font-extrabold">
-                                {{ plan.name }}
-                              </div>
-                              <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] opacity-70">
-                                <span>{{ getMarketPlanCycleLabel(plan.billingCycle) }}</span>
-                                <span v-if="plan.isSoldOut" class="rounded-full border px-1.5 py-0.5 opacity-100" :class="ui.chipSoldOut">
-                                  {{ t('publicSite.market.soldOut') }}
-                                </span>
-                              </div>
-                            </div>
-                            <div class="shrink-0 text-right">
-                              <div class="font-mono text-sm font-extrabold tabular-nums">
-                                {{ configStore.freeSiteMode ? freeSiteCopy.moneyJustForShow : `¥${formatPublicPrice(plan.price)}` }}
-                              </div>
-                              <div class="mt-0.5 text-[11px] opacity-70">
-                                {{ getMarketMonthlyPriceLabel(plan.monthlyPrice) }}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div class="mt-2 flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
-                            <span class="rounded-lg border px-2 py-0.5 font-semibold" :class="selectedPlan?.id === plan.id ? 'border-current' : ui.statChip">CPU {{ plan.cpu }}%</span>
-                            <span class="rounded-lg border px-2 py-0.5 font-semibold" :class="selectedPlan?.id === plan.id ? 'border-current' : ui.statChip">{{ formatMemory(plan.memory) }}</span>
-                            <span class="rounded-lg border px-2 py-0.5 font-semibold" :class="selectedPlan?.id === plan.id ? 'border-current' : ui.statChip">{{ formatDisk(plan.disk) }}</span>
-                            <span class="rounded-lg border px-2 py-0.5 font-semibold" :class="selectedPlan?.id === plan.id ? 'border-current' : ui.statChip">{{ formatTraffic(plan.trafficLimit) }}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </button>
-                  </div>
-
-                  <div v-else class="mt-3 rounded-lg p-4 text-sm leading-6" :class="ui.infoCard">
-                    <div class="font-semibold" :class="ui.title">
-                      {{ t('publicSite.market.customConfigTitle') }}
-                    </div>
-                    <p class="mt-2">
-                      {{ t('publicSite.market.customConfigDescription') }}
-                    </p>
-                  </div>
-                </div>
-
-                <div v-if="selectedPlan" class="mt-5">
-                  <div class="rounded-lg px-4 py-4" :class="ui.detailSummaryCard">
-                    <div class="flex items-start justify-between gap-4">
-                      <div class="min-w-0">
-                        <div class="text-xs font-semibold" :class="ui.statBlockLabel">
-                          {{ t('publicSite.market.selectedPlanTitle') }}
-                        </div>
-                        <div class="mt-1 truncate text-base font-extrabold" :class="ui.title">
-                          {{ selectedPlan.name }}
-                        </div>
-                        <div class="mt-1 text-xs" :class="ui.statBlockLabel">
-                          {{ getMarketPlanCycleLabel(selectedPlan.billingCycle) }} · {{ getNetworkLabel(selectedPackage) }}
-                        </div>
-                      </div>
-                      <div class="shrink-0 text-right">
-                        <div class="font-mono text-xl font-extrabold tabular-nums" :class="ui.title">
-                          {{ configStore.freeSiteMode ? freeSiteCopy.moneyJustForShow : `¥${formatPublicPrice(selectedPlan.price)}` }}
-                        </div>
-                        <div class="mt-0.5 text-[11px]" :class="ui.statBlockLabel">
-                          {{ getMarketMonthlyPriceLabel(selectedPlan.monthlyPrice) }}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="mt-3 flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
-                      <span class="rounded-lg border border-current px-2 py-0.5 font-semibold opacity-90">CPU {{ selectedPlan.cpu }}%</span>
-                      <span class="rounded-lg border border-current px-2 py-0.5 font-semibold opacity-90">{{ formatMemory(selectedPlan.memory) }}</span>
-                      <span class="rounded-lg border border-current px-2 py-0.5 font-semibold opacity-90">{{ formatDisk(selectedPlan.disk) }}</span>
-                      <span class="rounded-lg border border-current px-2 py-0.5 font-semibold opacity-90">{{ formatTraffic(selectedPlan.trafficLimit) }}</span>
-                      <span class="rounded-lg border border-current px-2 py-0.5 font-semibold opacity-90">{{ t('publicSite.market.labels.hosts') }} {{ selectedPackage.host_ids.length }}</span>
-                      <span class="rounded-lg border border-current px-2 py-0.5 font-semibold opacity-90">{{ t('publicSite.market.labels.nesting') }} {{ selectedPackage.nested ? t('common.yes') : t('common.no') }}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <button v-if="selectedPlan" class="btn btn-secondary mt-4 w-full" :disabled="!canCompare" @click="addComparison">{{ t('operations.addCompare') }} ({{ comparisons.length }}/4)</button>
-                <div v-if="selectedPackage.isPaid && selectedPackage.plans.some(plan => plan.isSoldOut)" class="mt-3 space-y-2">
-                  <div v-for="plan in selectedPackage.plans.filter(item => item.isSoldOut)" :key="plan.id" class="flex flex-wrap items-center justify-between gap-2 border-t border-themed pt-2 text-xs">
-                    <span>{{ plan.name }}</span>
-                    <button class="btn btn-secondary text-xs" :disabled="stockBusy" @click="subscribeToStock(selectedPackage!, plan)">{{ t('publicSite.market.stockSubscribe') }}</button>
-                  </div>
-                </div>
-                <button
-                  class="mt-8 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full px-6 text-sm font-extrabold tracking-normal transition-[background-color,box-shadow,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-60"
-                  :class="ui.ctaButton"
-                  :disabled="selectedPackage.soldOut || (selectedPackage.isPaid && !selectedPlan)"
-                  @click="createInstance(selectedPackage)"
-                >
-                  {{ getMarketCtaText(selectedPackage) }}
-                </button>
-
-                <p v-if="!authStore.isAuthenticated" class="mt-3 text-center text-xs leading-5" :class="ui.statBlockLabel">
-                  {{ t('publicSite.market.loginHint') }}
-                </p>
-              </template>
-
-              <template v-else>
-                <div class="flex min-h-[20rem] items-center justify-center text-center text-sm" :class="ui.statBlockLabel">
-                  {{ t('publicSite.market.choosePackage') }}
-                </div>
-              </template>
-            </div>
-          </aside>
-        </div>
+          <button
+            v-if="selectedSoldOut && selectedPlan" type="button" class="btn btn-primary mt-4 w-full"
+            :disabled="stockAlerts?.subscribed(selectedPackage, selectedPlan)"
+            @click="stockAlerts?.open(selectedPackage, selectedPlan)"
+          >
+            {{ stockAlerts?.subscribed(selectedPackage, selectedPlan) ? t('catalogUX.subscribed') : t('publicSite.market.stockSubscribe') }}
+          </button>
+          <button
+            v-else type="button" class="btn btn-primary mt-4 w-full"
+            :disabled="selectedPackage.soldOut || (selectedPackage.isPaid && !selectedPlan)"
+            @click="createInstance(selectedPackage)"
+          >
+            {{ getMarketCtaText() }}
+          </button>
+          <p v-if="!authStore.isAuthenticated && !selectedSoldOut" class="mt-3 text-center text-xs leading-5 text-themed-muted">{{ t('publicSite.market.loginHint') }}</p>
+        </aside>
       </div>
-    </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* 去掉全站遗留的背景网格装饰（本页） */
-.kawaii-page::before {
-  content: none !important;
-  background: none !important;
+.kawaii-market-page { overflow-wrap: anywhere; }
+.kawaii-market-page::before { content: none !important; }
+.source-tab {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: .4rem .65rem;
+  font-size: .875rem;
+  font-weight: 600;
+  border-radius: .625rem;
 }
-
-/* Hero 内联指标条 */
-.market-stat-strip {
-  gap: 0;
-}
-.market-stat {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
-  padding: 0 16px;
-}
-.market-stat:first-child {
-  padding-left: 0;
-}
-.market-stat + .market-stat {
-  border-left: 1px solid var(--kawaii-line);
-}
-.market-stat-value {
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: 0;
-}
-.market-stat-label {
-  font-size: 13px;
-}
-
-/* 筛选工具栏：干净一行，无装饰接缝 */
-.market-toolbar {
-  padding: 14px 0;
-  border-top: 1px solid var(--kawaii-line);
-  border-bottom: 1px solid var(--kawaii-line);
-}
-.market-seg {
-  background: var(--kawaii-surface-soft);
-}
-.market-chips {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  padding-bottom: 2px;
-}
-.market-chips::-webkit-scrollbar {
-  display: none;
-}
-
-/* 克制版空状态 */
-.market-empty {
-  border: 1px dashed var(--kawaii-line-strong) !important;
-  border-radius: var(--radius-ui);
-  padding: 36px 24px !important;
+.source-tab[aria-pressed=true] { background: var(--kawaii-text); color: var(--kawaii-bg); }
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 2rem;
+  border: 1px dashed var(--kawaii-line-strong);
+  border-radius: 1rem;
+  margin-top: 1.5rem;
   text-align: center;
 }
-.market-empty-ic {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-ui);
+.product, .plan, .detail {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.4rem);
+  border-radius: 1rem;
+  border: 1px solid var(--kawaii-line-strong);
+  background: var(--kawaii-surface);
+  text-align: left;
+  scroll-margin-top: 6rem;
+}
+.product { display: flex; flex-direction: column; }
+.plan { width: 100%; padding: .875rem; border-radius: .75rem; }
+.product:hover, .plan:hover { border-color: var(--kawaii-muted); }
+.product[aria-pressed=true], .plan[aria-pressed=true] {
   background: var(--kawaii-surface-soft);
-  padding: 10px;
-  color: var(--kawaii-muted);
-  margin: 0 auto 12px;
+  border-color: var(--kawaii-text);
+  box-shadow: inset 0 0 0 1px var(--kawaii-text);
 }
-.market-empty-title {
-  font-size: 15px;
-  font-weight: 700;
+.status { display: inline-flex; align-items: center; gap: .35rem; }
+.status::before { content: ''; width: .45rem; height: .45rem; border-radius: 50%; background: #16a34a; }
+.status.sold-out::before { background: #d97706; }
+.quote { margin-top: .75rem; font-size: .875rem; }
+.quote > div { display: flex; gap: .75rem; justify-content: space-between; padding-block: .5rem; border-bottom: 1px solid var(--kawaii-line); }
+.quote dt { color: var(--kawaii-muted); }
+.quote dd { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.selection-strip {
+  position: sticky;
+  bottom: max(.5rem, env(safe-area-inset-bottom));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .75rem;
+  margin-top: 1rem;
+  border: 1px solid var(--kawaii-line-strong);
+  border-radius: 1rem;
+  background: var(--kawaii-surface);
+  box-shadow: 0 2px 16px rgb(0 0 0 / .12);
 }
-
-/* Nimbus catalog card hover-lift */
-.kawaii-market-package-grid > button {
-  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease;
-}
-.kawaii-market-package-grid > button:not(.opacity-70):hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px -8px rgb(16 24 40 / .18);
-}
-@media (prefers-reduced-motion: reduce) {
-  .kawaii-market-package-grid > button,
-  .kawaii-market-package-grid > button:hover {
-    transition: none;
-    transform: none;
+.selection-strip .btn { padding-inline: .6rem; }
+@media (min-width: 70rem) {
+  .catalog { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .selection-strip { display: none; }
+  .detail {
+    position: sticky;
+    top: 5.5rem;
+    max-height: calc(100dvh - 6.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }
 </style>

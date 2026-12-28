@@ -1,10 +1,10 @@
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onUnmounted, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 // The workspace, not the document, scrolls. Index by history entry so no
 // account data or search terms have to be persisted in browser storage.
 export function useWorkspacePosition(account: () => number | undefined) {
-  const workspace = ref<HTMLElement>()
+  const workspace = useTemplateRef<HTMLElement>('workspace')
   const router = useRouter()
   const entries = new Map<number, { top: number; link?: string }>()
   let position = history.state?.position as number
@@ -65,5 +65,4 @@ export function useWorkspacePosition(account: () => number | undefined) {
     })
   })
   onUnmounted(() => { remove(); cancel() })
-  return workspace
 }
