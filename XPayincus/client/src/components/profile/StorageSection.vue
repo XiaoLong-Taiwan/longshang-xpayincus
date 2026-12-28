@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -236,12 +238,12 @@ loadStorageConfigs()
     <div v-if="showAddForm" class="mb-4 p-4 bg-themed-tertiary border border-themed rounded-lg space-y-3">
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.name') }}</label>
-          <input v-model="form.name" type="text" class="input" :placeholder="$t('profile.storage.namePlaceholder')" />
+          <label :for="fieldPrefix + '-name'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.name') }}</label>
+          <input :id="fieldPrefix + '-name'" v-model="form.name" type="text" class="input" :placeholder="$t('profile.storage.namePlaceholder')" />
         </div>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.type') }}</label>
-          <select v-model="form.type" class="input">
+          <label :for="fieldPrefix + '-type'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.type') }}</label>
+          <select :id="fieldPrefix + '-type'" v-model="form.type" class="input">
             <option value="WEBDAV">WebDAV</option>
             <option value="FTP">FTP</option>
             <option value="SFTP">SFTP</option>
@@ -252,34 +254,34 @@ loadStorageConfigs()
 
       <div class="grid grid-cols-3 gap-3">
         <div class="col-span-2">
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.host') }}</label>
-          <input v-model="form.host" type="text" class="input" :placeholder="hostPlaceholder" />
+          <label :for="fieldPrefix + '-host'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.host') }}</label>
+          <input :id="fieldPrefix + '-host'" v-model="form.host" type="text" class="input" :placeholder="hostPlaceholder" />
         </div>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.port') }}</label>
-          <input v-model.number="form.port" type="number" class="input" :placeholder="String(portPlaceholder)" />
+          <label :for="fieldPrefix + '-port'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.port') }}</label>
+          <input :id="fieldPrefix + '-port'" v-model.number="form.port" type="number" class="input" :placeholder="String(portPlaceholder)" />
         </div>
       </div>
 
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.username') }}</label>
-          <input v-model="form.username" type="text" class="input" :placeholder="form.type === 'S3' ? 'Access Key ID' : ''" />
+          <label :for="fieldPrefix + '-username'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.username') }}</label>
+          <input :id="fieldPrefix + '-username'" v-model="form.username" type="text" class="input" :placeholder="form.type === 'S3' ? 'Access Key ID' : ''" />
         </div>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.password') }}</label>
-          <input v-model="form.password" type="password" class="input" :placeholder="editingId ? $t('profile.storage.passwordUnchanged') : (form.type === 'S3' ? 'Secret Access Key' : '')" />
+          <label :for="fieldPrefix + '-password'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.password') }}</label>
+          <input :id="fieldPrefix + '-password'" v-model="form.password" type="password" class="input" :placeholder="editingId ? $t('profile.storage.passwordUnchanged') : (form.type === 'S3' ? 'Secret Access Key' : '')" />
         </div>
       </div>
 
       <div v-if="form.type === 'S3'" class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">Bucket</label>
-          <input v-model="form.s3Bucket" type="text" class="input" placeholder="xpayincus-backups" />
+          <label :for="fieldPrefix + '-s3bucket'" class="block text-xs text-themed-muted mb-1.5">Bucket</label>
+          <input :id="fieldPrefix + '-s3bucket'" v-model="form.s3Bucket" type="text" class="input" placeholder="xpayincus-backups" />
         </div>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">Region</label>
-          <input v-model="form.s3Region" type="text" class="input" placeholder="auto" />
+          <label :for="fieldPrefix + '-s3region'" class="block text-xs text-themed-muted mb-1.5">Region</label>
+          <input :id="fieldPrefix + '-s3region'" v-model="form.s3Region" type="text" class="input" placeholder="auto" />
         </div>
         <label class="col-span-2 flex items-center gap-2 text-xs text-themed-muted">
           <input v-model="form.s3ForcePathStyle" type="checkbox" class="rounded" />
@@ -288,8 +290,8 @@ loadStorageConfigs()
       </div>
 
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.basePath') }}</label>
-        <input v-model="form.basePath" type="text" class="input" placeholder="/backups/" />
+        <label :for="fieldPrefix + '-base-path'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.storage.basePath') }}</label>
+        <input :id="fieldPrefix + '-base-path'" v-model="form.basePath" type="text" class="input" placeholder="/backups/" />
       </div>
 
       <div class="flex items-center gap-2">
@@ -350,8 +352,8 @@ loadStorageConfigs()
           <button class="btn-ghost btn-sm" @click="openEditForm(config)">
             {{ $t('common.edit') }}
           </button>
-          <button class="text-themed-faint hover:text-red-400" @click="deleteConfig(config.id)">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <button class="text-themed-faint hover:text-red-400" :aria-label="$t('common.delete') + ' · ' + config.name" @click="deleteConfig(config.id)">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
           </button>

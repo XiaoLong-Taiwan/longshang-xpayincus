@@ -1580,9 +1580,10 @@ function _getQuotaPercent(used, limit) {
                   ? 'hover:bg-gray-800 text-gray-400' 
                   : 'hover:bg-gray-100 text-gray-600'
             ]"
+            :aria-label="$t('common.prevPage')"
             @click="userPage--; loadUsers()"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
@@ -1604,9 +1605,10 @@ function _getQuotaPercent(used, limit) {
                   ? 'hover:bg-gray-800 text-gray-400' 
                   : 'hover:bg-gray-100 text-gray-600'
             ]"
+            :aria-label="$t('common.nextPage')"
             @click="userPage++; loadUsers()"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
             </svg>
           </button>
@@ -1816,9 +1818,10 @@ function _getQuotaPercent(used, limit) {
                   ? 'hover:bg-gray-800 text-gray-400' 
                   : 'hover:bg-gray-100 text-gray-600'
             ]"
+            :aria-label="$t('common.prevPage')"
             @click="invitesPage--; loadInvites()"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
@@ -1840,9 +1843,10 @@ function _getQuotaPercent(used, limit) {
                   ? 'hover:bg-gray-800 text-gray-400' 
                   : 'hover:bg-gray-100 text-gray-600'
             ]"
+            :aria-label="$t('common.nextPage')"
             @click="invitesPage++; loadInvites()"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
             </svg>
           </button>
@@ -1855,8 +1859,8 @@ function _getQuotaPercent(used, limit) {
       <!-- 操作栏 -->
       <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
         <div class="flex items-center gap-3">
-          <label class="text-sm text-themed-secondary whitespace-nowrap">{{ t('admin.users.detectDays') }}</label>
-          <select v-model.number="linkedAccountsDays" class="input w-auto flex-1 sm:flex-none">
+          <label for="users-linked-accounts-days" class="text-sm text-themed-secondary whitespace-nowrap">{{ t('admin.users.detectDays') }}</label>
+          <select id="users-linked-accounts-days" v-model.number="linkedAccountsDays" class="input w-auto flex-1 sm:flex-none">
             <option :value="30">30 {{ t('admin.users.daysUnit') }}</option>
             <option :value="60">60 {{ t('admin.users.daysUnit') }}</option>
             <option :value="90">90 {{ t('admin.users.daysUnit') }}</option>
@@ -2115,16 +2119,16 @@ function _getQuotaPercent(used, limit) {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.generateInviteTitle') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showGenerateModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showGenerateModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
             <div class="modal-body space-y-4">
               <div>
-                <label class="block text-sm text-themed-secondary mb-2">{{ t('admin.users.inviteCount') }}</label>
-                <select v-model.number="inviteCount" class="input">
+                <label for="users-invite-count" class="block text-sm text-themed-secondary mb-2">{{ t('admin.users.inviteCount') }}</label>
+                <select id="users-invite-count" v-model.number="inviteCount" class="input">
                   <option :value="1">1 {{ t('admin.users.countUnit') }}</option>
                   <option :value="5">5 {{ t('admin.users.countUnit') }}</option>
                   <option :value="20">20 {{ t('admin.users.countUnit') }}</option>
@@ -2133,8 +2137,8 @@ function _getQuotaPercent(used, limit) {
                 </select>
               </div>
               <div>
-                <label class="block text-sm text-themed-secondary mb-2">{{ t('admin.users.expireDays') }}</label>
-                <select v-model.number="inviteExpireDays" class="input">
+                <label for="users-invite-expire-days" class="block text-sm text-themed-secondary mb-2">{{ t('admin.users.expireDays') }}</label>
+                <select id="users-invite-expire-days" v-model.number="inviteExpireDays" class="input">
                   <option :value="1">{{ t('admin.users.day1') }}</option>
                   <option :value="3">{{ t('admin.users.day3') }}</option>
                   <option :value="7">{{ t('admin.users.day7') }}</option>
@@ -2173,8 +2177,8 @@ function _getQuotaPercent(used, limit) {
                   ({{ newInviteCodes.length }} {{ t('admin.users.countUnit') }})
                 </span>
               </h3>
-              <button class="text-themed-muted hover:text-themed" @click="showInviteModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showInviteModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -2218,8 +2222,8 @@ function _getQuotaPercent(used, limit) {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.resetPassword') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showResetPasswordModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showResetPasswordModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -2231,8 +2235,8 @@ function _getQuotaPercent(used, limit) {
               <p class="text-sm text-themed-muted mt-2">{{ t('admin.users.resetPasswordHint') }}</p>
               <div class="mt-4 space-y-3">
                 <div>
-                  <label class="block text-sm font-medium text-themed mb-1">{{ t('auth.newPassword') }}</label>
-                  <input
+                  <label for="users-reset-password-form-password" class="block text-sm font-medium text-themed mb-1">{{ t('auth.newPassword') }}</label>
+                  <input id="users-reset-password-form-password"
                     v-model="resetPasswordForm.password"
                     type="password"
                     class="form-input w-full"
@@ -2240,8 +2244,8 @@ function _getQuotaPercent(used, limit) {
                   />
                 </div>
                 <div>
-                  <label class="block text-sm font-medium text-themed mb-1">{{ t('auth.confirmPassword') }}</label>
-                  <input
+                  <label for="users-reset-password-form-confirm-password" class="block text-sm font-medium text-themed mb-1">{{ t('auth.confirmPassword') }}</label>
+                  <input id="users-reset-password-form-confirm-password"
                     v-model="resetPasswordForm.confirmPassword"
                     type="password"
                     class="form-input w-full"
@@ -2273,8 +2277,8 @@ function _getQuotaPercent(used, limit) {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.disable2FA') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showDisable2FAModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showDisable2FAModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -2304,8 +2308,8 @@ function _getQuotaPercent(used, limit) {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.unbindGitHub') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showUnbindGitHubModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showUnbindGitHubModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -2335,8 +2339,8 @@ function _getQuotaPercent(used, limit) {
           <div class="modal-content max-w-2xl">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.loginRecords') }} - {{ loginRecordsUser?.username }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showLoginRecordsModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showLoginRecordsModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -2423,8 +2427,8 @@ function _getQuotaPercent(used, limit) {
             </div>
             <div class="modal-body space-y-4">
               <div>
-                <label class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.messageTitle') }}</label>
-                <input 
+                <label for="users-send-message-form-title" class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.messageTitle') }}</label>
+                <input id="users-send-message-form-title"
                   v-model="sendMessageForm.title" 
                   type="text" 
                   class="input" 
@@ -2434,8 +2438,8 @@ function _getQuotaPercent(used, limit) {
                 <p class="mt-1 text-xs text-themed-muted">{{ sendMessageForm.title.length }}/200</p>
               </div>
               <div>
-                <label class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.messageContent') }}</label>
-                <textarea 
+                <label for="users-send-message-form-content" class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.messageContent') }}</label>
+                <textarea id="users-send-message-form-content"
                   v-model="sendMessageForm.content" 
                   class="input min-h-[120px]" 
                   :placeholder="t('admin.users.messageContentPlaceholder')"
@@ -2471,8 +2475,8 @@ function _getQuotaPercent(used, limit) {
           <div class="modal-content max-w-2xl">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.balanceDetails') }} - {{ balanceUser?.username }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showBalanceModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showBalanceModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -2708,8 +2712,8 @@ function _getQuotaPercent(used, limit) {
                 </div>
                 <!-- 理由 -->
                 <div>
-                  <label class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.adjustReason') }} <span class="text-error">*</span></label>
-                  <textarea 
+                  <label for="users-adjust-balance-form-reason" class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.adjustReason') }} <span class="text-error">*</span></label>
+                  <textarea id="users-adjust-balance-form-reason"
                     v-model="adjustBalanceForm.reason" 
                     class="input min-h-[80px]" 
                     :placeholder="t('admin.users.adjustReasonPlaceholder')"
@@ -2766,11 +2770,11 @@ function _getQuotaPercent(used, limit) {
               </div>
               <!-- 调整数量 -->
               <div>
-                <label class="block text-sm text-themed-secondary mb-1.5">
+                <label for="users-adjust-points-form-amount" class="block text-sm text-themed-secondary mb-1.5">
                   {{ t('admin.users.pointsAmount') }}
                   <span class="text-themed-muted text-xs">({{ t('admin.users.pointsAmountHint') }})</span>
                 </label>
-                <input 
+                <input id="users-adjust-points-form-amount"
                   v-model="adjustPointsForm.amount" 
                   type="number" 
                   class="input" 
@@ -2779,10 +2783,10 @@ function _getQuotaPercent(used, limit) {
               </div>
               <!-- 理由 -->
               <div>
-                <label class="block text-sm text-themed-secondary mb-1.5">
+                <label for="users-adjust-points-form-reason" class="block text-sm text-themed-secondary mb-1.5">
                   {{ t('admin.users.adjustReason') }} <span class="text-error">*</span>
                 </label>
-                <textarea 
+                <textarea id="users-adjust-points-form-reason"
                   v-model="adjustPointsForm.reason" 
                   class="input min-h-[80px]" 
                   :placeholder="t('admin.users.pointsReasonPlaceholder')"
@@ -2818,8 +2822,8 @@ function _getQuotaPercent(used, limit) {
           <div class="modal-content max-w-2xl">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.hostingBalanceDetails') }} - {{ hostingBalanceUser?.username }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showHostingBalanceModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showHostingBalanceModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -3008,8 +3012,8 @@ function _getQuotaPercent(used, limit) {
                 </div>
                 <!-- 金额 -->
                 <div>
-                  <label class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.amount') }} <span class="text-error">*</span></label>
-                  <input 
+                  <label for="users-adjust-hosting-balance-form-amount" class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.amount') }} <span class="text-error">*</span></label>
+                  <input id="users-adjust-hosting-balance-form-amount"
                     v-model="adjustHostingBalanceForm.amount" 
                     type="number" 
                     step="0.01"
@@ -3020,8 +3024,8 @@ function _getQuotaPercent(used, limit) {
                 </div>
                 <!-- 理由 -->
                 <div>
-                  <label class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.adjustReason') }} <span class="text-error">*</span></label>
-                  <textarea 
+                  <label for="users-adjust-hosting-balance-form-reason" class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.users.adjustReason') }} <span class="text-error">*</span></label>
+                  <textarea id="users-adjust-hosting-balance-form-reason"
                     v-model="adjustHostingBalanceForm.reason" 
                     class="input min-h-[80px]" 
                     :placeholder="t('admin.users.hostingReasonPlaceholder')"

@@ -597,10 +597,10 @@ onActivated(async () => {
               <!-- 左侧: 好友列表 -->
               <div class="lg:w-80 xl:w-96 flex-shrink-0">
                 <div class="space-y-2">
-                  <div
+                  <button type="button" :aria-pressed="selectedFriend?.id === friend.id"
                     v-for="friend in paginatedFilteredFriends"
                     :key="friend.id"
-                    class="card nimbus-lift p-3 cursor-pointer transition-all"
+                    class="w-full text-left card nimbus-lift p-3 cursor-pointer transition-all"
                     :class="[
                       selectedFriend?.id === friend.id
                         ? 'border-accent bg-themed-secondary'
@@ -608,7 +608,7 @@ onActivated(async () => {
                     ]"
                     @click="selectFriend(friend)"
                   >
-                    <div class="flex items-center gap-3">
+                    <span class="flex items-center gap-3">
                       <UserAvatar
                         :username="friend.username || ''"
                         :email="friend.email"
@@ -617,17 +617,17 @@ onActivated(async () => {
                         :size="36"
                         class="flex-shrink-0"
                       />
-                      <div class="flex-1 min-w-0">
-                        <div
-                          class="font-medium truncate text-sm"
+                      <span class="block flex-1 min-w-0">
+                        <span
+                          class="block font-medium truncate text-sm"
                           :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-900'"
                         >
                           {{ friend.username }}
-                        </div>
-                        <div class="text-xs text-themed-muted truncate">
+                        </span>
+                        <span class="block text-xs text-themed-muted truncate">
                           {{ friend.email || t('friends.addedOn') + ' ' + formatDate(friend.createdAt) }}
-                        </div>
-                      </div>
+                        </span>
+                      </span>
                       <svg
                         v-if="selectedFriend?.id === friend.id"
                         class="w-5 h-5 text-accent flex-shrink-0"
@@ -636,22 +636,22 @@ onActivated(async () => {
                       >
                         <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
                       </svg>
-                    </div>
-                  </div>
+                    </span>
+                  </button>
                 </div>
 
                 <!-- 好友列表分页控件 -->
                 <div v-if="filteredFriendsTotalPages > 1" class="flex items-center justify-between text-xs text-themed-muted mt-3 pt-3 border-t border-themed">
                   <span>{{ filteredFriends.length }} {{ t('common.items') }}</span>
                   <div class="flex items-center gap-1">
-                    <button :disabled="friendsPage <= 1" class="btn-ghost btn-xs" @click="friendsPage--">
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <button :disabled="friendsPage <= 1" class="btn-ghost btn-xs" :aria-label="$t('common.prevPage')" @click="friendsPage--">
+                      <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                       </svg>
                     </button>
                     <span>{{ friendsPage }}/{{ filteredFriendsTotalPages }}</span>
-                    <button :disabled="friendsPage >= filteredFriendsTotalPages" class="btn-ghost btn-xs" @click="friendsPage++">
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <button :disabled="friendsPage >= filteredFriendsTotalPages" class="btn-ghost btn-xs" :aria-label="$t('common.nextPage')" @click="friendsPage++">
+                      <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                       </svg>
                     </button>
@@ -713,8 +713,8 @@ onActivated(async () => {
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                           </svg>
                         </button>
-                        <button class="btn-ghost btn-xs sm:btn-sm p-1.5 sm:p-2 lg:hidden" @click="deselectFriend">
-                          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <button class="btn-ghost btn-xs sm:btn-sm p-1.5 sm:p-2 lg:hidden" :aria-label="$t('common.close')" @click="deselectFriend">
+                          <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                           </svg>
                         </button>
@@ -854,9 +854,10 @@ onActivated(async () => {
                         <button
                           class="btn-secondary btn-sm flex-shrink-0"
                           :disabled="shareLoading"
+                          :aria-label="$t('friends.addShare') + ' · ' + pkg.name"
                           @click="openAddShareModal(pkg.id)"
                         >
-                          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                           </svg>
                         </button>
@@ -1085,16 +1086,16 @@ onActivated(async () => {
           <div class="modal-content max-w-sm">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('friends.addFriend') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showAddFriendModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showAddFriendModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
             <form class="modal-body space-y-4" @submit.prevent="sendFriendRequest">
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('friends.username') }} <span class="text-error">*</span></label>
-                <input
+                <label for="friends-friend-username" class="block text-xs text-themed-muted mb-1.5">{{ t('friends.username') }} <span class="text-error">*</span></label>
+                <input id="friends-friend-username"
                   v-model="friendUsername"
                   type="text"
                   class="input"
@@ -1104,8 +1105,8 @@ onActivated(async () => {
                 <p class="text-xs text-themed-muted mt-1.5">{{ t('friends.usernameHint') }}</p>
               </div>
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('friends.remark') }}</label>
-                <textarea
+                <label for="friends-friend-remark" class="block text-xs text-themed-muted mb-1.5">{{ t('friends.remark') }}</label>
+                <textarea id="friends-friend-remark"
                   v-model="friendRemark"
                   class="input"
                   rows="3"
@@ -1138,8 +1139,8 @@ onActivated(async () => {
           <div class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('friends.addShareTitle') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showAddShareModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showAddShareModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -1167,8 +1168,8 @@ onActivated(async () => {
 
               <!-- 选择套餐 -->
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('friends.selectPackage') }} <span class="text-error">*</span></label>
-                <select v-model="selectedPackageId" class="input">
+                <label for="friends-selected-package-id" class="block text-xs text-themed-muted mb-1.5">{{ t('friends.selectPackage') }} <span class="text-error">*</span></label>
+                <select id="friends-selected-package-id" v-model="selectedPackageId" class="input">
                   <option :value="null" disabled>{{ t('friends.selectPackagePlaceholder') }}</option>
                   <option v-for="pkg in availablePackages" :key="pkg.id" :value="pkg.id">
                     {{ pkg.name }} ({{ pkg.cpu_max }} CPU, {{ formatMemory(pkg.memory_max) }})
@@ -1179,9 +1180,9 @@ onActivated(async () => {
               <!-- 配额限制 -->
               <div class="grid grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('friends.quotaMultiplier') }}</label>
+                  <label for="friends-new-quota-multiplier" class="block text-xs text-themed-muted mb-1.5">{{ t('friends.quotaMultiplier') }}</label>
                   <div class="relative">
-                    <input
+                    <input id="friends-new-quota-multiplier"
                       v-model.number="newQuotaMultiplier"
                       type="number"
                       step="0.1"
@@ -1195,8 +1196,8 @@ onActivated(async () => {
                   <p class="text-xs text-themed-muted mt-1">{{ t('friends.quotaMultiplierHint') }}</p>
                 </div>
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('friends.maxInstances') }}</label>
-                  <input
+                  <label for="friends-new-max-instances" class="block text-xs text-themed-muted mb-1.5">{{ t('friends.maxInstances') }}</label>
+                  <input id="friends-new-max-instances"
                     v-model.number="newMaxInstances"
                     type="number"
                     min="0"
@@ -1231,8 +1232,8 @@ onActivated(async () => {
           <div class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('friends.editQuotaTitle') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showEditQuotaModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showEditQuotaModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -1251,9 +1252,9 @@ onActivated(async () => {
               <!-- 配额限制 -->
               <div class="grid grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('friends.quotaMultiplier') }}</label>
+                  <label for="friends-edit-quota-multiplier" class="block text-xs text-themed-muted mb-1.5">{{ t('friends.quotaMultiplier') }}</label>
                   <div class="relative">
-                    <input
+                    <input id="friends-edit-quota-multiplier"
                       v-model.number="editQuotaMultiplier"
                       type="number"
                       step="0.1"
@@ -1267,8 +1268,8 @@ onActivated(async () => {
                   <p class="text-xs text-themed-muted mt-1">{{ t('friends.quotaMultiplierHint') }}</p>
                 </div>
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('friends.maxInstances') }}</label>
-                  <input
+                  <label for="friends-edit-max-instances" class="block text-xs text-themed-muted mb-1.5">{{ t('friends.maxInstances') }}</label>
+                  <input id="friends-edit-max-instances"
                     v-model.number="editMaxInstances"
                     type="number"
                     min="0"

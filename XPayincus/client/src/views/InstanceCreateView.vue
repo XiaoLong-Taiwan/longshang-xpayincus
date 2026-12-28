@@ -1636,9 +1636,9 @@ async function handleSubmit(): Promise<void> {
                 </div>
                 <div class="space-y-3">
                   <div>
-                    <label class="label text-xs uppercase tracking-wide text-themed-muted mb-2">{{ configStore.freeSiteMode ? freeSiteCopy.createPromoCode : $t('aff.promoCode') }}</label>
+                    <label for="instance-create-promo-code" class="label text-xs uppercase tracking-wide text-themed-muted mb-2">{{ configStore.freeSiteMode ? freeSiteCopy.createPromoCode : $t('aff.promoCode') }}</label>
                     <div class="relative">
-                      <input v-model="form.promoCode" type="text" class="input w-full pr-10" :placeholder="isHostedMarketPackage ? (configStore.freeSiteMode ? freeSiteCopy.createPromoHostedDisabled : $t('aff.promoCodeHostedDisabled')) : (configStore.freeSiteMode ? freeSiteCopy.createPromoPlaceholder : $t('aff.promoCodePlaceholder'))" :disabled="promoCodeVerifying || isHostedMarketPackage" @blur="verifyPromoCode" @keyup.enter="verifyPromoCode" />
+                      <input id="instance-create-promo-code" v-model="form.promoCode" type="text" class="input w-full pr-10" :placeholder="isHostedMarketPackage ? (configStore.freeSiteMode ? freeSiteCopy.createPromoHostedDisabled : $t('aff.promoCodeHostedDisabled')) : (configStore.freeSiteMode ? freeSiteCopy.createPromoPlaceholder : $t('aff.promoCodePlaceholder'))" :disabled="promoCodeVerifying || isHostedMarketPackage" @blur="verifyPromoCode" @keyup.enter="verifyPromoCode" />
                       <div v-if="promoCodeVerifying" class="absolute right-3 top-1/2 -translate-y-1/2"><svg class="w-5 h-5 animate-spin text-themed-muted" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></div>
                       <div v-else-if="promoCodeValid === true" class="absolute right-3 top-1/2 -translate-y-1/2"><svg class="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg></div>
                       <div v-else-if="promoCodeValid === false" class="absolute right-3 top-1/2 -translate-y-1/2"><svg class="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></div>
@@ -1761,7 +1761,7 @@ async function handleSubmit(): Promise<void> {
                 <div class="flex flex-wrap gap-2">
                   <button type="button" class="btn btn-secondary" :disabled="purchaseReviewLoading || submitting" @click="reviewPurchase()">{{ t('operations.review') }}</button>
                   <button type="button" class="btn btn-secondary" @click="rechargeForPurchase">{{ t('operations.recharge') }}</button>
-                  <RouterLink class="btn btn-secondary" to="/tasks">{{ t('operations.title') }}</RouterLink>
+                  <RouterLink class="btn btn-secondary" :to="{ name: 'tasks', query: { kind: 'create' } }">{{ t('operations.title') }}</RouterLink>
                 </div>
                 <label class="flex min-w-0 items-start gap-2 text-sm"><input v-model="purchaseReviewed" type="checkbox" :disabled="!purchaseReviewReady || purchaseReviewLoading || purchaseBalance === null || selectedPlan?.isSoldOut || selectedPackage?.soldOut" />{{ t('operations.confirm') }}</label>
               </div>
@@ -1828,8 +1828,8 @@ async function handleSubmit(): Promise<void> {
         <div class="modal-content max-w-sm">
           <div class="modal-header">
             <h3 class="modal-title">{{ $t('instance.detail.info.hostOwnerTitle') }}</h3>
-            <button type="button" class="text-themed-muted hover:text-themed" @click="showHostOwnerModal = false">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button type="button" class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showHostOwnerModal = false">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>

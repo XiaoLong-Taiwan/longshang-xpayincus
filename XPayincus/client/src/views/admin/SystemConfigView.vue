@@ -759,10 +759,10 @@ async function sendTestEmail() {
         </div>
 
         <div class="mt-6 space-y-2">
-          <label class="block text-sm text-themed-secondary">
+          <label for="system-config-popup-announcement" class="block text-sm text-themed-secondary">
             {{ t('admin.system.popupAnnouncement.content') }}
           </label>
-          <textarea
+          <textarea id="system-config-popup-announcement"
             v-model="form.popup_announcement"
             rows="8"
             maxlength="5000"
@@ -797,10 +797,10 @@ async function sendTestEmail() {
         <div class="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div class="space-y-4">
             <div>
-              <label class="block text-sm text-themed-secondary mb-1.5">
+              <label for="system-config-popup-promo-image-url" class="block text-sm text-themed-secondary mb-1.5">
                 {{ t('admin.system.popupAnnouncement.promoImageUrl') }}
               </label>
-              <input
+              <input id="system-config-popup-promo-image-url"
                 v-model="form.popup_promo_image_url"
                 type="url"
                 maxlength="1000"
@@ -816,10 +816,10 @@ async function sendTestEmail() {
             </div>
 
             <div>
-              <label class="block text-sm text-themed-secondary mb-1.5">
+              <label for="system-config-popup-promo-package-id" class="block text-sm text-themed-secondary mb-1.5">
                 {{ t('admin.system.popupAnnouncement.promoPackage') }}
               </label>
-              <select
+              <select id="system-config-popup-promo-package-id"
                 v-model="form.popup_promo_package_id"
                 class="input w-full"
                 :disabled="popupPromoPackagesLoading"
@@ -909,13 +909,13 @@ async function sendTestEmail() {
 
           <div class="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">OTA 更新管理员 UID</label>
-              <input :disabled="!canSetPermissions" v-model="form.system_update_allowed_admin_ids" type="text" class="input font-mono" placeholder="1,2,3" />
+              <label for="system-config-system-update-allowed-admin-ids" class="block text-sm text-themed-secondary">OTA 更新管理员 UID</label>
+              <input id="system-config-system-update-allowed-admin-ids" :disabled="!canSetPermissions" v-model="form.system_update_allowed_admin_ids" type="text" class="input font-mono" placeholder="1,2,3" />
               <p class="text-xs text-themed-muted">控制版本检查后的在线更新、回滚等高风险操作。留空时仅 admin 用户名可操作。</p>
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">礼品卡管理员 UID</label>
-              <input :disabled="!canSetPermissions" v-model="form.xpayincus_gift_card_admin_ids" type="text" class="input font-mono" placeholder="1,2,3" />
+              <label for="system-config-xpayincus-gift-card-admin-ids" class="block text-sm text-themed-secondary">礼品卡管理员 UID</label>
+              <input id="system-config-xpayincus-gift-card-admin-ids" :disabled="!canSetPermissions" v-model="form.xpayincus_gift_card_admin_ids" type="text" class="input font-mono" placeholder="1,2,3" />
               <p class="text-xs text-themed-muted">留空时允许所有管理员管理礼品卡，无须设置 2FA。配置后仅允许指定 UID 的管理员操作。</p>
             </div>
           </div>
@@ -1024,8 +1024,8 @@ async function sendTestEmail() {
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">{{ t('admin.system.affRates.commissionRate') }}</label>
-              <input
+              <label for="system-config-aff-commission-rate" class="block text-sm text-themed-secondary">{{ t('admin.system.affRates.commissionRate') }}</label>
+              <input id="system-config-aff-commission-rate"
                 v-model.number="form.aff_commission_rate"
                 type="number"
                 min="0"
@@ -1036,8 +1036,8 @@ async function sendTestEmail() {
               <p class="text-xs text-themed-muted">{{ t('admin.system.affRates.commissionRateHint') }}</p>
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">{{ t('admin.system.affRates.discountRate') }}</label>
-              <input
+              <label for="system-config-aff-discount-rate" class="block text-sm text-themed-secondary">{{ t('admin.system.affRates.discountRate') }}</label>
+              <input id="system-config-aff-discount-rate"
                 v-model.number="form.aff_discount_rate"
                 type="number"
                 min="0"
@@ -1177,9 +1177,9 @@ async function sendTestEmail() {
           </div>
 
           <div class="mt-5 space-y-2">
-            <label class="block text-sm text-themed-secondary">默认有效期</label>
+            <label for="system-config-invite-default-expire-days" class="block text-sm text-themed-secondary">默认有效期</label>
             <div class="relative max-w-xs">
-              <input
+              <input id="system-config-invite-default-expire-days"
                 v-model.number="form.invite_default_expire_days"
                 type="number"
                 min="0"
@@ -1275,10 +1275,10 @@ async function sendTestEmail() {
             </div>
 
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-hosting-notice" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.hostingFeature.notice') }}
               </label>
-              <textarea
+              <textarea id="system-config-hosting-notice"
                 v-model="form.hosting_notice"
                 rows="5"
                 class="input min-h-[120px] resize-y"
@@ -1348,10 +1348,10 @@ async function sendTestEmail() {
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-footer-contact-email" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.footerLinks.email') || '联系邮箱' }}
               </label>
-              <input
+              <input id="system-config-footer-contact-email"
                 v-model="form.footer_contact_email"
                 type="text"
                 class="input font-mono"
@@ -1381,10 +1381,10 @@ async function sendTestEmail() {
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-brand-name" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.brand.name') || '系统名称' }}
               </label>
-              <input
+              <input id="system-config-brand-name"
                 v-model="form.brand_name"
                 type="text"
                 class="input"
@@ -1392,10 +1392,10 @@ async function sendTestEmail() {
               />
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-brand-subtitle" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.brand.subtitle') || '网站副标题' }}
               </label>
-              <input
+              <input id="system-config-brand-subtitle"
                 v-model="form.brand_subtitle"
                 type="text"
                 class="input"
@@ -1404,10 +1404,10 @@ async function sendTestEmail() {
               <p class="text-xs text-themed-muted">{{ t('admin.system.brand.subtitleDesc') || '显示在公开站头部/底部、浏览器默认标题和 SEO 默认描述中。' }}</p>
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-brand-logo-url" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.brand.logo') || 'Logo 地址' }}
               </label>
-              <input
+              <input id="system-config-brand-logo-url"
                 v-model="form.brand_logo_url"
                 type="text"
                 class="input font-mono"
@@ -1527,10 +1527,10 @@ async function sendTestEmail() {
                 </div>
 
                 <div class="space-y-2">
-                  <label class="block text-sm text-themed-secondary">
+                  <label for="system-config-free-site-register-gift-points" class="block text-sm text-themed-secondary">
                     {{ t('admin.system.freeSite.giftPoints') }}
                   </label>
-                  <input
+                  <input id="system-config-free-site-register-gift-points"
                     v-model.number="form.free_site_register_gift_points"
                     type="number"
                     min="0"
@@ -1621,8 +1621,8 @@ async function sendTestEmail() {
             </div>
 
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">{{ t('admin.system.ticket.autoCloseHours') }}</label>
-              <input
+              <label for="system-config-ticket-auto-close-hours" class="block text-sm text-themed-secondary">{{ t('admin.system.ticket.autoCloseHours') }}</label>
+              <input id="system-config-ticket-auto-close-hours"
                 v-model.number="form.ticket_auto_close_hours"
                 type="number"
                 min="1"
@@ -1654,10 +1654,10 @@ async function sendTestEmail() {
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-ticket-image-lsky-base-url" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.ticketImages.baseUrl') }}
               </label>
-              <input
+              <input id="system-config-ticket-image-lsky-base-url"
                 v-model="form.ticket_image_lsky_base_url"
                 type="text"
                 class="input font-mono"
@@ -1666,10 +1666,10 @@ async function sendTestEmail() {
               <p class="text-xs text-themed-muted">{{ t('admin.system.ticketImages.baseUrlDesc') }}</p>
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-ticket-image-lsky-token" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.ticketImages.token') }}
               </label>
-              <input
+              <input id="system-config-ticket-image-lsky-token"
                 v-model="form.ticket_image_lsky_token"
                 type="password"
                 class="input font-mono"
@@ -1678,20 +1678,20 @@ async function sendTestEmail() {
               <p class="text-xs text-themed-muted">{{ t('admin.system.ticketImages.tokenDesc') }}</p>
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-ticket-image-lsky-api-version" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.ticketImages.apiVersion') }}
               </label>
-              <select v-model="form.ticket_image_lsky_api_version" class="input">
+              <select id="system-config-ticket-image-lsky-api-version" v-model="form.ticket_image_lsky_api_version" class="input">
                 <option value="v1">v1</option>
                 <option value="v2">v2</option>
               </select>
               <p class="text-xs text-themed-muted">{{ t('admin.system.ticketImages.apiVersionDesc') }}</p>
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-ticket-image-lsky-target-id" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.ticketImages.targetId') }}
               </label>
-              <input
+              <input id="system-config-ticket-image-lsky-target-id"
                 v-model="form.ticket_image_lsky_target_id"
                 type="text"
                 class="input font-mono"
@@ -1721,11 +1721,11 @@ async function sendTestEmail() {
 
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             <div v-for="(meta, key) in configMeta" :key="key" class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label :for="'system-config-limit-' + key" class="block text-sm text-themed-secondary">
                 {{ meta.label }}
               </label>
               <div class="relative">
-                <input
+                <input :id="'system-config-limit-' + key"
                   v-model.number="(form as any)[key]"
                   type="number"
                   min="0"
@@ -1794,10 +1794,10 @@ async function sendTestEmail() {
           <!-- Site Key & Secret Key -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-turnstile-site-key" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.turnstile.siteKey') }}
               </label>
-              <input
+              <input id="system-config-turnstile-site-key"
                 v-model="form.turnstile_site_key"
                 type="text"
                 class="input font-mono"
@@ -1806,10 +1806,10 @@ async function sendTestEmail() {
               <p class="text-xs text-themed-muted">{{ t('admin.system.turnstile.siteKeyDesc') }}</p>
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-turnstile-secret-key" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.turnstile.secretKey') }}
               </label>
-              <input
+              <input id="system-config-turnstile-secret-key"
                 v-model="form.turnstile_secret_key"
                 type="password"
                 class="input font-mono"
@@ -1853,10 +1853,10 @@ async function sendTestEmail() {
           </div>
 
           <div class="space-y-2">
-            <label class="block text-sm text-themed-secondary">
+            <label for="system-config-avatar-api-base" class="block text-sm text-themed-secondary">
               {{ t('admin.system.avatar.apiBase') }}
             </label>
-            <input
+            <input id="system-config-avatar-api-base"
               v-model="form.avatar_api_base"
               type="text"
               class="input font-mono"
@@ -1934,10 +1934,10 @@ async function sendTestEmail() {
           <!-- SMTP Server Settings -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-smtp-host" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.smtp.host') }}
               </label>
-              <input
+              <input id="system-config-smtp-host"
                 v-model="form.smtp_host"
                 type="text"
                 class="input font-mono"
@@ -1945,10 +1945,10 @@ async function sendTestEmail() {
               />
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-smtp-port" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.smtp.port') }}
               </label>
-              <input
+              <input id="system-config-smtp-port"
                 v-model.number="form.smtp_port"
                 type="number"
                 class="input tabular-nums"
@@ -1974,10 +1974,10 @@ async function sendTestEmail() {
           <!-- Auth Settings -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-smtp-username" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.smtp.username') }}
               </label>
-              <input
+              <input id="system-config-smtp-username"
                 v-model="form.smtp_username"
                 type="text"
                 class="input"
@@ -1985,10 +1985,10 @@ async function sendTestEmail() {
               />
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-smtp-password" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.smtp.password') }}
               </label>
-              <input
+              <input id="system-config-smtp-password"
                 v-model="form.smtp_password"
                 type="password"
                 class="input"
@@ -2000,10 +2000,10 @@ async function sendTestEmail() {
           <!-- From Settings -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-smtp-from-email" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.smtp.fromEmail') }}
               </label>
-              <input
+              <input id="system-config-smtp-from-email"
                 v-model="form.smtp_from_email"
                 type="email"
                 class="input"
@@ -2011,10 +2011,10 @@ async function sendTestEmail() {
               />
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="system-config-smtp-from-name" class="block text-sm text-themed-secondary">
                 {{ t('admin.system.smtp.fromName') }}
               </label>
-              <input
+              <input id="system-config-smtp-from-name"
                 v-model="form.smtp_from_name"
                 type="text"
                 class="input"
@@ -2125,10 +2125,10 @@ async function sendTestEmail() {
 
           <!-- Allowed Domains -->
           <div class="space-y-2">
-            <label class="block text-sm text-themed-secondary">
+            <label for="system-config-email-allowed-domains" class="block text-sm text-themed-secondary">
               {{ t('admin.system.emailDomain.allowedDomains') }}
             </label>
-            <textarea
+            <textarea id="system-config-email-allowed-domains"
               v-model="form.email_allowed_domains"
               class="input min-h-[120px] font-mono text-sm"
               :placeholder="t('admin.system.emailDomain.allowedDomainsPlaceholder')"

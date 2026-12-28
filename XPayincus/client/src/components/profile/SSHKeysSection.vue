@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
 import type { SshKey } from '@/types/api'
 import { validateName } from '@/utils/validation'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -230,12 +232,12 @@ defineExpose({ loadSSHKeys })
     <!-- 添加表单 -->
     <div v-if="showAddKey" class="mb-4 p-4 bg-themed-tertiary border border-themed rounded-xl space-y-3">
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.sshKeys.name') }}</label>
-        <input v-model="newKey.name" type="text" class="input" :placeholder="$t('profile.sshKeys.namePlaceholder')" />
+        <label :for="fieldPrefix + '-new-key-name'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.sshKeys.name') }}</label>
+        <input :id="fieldPrefix + '-new-key-name'" v-model="newKey.name" type="text" class="input" :placeholder="$t('profile.sshKeys.namePlaceholder')" />
       </div>
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.sshKeys.publicKey') }}</label>
-        <textarea 
+        <label :for="fieldPrefix + '-new-key-content'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.sshKeys.publicKey') }}</label>
+        <textarea :id="fieldPrefix + '-new-key-content'"
           v-model="newKey.content" 
           class="input min-h-[80px] font-mono text-xs resize-none" 
           :placeholder="$t('profile.sshKeys.publicKeyPlaceholder')"
@@ -265,9 +267,10 @@ defineExpose({ loadSSHKeys })
           <span class="text-xs text-themed-faint hidden sm:inline tabular-nums">{{ key.created_at }}</span>
           <button 
             class="text-themed-faint hover:text-red-400 sm:opacity-0 sm:group-hover:opacity-100 transition-all" 
+            :aria-label="$t('common.delete') + ' · ' + key.name"
             @click="deleteKey(key.id)"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
           </button>
@@ -330,8 +333,8 @@ defineExpose({ loadSSHKeys })
                   <p class="text-xs text-themed-muted mt-0.5">RSA 4096-bit</p>
                 </div>
               </div>
-              <button class="text-themed-muted hover:text-themed" @click="closePrivateKeyModal">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="closePrivateKeyModal">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>

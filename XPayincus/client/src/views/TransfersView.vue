@@ -428,9 +428,10 @@ function getNetworkModeText(mode: string | null | undefined) {
           <button
             v-if="searchQuery"
             class="absolute right-3 top-1/2 -translate-y-1/2 text-themed-muted transition-colors hover:text-themed"
+            :aria-label="$t('serviceUX.clearSearch')"
             @click="clearSearch"
           >
-            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
@@ -840,16 +841,16 @@ function getNetworkModeText(mode: string | null | undefined) {
       <div class="modal-content max-w-md">
         <div class="modal-header">
           <h3 class="modal-title">{{ $t('transfer.rejectModal.title') }}</h3>
-          <button class="btn btn-sm btn-ghost" @click="showRejectModal = false">
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <button class="btn btn-sm btn-ghost" :aria-label="$t('common.close')" @click="showRejectModal = false">
+            <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
         <div class="modal-body">
           <div>
-            <label class="mb-1 block text-sm font-medium text-themed">{{ $t('transfer.rejectModal.reason') }}</label>
-            <textarea
+            <label for="transfers-reject-reason" class="mb-1 block text-sm font-medium text-themed">{{ $t('transfer.rejectModal.reason') }}</label>
+            <textarea id="transfers-reject-reason"
               v-model="rejectReason"
               class="input h-24 w-full resize-none"
               :placeholder="$t('transfer.rejectModal.reasonPlaceholder')"
@@ -880,8 +881,8 @@ function getNetworkModeText(mode: string | null | undefined) {
       <div class="modal-content max-w-lg">
         <div class="modal-header">
           <h3 class="modal-title">{{ $t('transfer.configModal.title') }}</h3>
-          <button class="btn btn-sm btn-ghost" @click="showConfigModal = false">
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <button class="btn btn-sm btn-ghost" :aria-label="$t('common.close')" @click="showConfigModal = false">
+            <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>

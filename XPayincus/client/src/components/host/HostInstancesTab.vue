@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, watch, computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -16,6 +16,8 @@ import type { InstanceConfigResponse } from '@/types/api'
 import { translateError } from '@/utils/errorHandler'
 import { instanceDetailPath } from '@/utils/app-paths'
 import { instanceDetailPath as adminInstanceDetailPath } from '@/utils/app-paths-admin'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const router = useRouter()
@@ -1668,8 +1670,8 @@ function goToPortConfig(id: number) {
                   
                 <!-- 删除原因输入框 -->
                 <div>
-                  <label class="block text-sm font-medium text-themed-secondary mb-1">{{ t('admin.hosts.deleteReason') }}</label>
-                  <textarea
+                  <label :for="fieldPrefix + '-delete-reason'" class="block text-sm font-medium text-themed-secondary mb-1">{{ t('admin.hosts.deleteReason') }}</label>
+                  <textarea :id="fieldPrefix + '-delete-reason'"
                     v-model="deleteReason"
                     rows="3"
                     maxlength="500"
@@ -1734,8 +1736,8 @@ function goToPortConfig(id: number) {
                 </p>
                 <!-- 封停原因输入框 -->
                 <div>
-                  <label class="block text-sm font-medium text-themed-secondary mb-1">{{ t('admin.hosts.suspendReason') }}</label>
-                  <textarea
+                  <label :for="fieldPrefix + '-suspend-reason'" class="block text-sm font-medium text-themed-secondary mb-1">{{ t('admin.hosts.suspendReason') }}</label>
+                  <textarea :id="fieldPrefix + '-suspend-reason'"
                     v-model="suspendReason"
                     rows="3"
                     maxlength="500"
@@ -1789,8 +1791,8 @@ function goToPortConfig(id: number) {
                   {{ t('host.giftDays.confirm', { count: selectedPaidCount }) }}
                 </p>
                 <div>
-                  <label class="block text-sm font-medium text-themed-secondary mb-1">{{ t('host.giftDays.daysLabel') }}</label>
-                  <input
+                  <label :for="fieldPrefix + '-gift-days'" class="block text-sm font-medium text-themed-secondary mb-1">{{ t('host.giftDays.daysLabel') }}</label>
+                  <input :id="fieldPrefix + '-gift-days'"
                     v-model.number="giftDays"
                     type="number"
                     min="1"
@@ -1846,8 +1848,8 @@ function goToPortConfig(id: number) {
                   </p>
                 </div>
                 <div>
-                  <label class="block text-sm font-medium text-themed-secondary mb-1">{{ t('host.notify.messageTitle') }}</label>
-                  <input
+                  <label :for="fieldPrefix + '-notify-title'" class="block text-sm font-medium text-themed-secondary mb-1">{{ t('host.notify.messageTitle') }}</label>
+                  <input :id="fieldPrefix + '-notify-title'"
                     v-model="notifyTitle"
                     type="text"
                     maxlength="200"
@@ -1857,8 +1859,8 @@ function goToPortConfig(id: number) {
                   <p class="mt-1 text-xs text-themed-muted">{{ notifyTitle.length }}/200</p>
                 </div>
                 <div>
-                  <label class="block text-sm font-medium text-themed-secondary mb-1">{{ t('host.notify.messageContent') }}</label>
-                  <textarea
+                  <label :for="fieldPrefix + '-notify-content'" class="block text-sm font-medium text-themed-secondary mb-1">{{ t('host.notify.messageContent') }}</label>
+                  <textarea :id="fieldPrefix + '-notify-content'"
                     v-model="notifyContent"
                     rows="5"
                     maxlength="5000"

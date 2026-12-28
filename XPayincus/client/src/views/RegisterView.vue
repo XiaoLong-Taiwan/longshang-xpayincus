@@ -386,50 +386,50 @@ async function handleRegister(): Promise<void> {
       <div v-else class="card nimbus-card" data-reveal>
         <form class="space-y-4" @submit.prevent="handleRegister">
           <div v-if="requireInviteCode" class="nimbus-field">
-            <label class="nimbus-label">
+            <label for="register-invite" class="nimbus-label">
               {{ $t('auth.inviteCode') }} <span class="nimbus-req">*</span>
             </label>
-            <input v-model="form.inviteCode" type="text" class="input font-mono" :placeholder="$t('auth.inviteCodePlaceholder')" />
+            <input id="register-invite" :aria-describedby="error ? 'register-error' : undefined" v-model="form.inviteCode" type="text" class="input font-mono" :placeholder="$t('auth.inviteCodePlaceholder')" />
           </div>
 
           <div class="nimbus-field">
-            <label class="nimbus-label">
+            <label for="register-username" class="nimbus-label">
               {{ $t('auth.username') }} <span class="nimbus-req">*</span>
             </label>
-            <input v-model="form.username" type="text" class="input" :placeholder="$t('auth.usernameHint')" />
+            <input id="register-username" autocomplete="username" :aria-describedby="error ? 'register-error' : undefined" v-model="form.username" type="text" class="input" :placeholder="$t('auth.usernameHint')" />
           </div>
 
           <div class="nimbus-field">
-            <label class="nimbus-label">
+            <label for="register-email" class="nimbus-label">
               {{ $t('auth.email') }} <span class="nimbus-req">*</span>
             </label>
             <!-- 邮箱白名单模式：左边输入用户名，右边选择域名 -->
             <div v-if="emailDomainWhitelistEnabled && allowedEmailDomains.length > 0" class="flex items-center gap-2">
               <input
-                v-model="emailUsername"
+                id="register-email" :aria-describedby="error ? 'register-error' : undefined" v-model="emailUsername"
                 type="text"
                 class="input min-w-0 flex-1"
                 :placeholder="$t('auth.emailUsernamePlaceholder')"
               />
               <div class="shrink-0 text-themed-muted">@</div>
-              <select v-model="selectedEmailDomain" class="input w-32 max-w-[45%] shrink-0 sm:w-auto sm:min-w-[140px]">
+              <select :aria-label="$t('serviceUX.emailDomain')" v-model="selectedEmailDomain" class="input w-32 max-w-[45%] shrink-0 sm:w-auto sm:min-w-[140px]">
                 <option v-for="domain in allowedEmailDomains" :key="domain" :value="domain">
                   {{ domain }}
                 </option>
               </select>
             </div>
             <!-- 普通模式：完整邮箱输入 -->
-            <input v-else v-model="form.email" type="email" class="input" placeholder="your@email.com" />
+            <input v-else id="register-email" autocomplete="email" :aria-describedby="error ? 'register-error' : undefined" v-model="form.email" type="email" class="input" placeholder="your@email.com" />
           </div>
 
           <!-- Email Verification Code -->
           <div v-if="emailVerificationEnabled" class="nimbus-field">
-            <label class="nimbus-label">
+            <label for="register-code" class="nimbus-label">
               {{ $t('auth.emailCode') }} <span class="nimbus-req">*</span>
             </label>
             <div class="flex flex-col gap-2 sm:flex-row">
               <input
-                v-model="form.emailCode"
+                id="register-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="[error && 'register-error', codeSent && 'register-code-hint'].filter(Boolean).join(' ') || undefined" v-model="form.emailCode"
                 type="text"
                 class="input min-w-0 flex-1 font-mono tracking-[0.3em]"
                 maxlength="6"
@@ -453,23 +453,23 @@ async function handleRegister(): Promise<void> {
                 </template>
               </button>
             </div>
-            <p v-if="codeSent" class="nimbus-hint nimbus-hint--ok">
+            <p v-if="codeSent" id="register-code-hint" class="nimbus-hint nimbus-hint--ok">
               {{ $t('auth.codeSentHint') }}
             </p>
           </div>
 
           <div class="nimbus-field">
-            <label class="nimbus-label">
+            <label for="register-password" class="nimbus-label">
               {{ $t('auth.password') }} <span class="nimbus-req">*</span>
             </label>
-            <input v-model="form.password" type="password" class="input" :placeholder="$t('auth.passwordHint')" />
+            <input id="register-password" autocomplete="new-password" :aria-describedby="error ? 'register-error' : undefined" v-model="form.password" type="password" class="input" :placeholder="$t('auth.passwordHint')" />
           </div>
 
           <div class="nimbus-field">
-            <label class="nimbus-label">
+            <label for="register-confirm" class="nimbus-label">
               {{ $t('auth.confirmPassword') }} <span class="nimbus-req">*</span>
             </label>
-            <input v-model="form.confirmPassword" type="password" class="input" :placeholder="$t('auth.confirmPasswordPlaceholder')" />
+            <input id="register-confirm" autocomplete="new-password" :aria-describedby="error ? 'register-error' : undefined" v-model="form.confirmPassword" type="password" class="input" :placeholder="$t('auth.confirmPasswordPlaceholder')" />
           </div>
 
           <!-- Turnstile 验证 -->
@@ -508,7 +508,7 @@ async function handleRegister(): Promise<void> {
             </label>
           </div>
 
-          <div v-if="error" class="nimbus-alert" role="alert">
+          <div v-if="error" id="register-error" class="nimbus-alert" role="alert">
             <svg class="h-4 w-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3.75m0 3.75h.008M10.34 3.94l-8.52 14.06A1.875 1.875 0 003.424 20.9h17.152a1.875 1.875 0 001.604-2.9L13.66 3.94a1.875 1.875 0 00-3.32 0z" />
             </svg>
@@ -542,9 +542,10 @@ async function handleRegister(): Promise<void> {
                 <button
                   type="button"
                   class="p-1 rounded transition-colors hover:bg-themed-hover"
+                  :aria-label="$t('common.close')"
                   @click="showEmailConfirmModal = false"
                 >
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -589,15 +590,16 @@ async function handleRegister(): Promise<void> {
       <!-- 主题切换 -->
       <button
         class="kawaii-header-icon fixed bottom-4 right-4 p-2 rounded-lg transition-colors"
+        :aria-label="$t('nav.toggleTheme')"
         @click="themeStore.toggleTheme"
       >
-        <svg v-if="themeStore.mode === 'dark'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg aria-hidden="true" v-if="themeStore.mode === 'dark'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
         </svg>
-        <svg v-else-if="themeStore.mode === 'light'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg aria-hidden="true" v-else-if="themeStore.mode === 'light'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
         </svg>
-        <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg aria-hidden="true" v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
         </svg>
       </button>

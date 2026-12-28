@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from 'vue'
+import { ref, watch, nextTick, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
 import { translateError } from '@/utils/errorHandler'
 import FlagIcon from '@/components/FlagIcon.vue'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const themeStore = useThemeStore()
@@ -371,9 +373,10 @@ const close = () => {
             <button
               type="button"
               class="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              :aria-label="$t('common.close')"
               @click="close"
             >
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -626,8 +629,8 @@ const close = () => {
             <div v-else-if="activeTab === 'redeem'" class="space-y-4">
               <!-- 兑换码输入 -->
               <div>
-                <label class="block text-sm text-themed-secondary mb-1.5">{{ $t('checkin.redeemCode') }}</label>
-                <input
+                <label :for="fieldPrefix + '-redeem-code-input'" class="block text-sm text-themed-secondary mb-1.5">{{ $t('checkin.redeemCode') }}</label>
+                <input :id="fieldPrefix + '-redeem-code-input'"
                   v-model="redeemCodeInput"
                   type="text"
                   class="input font-mono"

@@ -273,7 +273,7 @@ function getProviderInfo(provider: string): ProviderInfo {
               </label>
               <input
                 id="login-totpCode" inputmode="numeric"
-                :aria-describedby="error ? 'login-error' : 'login-totpCode-hint'"
+                :aria-describedby="error ? 'login-error login-totpCode-hint' : 'login-totpCode-hint'"
                 v-model="totpCode"
                 type="text"
                 maxlength="6"
@@ -290,7 +290,7 @@ function getProviderInfo(provider: string): ProviderInfo {
               <label for="login-recoveryCode" class="nimbus-label">{{ $t('auth.recoveryCode') }}</label>
               <input
                 id="login-recoveryCode"
-                :aria-describedby="error ? 'login-error' : 'login-recoveryCode-hint'"
+                :aria-describedby="error ? 'login-error login-recoveryCode-hint' : 'login-recoveryCode-hint'"
                 v-model="recoveryCode"
                 type="text"
                 class="input font-mono"

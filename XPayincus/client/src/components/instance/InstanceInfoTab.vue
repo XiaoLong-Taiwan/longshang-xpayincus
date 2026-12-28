@@ -611,8 +611,8 @@ function formatBandwidth(bandwidth: string | null | undefined): string {
           <div class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('instance.detail.info.sshHelpTitle') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showSshHelpModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showSshHelpModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -658,8 +658,8 @@ function formatBandwidth(bandwidth: string | null | undefined): string {
           <div class="modal-content max-w-sm">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('instance.detail.info.hostOwnerTitle') }}</h3>
-              <button type="button" class="text-themed-muted hover:text-themed" @click="showHostOwnerModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button type="button" class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showHostOwnerModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>

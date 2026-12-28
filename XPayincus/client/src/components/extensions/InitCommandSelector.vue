@@ -136,11 +136,11 @@ watch(() => props.distro, () => {
 <template>
   <div v-if="distro" class="space-y-2">
     <!-- 标题栏 -->
-    <div 
-      class="flex items-center justify-between p-3 bg-themed-tertiary border border-themed rounded-lg cursor-pointer hover:border-themed-secondary transition-colors"
+    <button type="button" :aria-expanded="expanded"
+      class="w-full text-left flex items-center justify-between p-3 bg-themed-tertiary border border-themed rounded-lg cursor-pointer hover:border-themed-secondary transition-colors"
       @click="expanded = !expanded"
     >
-      <div class="flex items-center gap-2">
+      <span class="flex items-center gap-2">
         <svg class="w-4 h-4 icon-themed" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
         </svg>
@@ -149,7 +149,7 @@ watch(() => props.distro, () => {
           {{ selectedCount }}
         </span>
         <span class="text-xs text-themed-faint">{{ $t('extensions.initCommands.optional') }}</span>
-      </div>
+      </span>
       <svg 
         class="w-4 h-4 text-themed-muted transition-transform" 
         :class="{ 'rotate-180': expanded }"
@@ -159,7 +159,7 @@ watch(() => props.distro, () => {
       >
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
       </svg>
-    </div>
+    </button>
 
     <!-- 命令列表 -->
     <Transition name="expand">

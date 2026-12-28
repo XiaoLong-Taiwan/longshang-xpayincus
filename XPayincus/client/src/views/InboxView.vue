@@ -378,10 +378,9 @@ watch(() => route.path, () => {
           </div>
 
           <!-- 内容 -->
-          <div :id="'inbox-message-' + message.id" class="min-w-0 flex-1 [overflow-wrap:anywhere]" role="button" tabindex="0"
-            :aria-busy="marking.has(message.id)" @click="handleMessageClick(message)"
-            @keydown.enter.prevent="handleMessageClick(message)" @keydown.space.prevent="handleMessageClick(message)">
-            <div class="flex flex-wrap items-center gap-2">
+          <button type="button" :disabled="marking.has(message.id)" :id="'inbox-message-' + message.id" class="min-w-0 flex-1 text-left [overflow-wrap:anywhere]"
+            :aria-busy="marking.has(message.id)" @click="handleMessageClick(message)">
+            <span class="flex flex-wrap items-center gap-2">
               <!-- 类别标签 -->
               <span
                 class="nimbus-tag font-mono"
@@ -389,9 +388,9 @@ watch(() => route.path, () => {
               >
                 {{ getCategoryLabel(message) }}
               </span>
-              <h3 class="text-sm font-medium text-themed">
+              <span class="text-sm font-medium text-themed">
                 {{ message.title }}
-              </h3>
+              </span>
               <span class="font-mono text-xs text-themed-faint">
                 {{ formatTime(message.createdAt) }}
               </span>
@@ -405,11 +404,11 @@ watch(() => route.path, () => {
               >
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
-            </div>
-            <p class="mt-1 whitespace-pre-line text-sm leading-relaxed text-themed-secondary">
+            </span>
+            <span class="block mt-1 whitespace-pre-line text-sm leading-relaxed text-themed-secondary">
               {{ message.content }}
-            </p>
-          </div>
+            </span>
+          </button>
 
           <!-- 操作按钮 -->
           <div class="flex flex-shrink-0 items-center gap-1">

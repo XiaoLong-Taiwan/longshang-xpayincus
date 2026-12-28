@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import { useAuthStore } from '@/stores/auth'
@@ -13,6 +13,8 @@ import { useToast } from '@/stores/toast'
 import FlagIcon from '@/components/FlagIcon.vue'
 import FormChangeSummary from '@/components/FormChangeSummary.vue'
 import { useConfirmDiscard, useFormChanges } from '@/composables/useFormChanges'
+
+const fieldPrefix = useId()
 
 const { t, locale } = useI18n()
 const themeStore = useThemeStore()
@@ -490,22 +492,22 @@ async function saveConfig() {
           </template>
         </div>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.hostDesc') }}</label>
-          <input v-model="form.location" data-field="location" type="text" class="input" placeholder="Hong Kong DC1" />
+          <label :for="fieldPrefix + '-location'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.hostDesc') }}</label>
+          <input :id="fieldPrefix + '-location'" v-model="form.location" data-field="location" type="text" class="input" placeholder="Hong Kong DC1" />
         </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-[1fr_120px] gap-4">
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.ipAddress') }}</label>
+          <label :for="fieldPrefix + '-host-address'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.ipAddress') }}</label>
           <div class="flex gap-2">
-            <input v-model="form.hostAddress" data-field="hostAddress" type="text" class="input flex-1" placeholder="10.0.0.1 / 2001:db8::1 / node.example.com" :required="!agentManagedHost" />
+            <input :id="fieldPrefix + '-host-address'" v-model="form.hostAddress" data-field="hostAddress" type="text" class="input flex-1" placeholder="10.0.0.1 / 2001:db8::1 / node.example.com" :required="!agentManagedHost" />
           </div>
           <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.ipAddressHint') }}</p>
         </div>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.apiPort') }}</label>
-          <input v-model.number="form.apiPort" type="number" min="1" max="65535" class="input" placeholder="8443" :required="!agentManagedHost" />
+          <label :for="fieldPrefix + '-api-port'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.apiPort') }}</label>
+          <input :id="fieldPrefix + '-api-port'" v-model.number="form.apiPort" type="number" min="1" max="65535" class="input" placeholder="8443" :required="!agentManagedHost" />
           <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.apiPortHint') }}</p>
         </div>
       </div>
@@ -553,8 +555,8 @@ async function saveConfig() {
         </div>
         
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.hostIpv6Mode') }}</label>
-          <select v-model.number="form.ipv6Mode" class="input">
+          <label :for="fieldPrefix + '-ipv6mode'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.hostIpv6Mode') }}</label>
+          <select :id="fieldPrefix + '-ipv6mode'" v-model.number="form.ipv6Mode" class="input">
             <option :value="3">{{ t('admin.hosts.hostIpv6Disabled') }}</option>
             <option :value="1" :disabled="!form.ipv6CapabilityAvailable">{{ t('admin.hosts.hostIpv6Routed') }}</option>
           </select>
@@ -562,19 +564,19 @@ async function saveConfig() {
         </div>
         <!-- IPv6 父接口 -->
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">
+          <label :for="fieldPrefix + '-ipv6parent-interface'" class="block text-xs text-themed-muted mb-1.5">
             {{ t('admin.hosts.ipv6ParentInterface') }}
             <span v-if="requiresIpv6ParentInterface" class="text-red-500">*</span>
           </label>
-          <input v-model="form.ipv6ParentInterface" data-field="ipv6ParentInterface" type="text" class="input" placeholder="eth0" />
+          <input :id="fieldPrefix + '-ipv6parent-interface'" v-model="form.ipv6ParentInterface" data-field="ipv6ParentInterface" type="text" class="input" placeholder="eth0" />
           <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.ipv6ParentInterfaceHint') }}</p>
         </div>
       </div>
 
       <!-- IPv6 子网 -->
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.ipv6Subnet') }}</label>
-        <input v-model="form.ipv6Subnet" type="text" class="input" placeholder="2001:db8::/48" />
+        <label :for="fieldPrefix + '-ipv6subnet'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.ipv6Subnet') }}</label>
+        <input :id="fieldPrefix + '-ipv6subnet'" v-model="form.ipv6Subnet" type="text" class="input" placeholder="2001:db8::/48" />
         <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.ipv6SubnetHint') }}</p>
       </div>
 
@@ -583,16 +585,16 @@ async function saveConfig() {
         <h3 class="text-sm font-medium text-themed mb-4">{{ t('admin.hosts.resourceLimits') }}</h3>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.cpuAllowanceMax') }}</label>
-            <input v-model.number="form.cpuAllowanceMax" type="number" class="input" placeholder="0" :min="0" step="1" />
+            <label :for="fieldPrefix + '-cpu-allowance-max'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.cpuAllowanceMax') }}</label>
+            <input :id="fieldPrefix + '-cpu-allowance-max'" v-model.number="form.cpuAllowanceMax" type="number" class="input" placeholder="0" :min="0" step="1" />
           </div>
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.memoryMax') }} (MB)</label>
-            <input v-model.number="form.memoryMax" type="number" class="input" placeholder="0" :min="0" step="64" />
+            <label :for="fieldPrefix + '-memory-max'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.memoryMax') }} (MB)</label>
+            <input :id="fieldPrefix + '-memory-max'" v-model.number="form.memoryMax" type="number" class="input" placeholder="0" :min="0" step="64" />
           </div>
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.instanceTypeLabel') }}</label>
-            <select v-model="form.instanceType" class="input">
+            <label :for="fieldPrefix + '-instance-type'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.instanceTypeLabel') }}</label>
+            <select :id="fieldPrefix + '-instance-type'" v-model="form.instanceType" class="input">
               <option value="container">{{ t('admin.hosts.typeContainer') }}</option>
               <option value="vm">{{ t('admin.hosts.typeVm') }}</option>
               <option value="both">{{ t('admin.hosts.typeBoth') }}</option>
@@ -606,36 +608,36 @@ async function saveConfig() {
         <h3 class="text-sm font-medium text-themed mb-4">{{ t('admin.hosts.natConfig') }}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natPublicIpv4') }}</label>
-            <input v-model="form.natConfig.publicIp" data-field="publicIp" type="text" class="input" :placeholder="t('admin.hosts.natPublicIpv4Placeholder')" />
+            <label :for="fieldPrefix + '-nat-config-public-ip'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natPublicIpv4') }}</label>
+            <input :id="fieldPrefix + '-nat-config-public-ip'" v-model="form.natConfig.publicIp" data-field="publicIp" type="text" class="input" :placeholder="t('admin.hosts.natPublicIpv4Placeholder')" />
             <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.natPublicIpv4Desc') }}</p>
           </div>
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natPublicIpv6') }}</label>
-            <input v-model="form.natConfig.publicIpv6" data-field="publicIpv6" type="text" class="input" :placeholder="t('admin.hosts.natPublicIpv6Placeholder')" />
+            <label :for="fieldPrefix + '-nat-config-public-ipv6'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natPublicIpv6') }}</label>
+            <input :id="fieldPrefix + '-nat-config-public-ipv6'" v-model="form.natConfig.publicIpv6" data-field="publicIpv6" type="text" class="input" :placeholder="t('admin.hosts.natPublicIpv6Placeholder')" />
             <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.natPublicIpv6Desc') }}</p>
           </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natBindIpv4') }}</label>
-            <input v-model="form.natConfig.bindIp" data-field="bindIp" type="text" class="input" :placeholder="t('admin.hosts.natBindIpv4Placeholder')" />
+            <label :for="fieldPrefix + '-nat-config-bind-ip'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natBindIpv4') }}</label>
+            <input :id="fieldPrefix + '-nat-config-bind-ip'" v-model="form.natConfig.bindIp" data-field="bindIp" type="text" class="input" :placeholder="t('admin.hosts.natBindIpv4Placeholder')" />
             <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.natBindIpv4Desc') }}</p>
           </div>
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natBindIpv6') }}</label>
-            <input v-model="form.natConfig.bindIpv6" data-field="bindIpv6" type="text" class="input" :placeholder="t('admin.hosts.natBindIpv6Placeholder')" />
+            <label :for="fieldPrefix + '-nat-config-bind-ipv6'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natBindIpv6') }}</label>
+            <input :id="fieldPrefix + '-nat-config-bind-ipv6'" v-model="form.natConfig.bindIpv6" data-field="bindIpv6" type="text" class="input" :placeholder="t('admin.hosts.natBindIpv6Placeholder')" />
             <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.natBindIpv6Desc') }}</p>
           </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.portRangeStart') }}</label>
-            <input v-model.number="form.natConfig.portRangeStart" type="number" class="input" placeholder="10000" />
+            <label :for="fieldPrefix + '-nat-config-port-range-start'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.portRangeStart') }}</label>
+            <input :id="fieldPrefix + '-nat-config-port-range-start'" v-model.number="form.natConfig.portRangeStart" type="number" class="input" placeholder="10000" />
           </div>
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.portRangeEnd') }}</label>
-            <input v-model.number="form.natConfig.portRangeEnd" data-field="portRangeEnd" type="number" class="input" placeholder="65535" />
+            <label :for="fieldPrefix + '-nat-config-port-range-end'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.portRangeEnd') }}</label>
+            <input :id="fieldPrefix + '-nat-config-port-range-end'" v-model.number="form.natConfig.portRangeEnd" data-field="portRangeEnd" type="number" class="input" placeholder="65535" />
           </div>
         </div>
       </div>
@@ -728,8 +730,8 @@ async function saveConfig() {
         <h3 class="text-sm font-medium text-themed mb-4">{{ t('admin.hosts.extraConfig') }}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.trafficResetDay') }}</label>
-            <input v-model.number="form.trafficResetDay" type="number" class="input" :min="1" :max="28" placeholder="1" />
+            <label :for="fieldPrefix + '-traffic-reset-day'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.trafficResetDay') }}</label>
+            <input :id="fieldPrefix + '-traffic-reset-day'" v-model.number="form.trafficResetDay" type="number" class="input" :min="1" :max="28" placeholder="1" />
             <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.trafficResetDayHint') }}</p>
           </div>
           <div>

@@ -1605,7 +1605,7 @@ function getWheelTextTransform(index: number, total: number): string {
             <!-- 礼盒容器 -->
             <div class="w-full h-full flex items-center justify-center">
               <!-- 未签到状态：可点击的礼盒 -->
-              <div 
+              <button type="button" :aria-label="$t('checkin.checkinButton')" :disabled="checkinLoading || checkinPhase !== 'idle' || checkinStatus?.hasCheckedIn || checkinStatus?.enabled === false || (checkinStatus?.requireInstance && !checkinStatus?.hasInstances)"
                 v-if="checkinPhase === 'idle' || checkinPhase === 'shaking' || checkinPhase === 'opening'"
                 :class="[
                   checkinStatus?.hasCheckedIn || checkinStatus?.enabled === false || (checkinStatus?.requireInstance && !checkinStatus?.hasInstances)
@@ -1615,7 +1615,7 @@ function getWheelTextTransform(index: number, total: number): string {
                 @click="checkinStatus?.hasCheckedIn || checkinStatus?.enabled === false || (checkinStatus?.requireInstance && !checkinStatus?.hasInstances) ? null : doCheckin()"
               >
                 <!-- 礼盒图标 - 只有这里应用shake动画 -->
-                <div 
+                <span
                   :class="[
                     'w-32 h-32 mx-auto rounded-lg bg-amber-500 flex items-center justify-center shadow-sm transition-all duration-200',
                     {
@@ -1623,11 +1623,11 @@ function getWheelTextTransform(index: number, total: number): string {
                     }
                   ]"
                 >
-                  <svg class="w-16 h-16 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg aria-hidden="true" class="w-16 h-16 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
                   </svg>
-                </div>
-              </div>
+                </span>
+              </button>
               
               <!-- 签到结果显示 -->
               <div v-else-if="checkinPhase === 'revealing' || checkinPhase === 'done'" class="text-center">
@@ -1671,8 +1671,8 @@ function getWheelTextTransform(index: number, total: number): string {
         <h3 class="text-lg font-medium text-themed mb-4">{{ $t('checkin.redeemSystemCode') }}</h3>
         <div class="space-y-4">
           <div>
-            <label class="block text-sm text-themed-muted mb-1">{{ $t('checkin.enterCode') }}</label>
-            <input
+            <label for="entertainment-redeem-code-input" class="block text-sm text-themed-muted mb-1">{{ $t('checkin.enterCode') }}</label>
+            <input id="entertainment-redeem-code-input"
               v-model="redeemCodeInput"
               type="text"
               class="input w-full"
@@ -1710,8 +1710,8 @@ function getWheelTextTransform(index: number, total: number): string {
         <h3 class="text-lg font-medium text-themed mb-4">{{ $t('checkin.applyToInstance') }}</h3>
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <label class="block text-sm text-themed-muted mb-1">{{ $t('checkin.resourceType') }}</label>
-            <select v-model="applyForm.resourceType" class="input w-full">
+            <label for="entertainment-apply-form-resource-type" class="block text-sm text-themed-muted mb-1">{{ $t('checkin.resourceType') }}</label>
+            <select id="entertainment-apply-form-resource-type" v-model="applyForm.resourceType" class="input w-full">
               <option value="c">CPU ({{ resourcePool.cpu }}%)</option>
               <option value="r">{{ $t('checkin.memory') }} ({{ resourcePool.memory }} MB)</option>
               <option value="d">{{ $t('checkin.disk') }} ({{ resourcePool.disk }} MB)</option>
@@ -1719,8 +1719,8 @@ function getWheelTextTransform(index: number, total: number): string {
             </select>
           </div>
           <div>
-            <label class="block text-sm text-themed-muted mb-1">{{ $t('checkin.amount') }}</label>
-            <input
+            <label for="entertainment-apply-form-amount" class="block text-sm text-themed-muted mb-1">{{ $t('checkin.amount') }}</label>
+            <input id="entertainment-apply-form-amount"
               v-model.number="applyForm.amount"
               type="number"
               min="1"
@@ -1961,9 +1961,10 @@ function getWheelTextTransform(index: number, total: number): string {
               <h3 class="text-lg font-medium text-themed">{{ $t('entertainment.multiDrawResults') }}</h3>
               <button 
                 class="p-1 hover:bg-themed-hover rounded-lg transition-colors"
+                :aria-label="$t('common.close')"
                 @click="closeMultiDrawModal"
               >
-                <svg class="w-5 h-5 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg aria-hidden="true" class="w-5 h-5 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>

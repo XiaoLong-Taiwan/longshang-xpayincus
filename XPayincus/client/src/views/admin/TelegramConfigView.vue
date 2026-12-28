@@ -589,10 +589,10 @@ async function testChannel(id: number) {
           </button>
         </div>
         <div class="max-w-xl space-y-2">
-          <label class="block text-sm text-themed-secondary">
+          <label for="telegram-config-footer-telegram-link" class="block text-sm text-themed-secondary">
             {{ t('telegramConfig.footer.link') }}
           </label>
-          <input
+          <input id="telegram-config-footer-telegram-link"
             v-model="form.footer_telegram_link"
             type="text"
             class="input"
@@ -658,10 +658,10 @@ async function testChannel(id: number) {
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div class="space-y-2">
-            <label class="block text-sm text-themed-secondary">
+            <label for="telegram-config-telegram-bot-username" class="block text-sm text-themed-secondary">
               {{ t('telegramConfig.bot.username') }}
             </label>
-            <input
+            <input id="telegram-config-telegram-bot-username"
               v-model="form.telegram_bot_username"
               type="text"
               class="input"
@@ -670,10 +670,10 @@ async function testChannel(id: number) {
             <p class="text-xs text-themed-muted">{{ t('telegramConfig.bot.usernameHint') }}</p>
           </div>
           <div class="space-y-2">
-            <label class="block text-sm text-themed-secondary">
+            <label for="telegram-config-telegram-bot-token" class="block text-sm text-themed-secondary">
               Bot Token
             </label>
-            <input
+            <input id="telegram-config-telegram-bot-token"
               v-model="form.telegram_bot_token"
               type="password"
               class="input font-mono"
@@ -682,11 +682,11 @@ async function testChannel(id: number) {
             <p class="text-xs text-themed-muted">{{ t('telegramConfig.bot.tokenHint') }}</p>
           </div>
           <div class="space-y-2 md:col-span-2">
-            <label class="block text-sm text-themed-secondary">
+            <label for="telegram-config-telegram-webhook-secret" class="block text-sm text-themed-secondary">
               Webhook Secret
             </label>
             <div class="flex flex-col sm:flex-row gap-2">
-              <input
+              <input id="telegram-config-telegram-webhook-secret"
                 v-model="form.telegram_webhook_secret"
                 type="password"
                 class="input flex-1 font-mono"
@@ -812,10 +812,10 @@ async function testChannel(id: number) {
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="telegram-config-telegram-group-chat-id" class="block text-sm text-themed-secondary">
                 {{ t('telegramConfig.group.chatId') }}
               </label>
-              <input
+              <input id="telegram-config-telegram-group-chat-id"
                 v-model="form.telegram_group_chat_id"
                 type="text"
                 class="input font-mono"
@@ -826,10 +826,10 @@ async function testChannel(id: number) {
               </p>
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="telegram-config-telegram-group-join-mode" class="block text-sm text-themed-secondary">
                 {{ t('telegramConfig.group.thresholdMode') }}
               </label>
-              <select v-model="form.telegram_group_join_mode" class="input">
+              <select id="telegram-config-telegram-group-join-mode" v-model="form.telegram_group_join_mode" class="input">
                 <option value="any">{{ t('telegramConfig.group.modeAny') }}</option>
                 <option value="all">{{ t('telegramConfig.group.modeAll') }}</option>
               </select>
@@ -870,11 +870,11 @@ async function testChannel(id: number) {
               </div>
             </div>
             <div class="space-y-2 md:col-span-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="telegram-config-telegram-group-invite-expire-minutes" class="block text-sm text-themed-secondary">
                 {{ t('telegramConfig.group.inviteExpiry') }}
               </label>
               <div class="relative max-w-xs">
-                <input
+                <input id="telegram-config-telegram-group-invite-expire-minutes"
                   v-model.number="form.telegram_group_invite_expire_minutes"
                   type="number"
                   min="1"
@@ -931,10 +931,10 @@ async function testChannel(id: number) {
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="telegram-config-telegram-vip-group-chat-id" class="block text-sm text-themed-secondary">
                 {{ t('telegramConfig.vipGroup.chatId') }}
               </label>
-              <input
+              <input id="telegram-config-telegram-vip-group-chat-id"
                 v-model="form.telegram_vip_group_chat_id"
                 type="text"
                 class="input font-mono"
@@ -945,10 +945,10 @@ async function testChannel(id: number) {
               </p>
             </div>
             <div class="space-y-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="telegram-config-telegram-vip-group-join-mode" class="block text-sm text-themed-secondary">
                 {{ t('telegramConfig.group.thresholdMode') }}
               </label>
-              <select v-model="form.telegram_vip_group_join_mode" class="input">
+              <select id="telegram-config-telegram-vip-group-join-mode" v-model="form.telegram_vip_group_join_mode" class="input">
                 <option value="any">{{ t('telegramConfig.group.modeAny') }}</option>
                 <option value="all">{{ t('telegramConfig.group.modeAll') }}</option>
               </select>
@@ -989,11 +989,11 @@ async function testChannel(id: number) {
               </div>
             </div>
             <div class="space-y-2 md:col-span-2">
-              <label class="block text-sm text-themed-secondary">
+              <label for="telegram-config-telegram-vip-group-invite-expire-minutes" class="block text-sm text-themed-secondary">
                 {{ t('telegramConfig.group.inviteExpiry') }}
               </label>
               <div class="relative max-w-xs">
-                <input
+                <input id="telegram-config-telegram-vip-group-invite-expire-minutes"
                   v-model.number="form.telegram_vip_group_invite_expire_minutes"
                   type="number"
                   min="1"
@@ -1228,17 +1228,17 @@ async function testChannel(id: number) {
           <div v-if="channelFormError" class="text-xs text-rose-600 dark:text-rose-400">{{ channelFormError }}</div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div class="space-y-1">
-              <label class="block text-xs text-themed-muted">{{ t('telegramConfig.channels.name') }} *</label>
-              <input v-model="channelForm.name" type="text" class="input" :placeholder="t('telegramConfig.channels.namePlaceholder')" />
+              <label for="telegram-config-channel-form-name" class="block text-xs text-themed-muted">{{ t('telegramConfig.channels.name') }} *</label>
+              <input id="telegram-config-channel-form-name" v-model="channelForm.name" type="text" class="input" :placeholder="t('telegramConfig.channels.namePlaceholder')" />
             </div>
             <div class="space-y-1">
-              <label class="block text-xs text-themed-muted">Chat ID *</label>
-              <input v-model="channelForm.chatId" type="text" class="input font-mono" :placeholder="t('telegramConfig.channels.chatIdPlaceholder')" />
+              <label for="telegram-config-channel-form-chat-id" class="block text-xs text-themed-muted">Chat ID *</label>
+              <input id="telegram-config-channel-form-chat-id" v-model="channelForm.chatId" type="text" class="input font-mono" :placeholder="t('telegramConfig.channels.chatIdPlaceholder')" />
               <p class="text-xs text-themed-muted">{{ t('telegramConfig.channels.chatIdHint') }}</p>
             </div>
             <div class="md:col-span-2 space-y-1">
-              <label class="block text-xs text-themed-muted">Bot Token {{ editingChannel ? t('telegramConfig.channels.keepUnchanged') : '*' }}</label>
-              <input v-model="channelForm.botToken" type="password" class="input font-mono" :placeholder="t('telegramConfig.channels.tokenPlaceholder')" />
+              <label for="telegram-config-channel-form-bot-token" class="block text-xs text-themed-muted">Bot Token {{ editingChannel ? t('telegramConfig.channels.keepUnchanged') : '*' }}</label>
+              <input id="telegram-config-channel-form-bot-token" v-model="channelForm.botToken" type="password" class="input font-mono" :placeholder="t('telegramConfig.channels.tokenPlaceholder')" />
             </div>
             <div class="md:col-span-2 flex items-center gap-2">
               <input id="telegramChannelEnabled" v-model="channelForm.enabled" type="checkbox" class="w-4 h-4 rounded" />

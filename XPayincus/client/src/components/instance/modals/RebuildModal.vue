@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import DistroIcon from '@/components/icons/DistroIcon.vue'
 import InitCommandSelector from '@/components/extensions/InitCommandSelector.vue'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 
@@ -147,9 +149,10 @@ function close(): void {
           </h3>
           <button 
             :class="themeStore.isDark ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-gray-600'" 
+            :aria-label="$t('common.close')"
             @click="close"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
@@ -300,8 +303,8 @@ function close(): void {
 
           <!-- SSH key selection -->
           <div>
-            <label class="block text-xs text-gray-500 mb-1.5">{{ t('rebuildModal.selectSshKey') }}</label>
-            <select v-model="selectedSshKeyId" class="input" :disabled="sshKeys.length === 0">
+            <label :for="fieldPrefix + '-selected-ssh-key-id'" class="block text-xs text-gray-500 mb-1.5">{{ t('rebuildModal.selectSshKey') }}</label>
+            <select :id="fieldPrefix + '-selected-ssh-key-id'" v-model="selectedSshKeyId" class="input" :disabled="sshKeys.length === 0">
               <option v-if="sshKeys.length === 0" :value="null">{{ t('rebuildModal.noSshKey') }}</option>
               <option v-for="key in sshKeys" :key="key.id" :value="key.id">
                 {{ key.name }}

@@ -249,8 +249,14 @@ onBeforeUnmount(() => {
               ? (themeStore.isDark ? 'border-white bg-gray-900 ring-1 ring-white/20' : 'border-gray-900 bg-gray-50 ring-1 ring-gray-900/20')
               : (themeStore.isDark ? 'border-gray-800 hover:border-gray-700' : 'border-gray-200 hover:border-gray-300')
         ]"
-        @click="emit('select', pkg)"
       >
+        <button
+          type="button"
+          class="absolute inset-0 rounded-lg focus-visible:ring-2 focus-visible:ring-inset"
+          :aria-label="pkg.name"
+          :aria-pressed="selectedPackageId === pkg.id"
+          @click="emit('select', pkg)"
+        ></button>
         <div>
           <div class="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
             <div class="min-w-0">
@@ -263,7 +269,7 @@ onBeforeUnmount(() => {
                 {{ pkg.name }}
               </div>
             </div>
-            <div class="flex shrink-0 items-center gap-1">
+            <div class="relative flex shrink-0 items-center gap-1">
               <button
                 v-if="shouldShowDetailButton(pkg)"
                 type="button"
@@ -359,8 +365,8 @@ onBeforeUnmount(() => {
               <h3 class="modal-title whitespace-normal break-words leading-snug">{{ detailPackage.name }}</h3>
               <p class="mt-1 text-xs text-themed-muted">{{ t('common.details') }}</p>
             </div>
-            <button type="button" class="shrink-0 self-start text-themed-muted hover:text-themed" @click="closePackageDetail">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button type="button" class="shrink-0 self-start text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="closePackageDetail">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>

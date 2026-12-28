@@ -1265,8 +1265,8 @@ onMounted(async () => {
         <div class="card rounded-xl p-4 sm:p-5">
           <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
             <div class="flex-1">
-              <label class="mb-2 block text-sm font-medium text-themed">{{ t('hostingWallet.blocks.searchLabel') }}</label>
-              <input
+              <label for="hosting-wallet-block-search" class="mb-2 block text-sm font-medium text-themed">{{ t('hostingWallet.blocks.searchLabel') }}</label>
+              <input id="hosting-wallet-block-search"
                 v-model="blockSearch"
                 type="text"
                 class="input h-12 rounded-xl bg-themed"
@@ -1379,8 +1379,8 @@ onMounted(async () => {
         <div class="modal-content max-w-md">
           <div class="modal-header">
             <h3 class="modal-title">{{ t('hostingWallet.modal.title') }}</h3>
-            <button class="btn btn-ghost btn-sm" @click="showWithdrawModal = false">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="btn btn-ghost btn-sm" :aria-label="$t('common.close')" @click="showWithdrawModal = false">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>

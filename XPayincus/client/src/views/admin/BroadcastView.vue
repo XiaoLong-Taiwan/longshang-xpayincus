@@ -245,31 +245,31 @@ async function sendBroadcast() {
         <!-- 列表 -->
         <div v-else>
           <div class="divide-y divide-themed">
-            <div
+            <button type="button"
               v-for="item in historyList"
               :key="item.id"
-              class="cursor-pointer px-5 py-4 transition-colors hover:bg-themed-hover"
+              class="w-full text-left cursor-pointer px-5 py-4 transition-colors hover:bg-themed-hover"
               @click="viewDetail(item)"
             >
-              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-center gap-2">
+              <span class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span class="min-w-0 flex-1">
+                  <span class="flex flex-wrap items-center gap-2">
                     <span
                       class="inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium"
                       :class="getTypeBadgeClass(item.type)"
                     >
                       {{ t(`admin.broadcast.types.${item.type}`) }}
                     </span>
-                    <h4 class="truncate text-sm font-medium text-themed">{{ item.title }}</h4>
-                  </div>
-                  <p class="mt-1 truncate text-sm text-themed-muted">{{ item.content }}</p>
-                </div>
-                <div class="flex shrink-0 items-center gap-4 text-xs text-themed-muted">
+                    <span class="truncate text-sm font-medium text-themed">{{ item.title }}</span>
+                  </span>
+                  <span class="block mt-1 truncate text-sm text-themed-muted">{{ item.content }}</span>
+                </span>
+                <span class="flex shrink-0 items-center gap-4 text-xs text-themed-muted">
                   <span class="font-mono tabular-nums">{{ t('admin.broadcast.recipients', { count: item.recipientCount }) }}</span>
                   <span class="hidden font-mono tabular-nums sm:inline">{{ d(new Date(item.createdAt), 'short') }}</span>
-                </div>
-              </div>
-            </div>
+                </span>
+              </span>
+            </button>
           </div>
 
           <!-- 分页 -->
@@ -320,9 +320,10 @@ async function sendBroadcast() {
             <button
               type="button"
               class="btn-ghost btn-sm -mr-2 p-1.5"
+              :aria-label="$t('common.close')"
               @click="closeDetail"
             >
-              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>

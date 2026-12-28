@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const themeStore = useThemeStore()
@@ -119,9 +121,10 @@ function formatCurrency(value: number): string {
           </div>
           <button 
             :class="themeStore.isDark ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-gray-600'" 
+            :aria-label="$t('common.close')"
             @click="close"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
@@ -429,13 +432,13 @@ function formatCurrency(value: number): string {
 
             <!-- Confirmation Input -->
             <div v-if="destroyInfo.canDestroy" class="space-y-2">
-              <label 
+              <label :for="fieldPrefix + '-confirm-input'"
                 class="block text-xs"
                 :class="themeStore.isDark ? 'text-gray-400' : 'text-gray-500'"
               >
                 {{ t('instance.destroy.confirmHint', { name: destroyInfo.instance.name }) }}
               </label>
-              <input
+              <input :id="fieldPrefix + '-confirm-input'"
                 v-model="confirmInput"
                 type="text"
                 :placeholder="t('instance.destroy.confirmPlaceholder')"

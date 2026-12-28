@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api, {
   type VipBenefitReward,
@@ -40,6 +40,8 @@ interface EditableReward {
   days: number
   quantity: number
 }
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -390,8 +392,8 @@ onMounted(() => {
                   </span>
                   <span class="text-xs text-themed-muted">{{ rewardPreview(reward) }}</span>
                 </div>
-                <label class="mt-3 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.rewardTitle') }}</label>
-                <input v-model="reward.title" class="input mt-1" maxlength="80" />
+                <label :for="fieldPrefix + '-reward-title-' + reward.localId" class="mt-3 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.rewardTitle') }}</label>
+                <input :id="fieldPrefix + '-reward-title-' + reward.localId" v-model="reward.title" class="input mt-1" maxlength="80" />
               </div>
               <button class="btn btn-ghost text-red-500 hover:text-red-600" type="button" @click="removeReward(reward)">
                 {{ t('common.delete') }}
@@ -400,20 +402,20 @@ onMounted(() => {
 
             <div class="grid gap-3 md:grid-cols-2">
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.rewardType') }}</label>
-                <select v-model="reward.type" class="input">
+                <label :for="fieldPrefix + '-reward-type-' + reward.localId" class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.rewardType') }}</label>
+                <select :id="fieldPrefix + '-reward-type-' + reward.localId" v-model="reward.type" class="input">
                   <option value="balance">{{ t('admin.vipBenefits.types.balance') }}</option>
                   <option value="points">{{ t('admin.vipBenefits.types.points') }}</option>
                   <option value="instance">{{ t('admin.vipBenefits.types.instance') }}</option>
                 </select>
               </div>
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.claimLimit') }}</label>
-                <input v-model="reward.claimLimit" type="number" min="1" max="100" step="1" class="input" />
+                <label :for="fieldPrefix + '-reward-claim-limit-' + reward.localId" class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.claimLimit') }}</label>
+                <input :id="fieldPrefix + '-reward-claim-limit-' + reward.localId" v-model="reward.claimLimit" type="number" min="1" max="100" step="1" class="input" />
               </div>
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.sortOrder') }}</label>
-                <input v-model="reward.sortOrder" type="number" min="0" step="1" class="input" />
+                <label :for="fieldPrefix + '-reward-sort-order-' + reward.localId" class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.sortOrder') }}</label>
+                <input :id="fieldPrefix + '-reward-sort-order-' + reward.localId" v-model="reward.sortOrder" type="number" min="0" step="1" class="input" />
               </div>
               <label class="flex items-center gap-2 pt-6 text-sm text-themed">
                 <input v-model="reward.enabled" type="checkbox" class="rounded border-themed text-primary-600 focus:ring-primary-500" />
@@ -422,15 +424,15 @@ onMounted(() => {
             </div>
 
             <div class="mt-3">
-              <label class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.rewardDescription') }}</label>
-              <textarea v-model="reward.description" class="input min-h-20 resize-y" maxlength="300"></textarea>
+              <label :for="fieldPrefix + '-reward-description-' + reward.localId" class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.rewardDescription') }}</label>
+              <textarea :id="fieldPrefix + '-reward-description-' + reward.localId" v-model="reward.description" class="input min-h-20 resize-y" maxlength="300"></textarea>
             </div>
 
             <div v-if="reward.type === 'balance' || reward.type === 'points'" class="mt-3">
-              <label class="mb-1.5 block text-xs font-medium text-themed-muted">
+              <label :for="fieldPrefix + '-reward-amount-' + reward.localId" class="mb-1.5 block text-xs font-medium text-themed-muted">
                 {{ reward.type === 'balance' ? t('admin.vipBenefits.balanceAmount') : t('admin.vipBenefits.pointsAmount') }}
               </label>
-              <input
+              <input :id="fieldPrefix + '-reward-amount-' + reward.localId"
                 v-model="reward.amount"
                 type="number"
                 min="0"
@@ -441,15 +443,15 @@ onMounted(() => {
 
             <div v-else class="mt-3 grid gap-3 md:grid-cols-2">
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.package') }}</label>
-                <select v-model.number="reward.packageId" class="input" @change="handlePackageChange(reward)">
+                <label :for="fieldPrefix + '-reward-package-id-' + reward.localId" class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.package') }}</label>
+                <select :id="fieldPrefix + '-reward-package-id-' + reward.localId" v-model.number="reward.packageId" class="input" @change="handlePackageChange(reward)">
                   <option :value="0">{{ t('admin.vipBenefits.selectPackage') }}</option>
                   <option v-for="pkg in packageOptions" :key="pkg.id" :value="pkg.id">{{ pkg.name }}</option>
                 </select>
               </div>
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.plan') }}</label>
-                <select
+                <label :for="fieldPrefix + '-reward-plan-id-' + reward.localId" class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.plan') }}</label>
+                <select :id="fieldPrefix + '-reward-plan-id-' + reward.localId"
                   v-model.number="reward.planId"
                   class="input"
                   :disabled="!reward.packageId || plansLoading[reward.packageId]"
@@ -464,12 +466,12 @@ onMounted(() => {
                 </select>
               </div>
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.instanceDays') }}</label>
-                <input v-model="reward.days" type="number" min="1" step="1" class="input" />
+                <label :for="fieldPrefix + '-reward-days-' + reward.localId" class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.instanceDays') }}</label>
+                <input :id="fieldPrefix + '-reward-days-' + reward.localId" v-model="reward.days" type="number" min="1" step="1" class="input" />
               </div>
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.instanceQuantity') }}</label>
-                <input v-model="reward.quantity" type="number" min="1" max="10" step="1" class="input" />
+                <label :for="fieldPrefix + '-reward-quantity-' + reward.localId" class="mb-1.5 block text-xs font-medium text-themed-muted">{{ t('admin.vipBenefits.instanceQuantity') }}</label>
+                <input :id="fieldPrefix + '-reward-quantity-' + reward.localId" v-model="reward.quantity" type="number" min="1" max="10" step="1" class="input" />
               </div>
             </div>
           </article>

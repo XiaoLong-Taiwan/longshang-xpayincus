@@ -535,8 +535,8 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
       <form class="grid min-w-0 gap-4 p-6 xl:grid-cols-[minmax(360px,1fr)_minmax(360px,480px)]" @submit.prevent="saveOAuthApp">
         <div class="grid min-w-0 gap-4 md:grid-cols-2">
           <div>
-            <label class="mb-1.5 block text-sm text-themed-secondary">应用名称</label>
-            <input v-model="oauthAppForm.name" class="input" type="text" placeholder="Flash Sale App" />
+            <label for="oauth-config-oauth-app-form-name" class="mb-1.5 block text-sm text-themed-secondary">应用名称</label>
+            <input id="oauth-config-oauth-app-form-name" v-model="oauthAppForm.name" class="input" type="text" placeholder="Flash Sale App" />
           </div>
           <div>
             <label class="mb-1.5 block text-sm text-themed-secondary">状态</label>
@@ -546,8 +546,8 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
             </label>
           </div>
           <div class="md:col-span-2">
-            <label class="mb-1.5 block text-sm text-themed-secondary">Redirect URI，每行一个</label>
-            <textarea v-model="oauthAppForm.redirectUris" class="input min-h-[86px]" placeholder="https://example.com/oauth/callback"></textarea>
+            <label for="oauth-config-oauth-app-form-redirect-uris" class="mb-1.5 block text-sm text-themed-secondary">Redirect URI，每行一个</label>
+            <textarea id="oauth-config-oauth-app-form-redirect-uris" v-model="oauthAppForm.redirectUris" class="input min-h-[86px]" placeholder="https://example.com/oauth/callback"></textarea>
           </div>
         </div>
 
@@ -834,8 +834,8 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
                   {{ t('admin.oauth.configure') }} {{ editProvider ? providerInfo[editProvider]?.name : '' }}
                 </h3>
               </div>
-              <button class="btn-ghost btn-sm -mr-2 p-1.5" @click="showModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="btn-ghost btn-sm -mr-2 p-1.5" :aria-label="$t('common.close')" @click="showModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -844,8 +844,8 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
             <form @submit.prevent="saveConfig">
               <div class="modal-body">
                 <div>
-                  <label class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.oauth.clientId') }} *</label>
-                  <input
+                  <label for="oauth-config-client-id" class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.oauth.clientId') }} *</label>
+                  <input id="oauth-config-client-id"
                     v-model="form.clientId"
                     type="text"
                     class="input"
@@ -854,10 +854,10 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
                 </div>
 
                 <div>
-                  <label class="block text-sm text-themed-secondary mb-1.5">
+                  <label for="oauth-config-client-secret" class="block text-sm text-themed-secondary mb-1.5">
                     {{ t('admin.oauth.clientSecret') }} {{ editProvider && configs[editProvider]?.configured ? t('admin.oauth.leaveEmptyUnchanged') : '*' }}
                   </label>
-                  <input
+                  <input id="oauth-config-client-secret"
                     v-model="form.clientSecret"
                     type="password"
                     class="input"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
@@ -9,6 +9,8 @@ import RecoveryPoint from './instances/RecoveryPoint.vue'
 import { formatDate, formatDuration } from '@/utils/formatters'
 import type { Backup, BackupPolicy, CreateBackupRequest, UpdateBackupPolicyRequest } from '@/types/api'
 import { profilePath } from '@/utils/app-paths'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 
@@ -794,20 +796,20 @@ function getUploadTaskInfo(): string {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('backup.createModal.title') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showCreateModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showCreateModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
             <form class="modal-body" @submit.prevent="createBackup">
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('backup.createModal.name') }} <span class="text-error">{{ t('backup.createModal.nameRequired') }}</span></label>
-                <input v-model="createForm.name" type="text" class="input" :placeholder="t('backup.createModal.namePlaceholder')" required />
+                <label :for="fieldPrefix + '-create-form-name'" class="block text-xs text-themed-muted mb-1.5">{{ t('backup.createModal.name') }} <span class="text-error">{{ t('backup.createModal.nameRequired') }}</span></label>
+                <input :id="fieldPrefix + '-create-form-name'" v-model="createForm.name" type="text" class="input" :placeholder="t('backup.createModal.namePlaceholder')" required />
               </div>
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('backup.createModal.description') }}</label>
-                <input v-model="createForm.description" type="text" class="input" :placeholder="t('backup.createModal.descriptionPlaceholder')" />
+                <label :for="fieldPrefix + '-create-form-description'" class="block text-xs text-themed-muted mb-1.5">{{ t('backup.createModal.description') }}</label>
+                <input :id="fieldPrefix + '-create-form-description'" v-model="createForm.description" type="text" class="input" :placeholder="t('backup.createModal.descriptionPlaceholder')" />
               </div>
 
               <p class="text-xs text-themed-muted">
@@ -833,8 +835,8 @@ function getUploadTaskInfo(): string {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('backup.policyModal.title') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showPolicyModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showPolicyModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -852,8 +854,8 @@ function getUploadTaskInfo(): string {
             
               <div v-if="policyForm.enabled" class="space-y-4 pt-2">
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('backup.policyModal.interval') }}</label>
-                  <select v-model="policyForm.intervalMinutes" class="input">
+                  <label :for="fieldPrefix + '-policy-form-interval-minutes'" class="block text-xs text-themed-muted mb-1.5">{{ t('backup.policyModal.interval') }}</label>
+                  <select :id="fieldPrefix + '-policy-form-interval-minutes'" v-model="policyForm.intervalMinutes" class="input">
                     <option :value="60">{{ t('backup.policyModal.intervalOptions.hour1') }}</option>
                     <option :value="360">{{ t('backup.policyModal.intervalOptions.hour6') }}</option>
                     <option :value="1440">{{ t('backup.policyModal.intervalOptions.hour24') }}</option>
@@ -884,8 +886,8 @@ function getUploadTaskInfo(): string {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('backup.uploadModal.title') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showUploadModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showUploadModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -899,8 +901,8 @@ function getUploadTaskInfo(): string {
             
               <!-- 存储选择 -->
               <div v-if="storageConfigs.length > 0">
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('backup.uploadModal.selectStorage') }}</label>
-                <select v-model="selectedStorageId" class="input">
+                <label :for="fieldPrefix + '-selected-storage-id'" class="block text-xs text-themed-muted mb-1.5">{{ t('backup.uploadModal.selectStorage') }}</label>
+                <select :id="fieldPrefix + '-selected-storage-id'" v-model="selectedStorageId" class="input">
                   <option v-for="config in storageConfigs" :key="config.id" :value="config.id">
                     {{ config.name }} ({{ config.type }})
                     <template v-if="config.isDefault"> - {{ t('profile.storage.default') }}</template>
@@ -943,8 +945,8 @@ function getUploadTaskInfo(): string {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title text-error">{{ t('backup.restoreModal.title') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="!restoring && (showRestoreConfirm = false)">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="!restoring && (showRestoreConfirm = false)">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>

@@ -660,12 +660,8 @@ watch(hostTicketSourceFilter, (value) => {
 })
 
 // Detail view
-async function viewTicket(ticket: Ticket) {
+function rememberTicket(ticket: Ticket) {
   previousTicket = ticket.id
-  await router.push({
-    path: ticketsPath(),
-    query: buildTicketsQuery({ tab: activeTab.value, ticketId: ticket.id })
-  })
 }
 
 // Load more messages
@@ -1100,9 +1096,10 @@ function formatDateShort(dateString: string) {
               <button
                 v-if="searchQuery"
                 class="absolute right-3 top-1/2 -translate-y-1/2 text-themed-muted hover:text-themed"
+                :aria-label="$t('serviceUX.clearSearch')"
                 @click="searchQuery = ''; handleSearchInput()"
               >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -1135,7 +1132,7 @@ function formatDateShort(dateString: string) {
         <!-- Ticket List -->
         <template v-else>
           <div class="space-y-3">
-            <div v-for="ticket in tickets" :id="'ticket-row-' + ticket.id" :key="ticket.id" role="button" tabindex="0" @keydown.enter="viewTicket(ticket)" class="card-interactive p-4 cursor-pointer" :class="ticket.needsReply ? 'ticket-needs-reply' : ''" @click="viewTicket(ticket)">
+            <RouterLink v-for="ticket in tickets" :id="'ticket-row-' + ticket.id" :key="ticket.id" :to="{ path: ticketsPath(), query: buildTicketsQuery({ tab: activeTab, ticketId: ticket.id }) }" class="block card-interactive p-4 cursor-pointer" :class="ticket.needsReply ? 'ticket-needs-reply' : ''" @click="rememberTicket(ticket)">
               <div class="flex flex-col sm:flex-row sm:items-center gap-3">
                 <!-- User avatar (for host tab) -->
                 <UserAvatar
@@ -1203,7 +1200,7 @@ function formatDateShort(dateString: string) {
                   </span>
                 </div>
               </div>
-            </div>
+            </RouterLink>
           </div>
           
           <!-- Pagination -->
@@ -1225,16 +1222,16 @@ function formatDateShort(dateString: string) {
             
             <!-- Page Navigation -->
             <nav v-if="totalPages > 1" class="flex items-center gap-1">
-              <button :disabled="page === 1" class="btn btn-secondary btn-sm" @click="handlePageChange(page - 1)">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button :disabled="page === 1" class="btn btn-secondary btn-sm" :aria-label="$t('common.prevPage')" @click="handlePageChange(page - 1)">
+                <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                 </svg>
               </button>
               <span class="px-4 py-2 text-sm text-themed-muted font-mono">
                 {{ page }} / {{ totalPages }}
               </span>
-              <button :disabled="page === totalPages" class="btn btn-secondary btn-sm" @click="handlePageChange(page + 1)">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button :disabled="page === totalPages" class="btn btn-secondary btn-sm" :aria-label="$t('common.nextPage')" @click="handlePageChange(page + 1)">
+                <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                 </svg>
               </button>

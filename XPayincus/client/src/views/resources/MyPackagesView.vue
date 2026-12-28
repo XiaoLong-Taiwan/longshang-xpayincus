@@ -748,9 +748,10 @@ function getBillingCycleLabel(months: number): string {
         <button
           v-if="searchQuery"
           class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-themed-muted transition-colors hover:bg-themed-hover hover:text-themed"
+          :aria-label="$t('serviceUX.clearSearch')"
           @click="clearSearch"
         >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
@@ -1143,8 +1144,8 @@ function getBillingCycleLabel(months: number): string {
                   </p>
                 </div>
               </div>
-              <button class="p-1.5 rounded-lg transition-colors hover:bg-themed-hover" @click="showPlansModal = false">
-                <svg class="w-5 h-5 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="p-1.5 rounded-lg transition-colors hover:bg-themed-hover" :aria-label="$t('common.close')" @click="showPlansModal = false">
+                <svg aria-hidden="true" class="w-5 h-5 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -1272,8 +1273,8 @@ function getBillingCycleLabel(months: number): string {
                   <p v-if="plansPackage" class="text-xs text-themed-muted mt-0.5">{{ plansPackage.name }}</p>
                 </div>
               </div>
-              <button class="p-1.5 rounded-lg transition-colors hover:bg-themed-hover" @click="showPlanFormModal = false">
-                <svg class="w-5 h-5 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="p-1.5 rounded-lg transition-colors hover:bg-themed-hover" :aria-label="$t('common.close')" @click="showPlanFormModal = false">
+                <svg aria-hidden="true" class="w-5 h-5 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -1283,12 +1284,12 @@ function getBillingCycleLabel(months: number): string {
               <!-- 基本信息 -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.name') }} *</label>
-                  <input v-model="planForm.name" type="text" class="input" :placeholder="t('resources.plans.namePlaceholder')" />
+                  <label for="my-packages-plan-form-name" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.name') }} *</label>
+                  <input id="my-packages-plan-form-name" v-model="planForm.name" type="text" class="input" :placeholder="t('resources.plans.namePlaceholder')" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.description') }}</label>
-                  <input v-model="planForm.description" type="text" class="input" :placeholder="t('resources.plans.descriptionPlaceholder')" />
+                  <label for="my-packages-plan-form-description" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.description') }}</label>
+                  <input id="my-packages-plan-form-description" v-model="planForm.description" type="text" class="input" :placeholder="t('resources.plans.descriptionPlaceholder')" />
                 </div>
               </div>
               <p class="text-xs text-orange-500 dark:text-orange-400 -mt-2">{{ t('common.noIncudalHint') }}</p>
@@ -1298,36 +1299,36 @@ function getBillingCycleLabel(months: number): string {
                 <h4 class="text-sm font-medium mb-3 text-themed">{{ t('resources.plans.resourceConfig') }}</h4>
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">CPU (%)</label>
-                    <input v-model.number="planForm.cpu" type="number" min="15" max="10000" class="input" />
+                    <label for="my-packages-plan-form-cpu" class="block text-xs font-medium text-themed-muted mb-1.5">CPU (%)</label>
+                    <input id="my-packages-plan-form-cpu" v-model.number="planForm.cpu" type="number" min="15" max="10000" class="input" />
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('admin.packages.memory') }} (MB)</label>
-                    <input v-model.number="planForm.memory" type="number" min="128" max="62144" class="input" />
+                    <label for="my-packages-plan-form-memory" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('admin.packages.memory') }} (MB)</label>
+                    <input id="my-packages-plan-form-memory" v-model.number="planForm.memory" type="number" min="128" max="62144" class="input" />
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('admin.packages.disk') }} (MB)</label>
-                    <input v-model.number="planForm.disk" type="number" min="512" max="104857600" class="input" />
+                    <label for="my-packages-plan-form-disk" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('admin.packages.disk') }} (MB)</label>
+                    <input id="my-packages-plan-form-disk" v-model.number="planForm.disk" type="number" min="512" max="104857600" class="input" />
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.portLimit') }}</label>
-                    <input v-model.number="planForm.portLimit" type="number" min="0" class="input" />
+                    <label for="my-packages-plan-form-port-limit" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.portLimit') }}</label>
+                    <input id="my-packages-plan-form-port-limit" v-model.number="planForm.portLimit" type="number" min="0" class="input" />
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.snapshotLimit') }}</label>
-                    <input v-model.number="planForm.snapshotLimit" type="number" min="0" class="input" />
+                    <label for="my-packages-plan-form-snapshot-limit" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.snapshotLimit') }}</label>
+                    <input id="my-packages-plan-form-snapshot-limit" v-model.number="planForm.snapshotLimit" type="number" min="0" class="input" />
                   </div>
                   <div v-if="plansPackage?.instance_type !== 'vm'">
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.swapSize') }} (MB)</label>
-                    <input v-model.number="planForm.swapSize" type="number" min="0" max="1048576" step="128" class="input" />
+                    <label for="my-packages-plan-form-swap-size" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.swapSize') }} (MB)</label>
+                    <input id="my-packages-plan-form-swap-size" v-model.number="planForm.swapSize" type="number" min="0" max="1048576" step="128" class="input" />
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.trafficLimit') }} (GB) *</label>
-                    <input v-model="planForm.trafficLimit" type="number" min="1" max="100000" step="1" class="input" required />
+                    <label for="my-packages-plan-form-traffic-limit" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.trafficLimit') }} (GB) *</label>
+                    <input id="my-packages-plan-form-traffic-limit" v-model="planForm.trafficLimit" type="number" min="1" max="100000" step="1" class="input" required />
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.trafficSpeed') }} (Mbps) *</label>
-                    <input v-model.number="planForm.trafficLimitSpeed" type="number" min="1" max="10000" step="1" class="input" required />
+                    <label for="my-packages-plan-form-traffic-limit-speed" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.trafficSpeed') }} (Mbps) *</label>
+                    <input id="my-packages-plan-form-traffic-limit-speed" v-model.number="planForm.trafficLimitSpeed" type="number" min="1" max="10000" step="1" class="input" required />
                   </div>
                 </div>
               </div>
@@ -1337,24 +1338,24 @@ function getBillingCycleLabel(months: number): string {
                 <h4 class="text-sm font-medium mb-3 text-themed">{{ t('resources.plans.billingConfig') }}</h4>
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.price') }} (元)</label>
-                    <input v-model.number="planForm.price" type="number" min="0" :max="MAX_PACKAGE_PLAN_PRICE" step="0.01" class="input" />
+                    <label for="my-packages-plan-form-price" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.price') }} (元)</label>
+                    <input id="my-packages-plan-form-price" v-model.number="planForm.price" type="number" min="0" :max="MAX_PACKAGE_PLAN_PRICE" step="0.01" class="input" />
                     <p class="mt-1 text-xs text-themed-muted">{{ t('resources.plans.priceRangeHint', { max: MAX_PACKAGE_PLAN_PRICE.toFixed(2) }) }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">流量重置价格（元）</label>
-                    <input v-model.number="planForm.trafficResetPrice" type="number" min="0" :max="MAX_PACKAGE_PLAN_PRICE" step="0.01" class="input" placeholder="继承套餐默认" />
+                    <label for="my-packages-plan-form-traffic-reset-price" class="block text-xs font-medium text-themed-muted mb-1.5">流量重置价格（元）</label>
+                    <input id="my-packages-plan-form-traffic-reset-price" v-model.number="planForm.trafficResetPrice" type="number" min="0" :max="MAX_PACKAGE_PLAN_PRICE" step="0.01" class="input" placeholder="继承套餐默认" />
                     <p class="mt-1 text-xs text-themed-muted">单位:元(如填 5 表示 5 元)；留空继承套餐默认价，填写后覆盖。</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.billingCycle') }}</label>
-                    <select v-model.number="planForm.billingCycle" class="input">
+                    <label for="my-packages-plan-form-billing-cycle" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.billingCycle') }}</label>
+                    <select id="my-packages-plan-form-billing-cycle" v-model.number="planForm.billingCycle" class="input">
                       <option v-for="opt in billingCycleOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
                     </select>
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-themed-muted mb-1.5">SLA保证 (%)</label>
-                    <input v-model.number="planForm.slaGuarantee" type="number" min="1" max="100" step="0.01" class="input" placeholder="如 99.9" />
+                    <label for="my-packages-plan-form-sla-guarantee" class="block text-xs font-medium text-themed-muted mb-1.5">SLA保证 (%)</label>
+                    <input id="my-packages-plan-form-sla-guarantee" v-model.number="planForm.slaGuarantee" type="number" min="1" max="100" step="0.01" class="input" placeholder="如 99.9" />
                   </div>
                 </div>
               </div>
@@ -1384,8 +1385,8 @@ function getBillingCycleLabel(months: number): string {
                   </p>
                 </div>
                 <div class="min-w-0">
-                  <label class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.sortOrder') }}</label>
-                  <input v-model.number="planForm.sortOrder" type="number" min="0" class="input h-10 w-full text-center" />
+                  <label for="my-packages-plan-form-sort-order" class="block text-xs font-medium text-themed-muted mb-1.5">{{ t('resources.plans.sortOrder') }}</label>
+                  <input id="my-packages-plan-form-sort-order" v-model.number="planForm.sortOrder" type="number" min="0" class="input h-10 w-full text-center" />
                 </div>
               </div>
             </div>

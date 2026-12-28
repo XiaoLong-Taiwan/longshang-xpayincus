@@ -207,8 +207,8 @@ function closeAndGoBack() {
           <div class="modal-content" style="max-width: 72rem; width: 95%;">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.hosts.installScript') }}</h3>
-              <button class="text-themed-muted transition-colors hover:text-themed" @click="closeAndGoBack">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12" /></svg>
+              <button class="text-themed-muted transition-colors hover:text-themed" :aria-label="$t('common.close')" @click="closeAndGoBack">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
             <div class="modal-body space-y-5">

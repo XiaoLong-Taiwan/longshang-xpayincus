@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
@@ -7,6 +7,8 @@ import { useThemeStore } from '@/stores/theme'
 import { formatDate, formatBytes } from '@/utils/formatters'
 import RecoveryPoint from './instances/RecoveryPoint.vue'
 import type { Snapshot, SnapshotPolicy, CreateSnapshotRequest, UpdateSnapshotPolicyRequest } from '@/types/api'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 
@@ -377,20 +379,20 @@ function getIntervalLabel(minutes: number): string {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('snapshot.createModal.title') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showCreateModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showCreateModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
             <form class="modal-body" @submit.prevent="createSnapshot">
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('snapshot.createModal.name') }} <span class="text-error">{{ t('snapshot.createModal.nameRequired') }}</span></label>
-                <input v-model="createForm.name" type="text" class="input" :placeholder="t('snapshot.createModal.namePlaceholder')" required />
+                <label :for="fieldPrefix + '-create-form-name'" class="block text-xs text-themed-muted mb-1.5">{{ t('snapshot.createModal.name') }} <span class="text-error">{{ t('snapshot.createModal.nameRequired') }}</span></label>
+                <input :id="fieldPrefix + '-create-form-name'" v-model="createForm.name" type="text" class="input" :placeholder="t('snapshot.createModal.namePlaceholder')" required />
               </div>
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('snapshot.createModal.description') }}</label>
-                <input v-model="createForm.description" type="text" class="input" :placeholder="t('snapshot.createModal.descriptionPlaceholder')" />
+                <label :for="fieldPrefix + '-create-form-description'" class="block text-xs text-themed-muted mb-1.5">{{ t('snapshot.createModal.description') }}</label>
+                <input :id="fieldPrefix + '-create-form-description'" v-model="createForm.description" type="text" class="input" :placeholder="t('snapshot.createModal.descriptionPlaceholder')" />
               </div>
             </form>
             <div class="modal-footer">
@@ -412,8 +414,8 @@ function getIntervalLabel(minutes: number): string {
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('snapshot.policyModal.title') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showPolicyModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showPolicyModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -431,8 +433,8 @@ function getIntervalLabel(minutes: number): string {
 
               <div v-if="policyForm.enabled" class="space-y-4 pt-2">
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('snapshot.policyModal.interval') }}</label>
-	                  <select v-model="policyForm.intervalMinutes" class="input">
+                  <label :for="fieldPrefix + '-policy-form-interval-minutes'" class="block text-xs text-themed-muted mb-1.5">{{ t('snapshot.policyModal.interval') }}</label>
+	                  <select :id="fieldPrefix + '-policy-form-interval-minutes'" v-model="policyForm.intervalMinutes" class="input">
                     <option :value="10">{{ t('snapshot.policyModal.intervalOptions.min10') }}</option>
                     <option :value="60">{{ t('snapshot.policyModal.intervalOptions.hour1') }}</option>
                     <option :value="360">{{ t('snapshot.policyModal.intervalOptions.hour6') }}</option>

@@ -141,8 +141,8 @@ const totalPages = computed(() => Math.ceil(total.value / pageSize.value))
     <!-- 筛选栏 -->
     <div class="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
       <div class="flex items-center gap-2">
-        <label class="text-sm text-themed-muted">{{ $t('aff.filterStatus') }}:</label>
-        <select
+        <label for="aff-review-status-filter" class="text-sm text-themed-muted">{{ $t('aff.filterStatus') }}:</label>
+        <select id="aff-review-status-filter"
           v-model="statusFilter"
           class="input min-w-32 px-3 py-1.5 text-sm"
           @change="page = 1; loadWithdrawals()"
@@ -310,8 +310,8 @@ const totalPages = computed(() => Math.ceil(total.value / pageSize.value))
         <div class="modal-content max-w-md">
           <div class="modal-header">
             <h3 class="modal-title">{{ $t('aff.reject') }}</h3>
-            <button class="btn btn-ghost btn-sm rounded-full" @click="showRejectModal = false">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="btn btn-ghost btn-sm rounded-full" :aria-label="$t('common.close')" @click="showRejectModal = false">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -324,8 +324,8 @@ const totalPages = computed(() => Math.ceil(total.value / pageSize.value))
             </div>
             
             <div>
-              <label class="label text-sm mb-2">{{ $t('aff.rejectReason') }} *</label>
-              <textarea
+              <label for="aff-review-reject-reason" class="label text-sm mb-2">{{ $t('aff.rejectReason') }} *</label>
+              <textarea id="aff-review-reject-reason"
                 v-model="rejectReason"
                 class="input w-full h-24 resize-none"
                 :placeholder="$t('aff.rejectReasonPlaceholder')"

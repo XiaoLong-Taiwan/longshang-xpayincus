@@ -458,12 +458,13 @@ const canReassignIpv6 = computed(() => {
                   ? (themeStore.isDark ? 'bg-blue-600 border-blue-600' : 'bg-blue-500 border-blue-500')
                   : (themeStore.isDark ? 'border-gray-600 hover:border-gray-500' : 'border-gray-300 hover:border-gray-400')
               ]"
+              :aria-label="$t('instance.detail.network.selectAll')" :aria-pressed="isPartialSelect ? 'mixed' : isSelectAll"
               @click="toggleSelectAll"
             >
-              <svg v-if="isSelectAll" class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" v-if="isSelectAll" class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
               </svg>
-              <svg v-else-if="isPartialSelect" class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" v-else-if="isPartialSelect" class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 12h14" />
               </svg>
             </button>
@@ -506,9 +507,10 @@ const canReassignIpv6 = computed(() => {
                   ? (themeStore.isDark ? 'bg-blue-600 border-blue-600' : 'bg-blue-500 border-blue-500')
                   : (themeStore.isDark ? 'border-gray-600 hover:border-gray-500' : 'border-gray-300 hover:border-gray-400')
               ]"
+              :aria-label="$t('serviceUX.portSelect', { protocol: m.protocol.toUpperCase(), port: getPublicPort(m) })" :aria-pressed="selectedPorts.has(m.id)"
               @click="toggleSelect(m.id)"
             >
-              <svg v-if="selectedPorts.has(m.id)" class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" v-if="selectedPorts.has(m.id)" class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
               </svg>
             </button>
@@ -547,9 +549,10 @@ const canReassignIpv6 = computed(() => {
           <button
             v-if="canMutateNetwork"
             class="text-xs text-gray-500 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100 ml-2 flex-shrink-0"
+            :aria-label="$t('serviceUX.portDelete', { protocol: m.protocol.toUpperCase(), port: getPublicPort(m) })"
             @click="emit('delete-port', m.id)"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
           </button>

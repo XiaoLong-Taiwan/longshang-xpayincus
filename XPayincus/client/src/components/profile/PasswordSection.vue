@@ -119,9 +119,9 @@ async function onVerificationSuccess(): Promise<void> {
     <h2 class="nimbus-section-title mb-5">{{ $t('profile.password.title') }}</h2>
     <form class="space-y-4" @submit.prevent="updatePassword">
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.password.current') }}</label>
+        <label for="profile-current-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.password.current') }}</label>
         <input 
-          v-model="passwordForm.currentPassword" 
+          id="profile-current-password" :aria-describedby="passwordError ? 'profile-password-error' : undefined" v-model="passwordForm.currentPassword"
           type="password" 
           class="input" 
           :placeholder="$t('profile.password.currentPlaceholder')"
@@ -129,9 +129,9 @@ async function onVerificationSuccess(): Promise<void> {
         />
       </div>
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.password.new') }}</label>
+        <label for="profile-new-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.password.new') }}</label>
         <input 
-          v-model="passwordForm.newPassword" 
+          id="profile-new-password" :aria-describedby="passwordError ? 'profile-password-error' : undefined" v-model="passwordForm.newPassword"
           type="password" 
           class="input" 
           :placeholder="$t('profile.password.newPlaceholder')"
@@ -139,9 +139,9 @@ async function onVerificationSuccess(): Promise<void> {
         />
       </div>
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.password.confirm') }}</label>
+        <label for="profile-confirm-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.password.confirm') }}</label>
         <input 
-          v-model="passwordForm.confirmPassword" 
+          id="profile-confirm-password" :aria-describedby="passwordError ? 'profile-password-error' : undefined" v-model="passwordForm.confirmPassword"
           type="password" 
           class="input" 
           :placeholder="$t('profile.password.confirmPlaceholder')"
@@ -149,7 +149,7 @@ async function onVerificationSuccess(): Promise<void> {
         />
       </div>
       
-      <div v-if="passwordError" class="text-sm text-red-500">{{ passwordError }}</div>
+      <div v-if="passwordError" id="profile-password-error" role="alert" class="text-sm text-red-500">{{ passwordError }}</div>
       <div v-if="passwordSuccess" class="text-sm text-green-500">{{ $t('profile.password.updated') }}</div>
       
       <button

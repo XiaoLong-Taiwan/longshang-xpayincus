@@ -1979,9 +1979,8 @@ function copyToClipboard(text: string) {
                 <!-- 实例类型图标 -->
                 <td class="p-2 align-top">
                   <span 
-                    class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium cursor-pointer"
+                    class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium"
                     :class="inst.instanceTypeLabel === 'PRIME' ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300' : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'"
-                    @click="router.push(instanceDetailPath(inst.id))"
                   >
                     <svg v-if="inst.instanceTypeLabel === 'PRIME'" class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                       <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
@@ -1996,19 +1995,18 @@ function copyToClipboard(text: string) {
                 <td class="p-2 align-top">
                   <div class="flex flex-col gap-0.5">
                     <span 
-                      class="text-themed hover:text-themed-secondary cursor-pointer font-mono text-xs"
-                      @click="router.push(instanceDetailPath(inst.id))"
+                      class="text-themed font-mono text-xs"
                     >#{{ inst.id }}</span>
                     <span class="text-themed-muted font-mono text-xs" :title="inst.incusId">{{ inst.incusId?.slice(0, 8) }}</span>
                   </div>
                 </td>
                 <!-- 实例名 -->
                 <td class="p-2 align-top">
-                  <span 
+                  <RouterLink
                     class="block truncate text-themed font-medium hover:text-themed cursor-pointer"
                     :title="inst.name"
-                    @click="router.push(instanceDetailPath(inst.id))"
-                  >{{ inst.name }}</span>
+                    :to="instanceDetailPath(inst.id)"
+                  >{{ inst.name }}</RouterLink>
                 </td>
                 <!-- 状态 -->
                 <td class="p-2 align-top">
@@ -2403,11 +2401,11 @@ function copyToClipboard(text: string) {
                   <span :class="['badge max-w-full !whitespace-normal text-center', getRechargeStatusBadge(rec.status)]">{{ $t(`admin.billing.rechargeStatus.${rec.status}`) }}</span>
                 </td>
                 <td class="p-2 font-mono text-xs text-themed-muted [overflow-wrap:anywhere]" :title="rec.tradeNo || ''">
-                  <span
-                    v-if="rec.tradeNo"
-                    class="cursor-pointer hover:text-themed"
+                  <button
+                    v-if="rec.tradeNo" type="button" :aria-label="$t('common.copy') + ' · ' + rec.tradeNo"
+                    class="max-w-full text-left hover:text-themed [overflow-wrap:anywhere]"
                     @click="copyToClipboard(rec.tradeNo)"
-                  >{{ rec.tradeNo }}</span>
+                  >{{ rec.tradeNo }}</button>
                   <span v-else>-</span>
                 </td>
                 <td class="p-2 text-themed-muted">{{ formatDate(rec.createdAt) }}</td>
@@ -2682,24 +2680,24 @@ function copyToClipboard(text: string) {
             <!-- 封停/解封 -->
             <template v-if="actionType === 'suspend'">
               <div>
-                <label class="label">{{ $t('admin.billing.reason') }}</label>
-                <textarea v-model="actionForm.reason" class="input w-full" rows="3" :placeholder="$t('admin.billing.reasonPlaceholder')"></textarea>
+                <label for="billing-action-form-reason" class="label">{{ $t('admin.billing.reason') }}</label>
+                <textarea id="billing-action-form-reason" v-model="actionForm.reason" class="input w-full" rows="3" :placeholder="$t('admin.billing.reasonPlaceholder')"></textarea>
               </div>
             </template>
 
             <!-- 延期 -->
             <template v-if="actionType === 'extend'">
               <div>
-                <label class="label">{{ $t('admin.billing.extendDays') }}</label>
-                <input v-model.number="actionForm.days" type="number" class="input w-full" min="1" max="365" />
+                <label for="billing-action-form-days" class="label">{{ $t('admin.billing.extendDays') }}</label>
+                <input id="billing-action-form-days" v-model.number="actionForm.days" type="number" class="input w-full" min="1" max="365" />
               </div>
               <label class="flex items-center gap-2">
                 <input v-model="actionForm.freeExtend" type="checkbox" class="checkbox" />
                 {{ $t('admin.billing.freeExtend') }}
               </label>
               <div>
-                <label class="label">{{ $t('admin.billing.reason') }}</label>
-                <input v-model="actionForm.reason" type="text" class="input w-full" />
+                <label for="billing-action-form-reason-2" class="label">{{ $t('admin.billing.reason') }}</label>
+                <input id="billing-action-form-reason-2" v-model="actionForm.reason" type="text" class="input w-full" />
               </div>
             </template>
 
@@ -2724,8 +2722,8 @@ function copyToClipboard(text: string) {
                 </div>
               </div>
               <div>
-                <label class="label">{{ $t('admin.billing.reason') }} *</label>
-                <textarea v-model="actionForm.reason" class="input w-full" rows="3" :placeholder="$t('admin.billing.deleteRefundReasonPlaceholder')"></textarea>
+                <label for="billing-action-form-reason-3" class="label">{{ $t('admin.billing.reason') }} *</label>
+                <textarea id="billing-action-form-reason-3" v-model="actionForm.reason" class="input w-full" rows="3" :placeholder="$t('admin.billing.deleteRefundReasonPlaceholder')"></textarea>
               </div>
             </template>
 
@@ -2737,8 +2735,8 @@ function copyToClipboard(text: string) {
                 </p>
               </div>
               <div>
-                <label class="label">{{ $t('admin.billing.affCodeLabel') }} *</label>
-                <input 
+                <label for="billing-action-form-aff-code" class="label">{{ $t('admin.billing.affCodeLabel') }} *</label>
+                <input id="billing-action-form-aff-code"
                   v-model="actionForm.affCode" 
                   type="text" 
                   class="input w-full uppercase" 

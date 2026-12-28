@@ -114,7 +114,7 @@ function getPackageCountLabel(count: number): string {
                 ? 'border-gray-700 text-gray-300 hover:border-gray-500 hover:bg-gray-800'
                 : 'border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-gray-50')
           ]"
-          @click="selectRegion(null)"
+          :aria-pressed="isAllSelected" @click="selectRegion(null)"
         >
           <svg class="w-4 h-4 shrink-0 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -141,7 +141,7 @@ function getPackageCountLabel(count: number): string {
                 ? 'border-gray-700 text-gray-300 hover:border-gray-500 hover:bg-gray-800'
                 : 'border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-gray-50')
           ]"
-          @click="selectRegion(region.code)"
+          :aria-pressed="selectedRegion === region.code" @click="selectRegion(region.code)"
         >
           <FlagIcon :code="region.code" size="sm" class="shrink-0" />
           <span class="truncate">{{ getRegionLabel(region.code) }}</span>
@@ -157,7 +157,7 @@ function getPackageCountLabel(count: number): string {
       <!-- 桌面端：原始大卡片样式（sm 及以上显示） -->
       <div class="hidden sm:grid sm:grid-cols-3 sm:gap-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
         <!-- "全部"选项 -->
-        <div
+        <button type="button" :aria-pressed="isAllSelected"
           :class="[
             'relative p-4 rounded-xl border-2 cursor-pointer transition-all text-center group',
             isAllSelected
@@ -170,27 +170,27 @@ function getPackageCountLabel(count: number): string {
           ]"
           @click="selectRegion(null)"
         >
-          <div v-if="isAllSelected" class="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center" :class="themeStore.isDark ? 'bg-white' : 'bg-gray-900'">
+          <span v-if="isAllSelected" class="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center" :class="themeStore.isDark ? 'bg-white' : 'bg-gray-900'">
             <svg class="w-3 h-3" :class="themeStore.isDark ? 'text-gray-900' : 'text-white'" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
             </svg>
-          </div>
-          <div class="w-10 h-10 mx-auto mb-2 rounded-full flex items-center justify-center" :class="themeStore.isDark ? 'bg-blue-500/20' : 'bg-blue-100'">
+          </span>
+          <span class="w-10 h-10 mx-auto mb-2 rounded-full flex items-center justify-center" :class="themeStore.isDark ? 'bg-blue-500/20' : 'bg-blue-100'">
             <svg class="w-5 h-5" :class="themeStore.isDark ? 'text-blue-400' : 'text-blue-600'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-          </div>
-          <div class="font-medium text-sm mb-1" :class="themeStore.isDark ? 'text-gray-100' : 'text-gray-900'">
+          </span>
+          <span class="block font-medium text-sm mb-1" :class="themeStore.isDark ? 'text-gray-100' : 'text-gray-900'">
             {{ t('instance.selector.allRegions') }}
-          </div>
-          <div class="w-8 h-px mx-auto my-2" :class="themeStore.isDark ? 'bg-gray-700' : 'bg-gray-200'"></div>
-          <div class="text-xs" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">
+          </span>
+          <span class="block w-8 h-px mx-auto my-2" :class="themeStore.isDark ? 'bg-gray-700' : 'bg-gray-200'"></span>
+          <span class="block text-xs" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">
             {{ getPackageCountLabel(totalPackageCount) }}
-          </div>
-        </div>
+          </span>
+        </button>
 
         <!-- 各国家/地区 -->
-        <div
+        <button type="button" :aria-pressed="selectedRegion === region.code"
           v-for="region in regions"
           :key="'d-' + region.code"
           :class="[
@@ -205,22 +205,22 @@ function getPackageCountLabel(count: number): string {
           ]"
           @click="selectRegion(region.code)"
         >
-          <div v-if="selectedRegion === region.code" class="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center" :class="themeStore.isDark ? 'bg-white' : 'bg-gray-900'">
+          <span v-if="selectedRegion === region.code" class="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center" :class="themeStore.isDark ? 'bg-white' : 'bg-gray-900'">
             <svg class="w-3 h-3" :class="themeStore.isDark ? 'text-gray-900' : 'text-white'" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
             </svg>
-          </div>
-          <div class="w-10 h-10 mx-auto mb-2 rounded-lg overflow-hidden flex items-center justify-center bg-gray-100 dark:bg-gray-800">
+          </span>
+          <span class="w-10 h-10 mx-auto mb-2 rounded-lg overflow-hidden flex items-center justify-center bg-gray-100 dark:bg-gray-800">
             <FlagIcon :code="region.code" size="lg" />
-          </div>
-          <div class="font-medium text-sm mb-1" :class="themeStore.isDark ? 'text-gray-100' : 'text-gray-900'">
+          </span>
+          <span class="block font-medium text-sm mb-1" :class="themeStore.isDark ? 'text-gray-100' : 'text-gray-900'">
             {{ getRegionLabel(region.code) }}
-          </div>
-          <div class="w-8 h-px mx-auto my-2" :class="themeStore.isDark ? 'bg-gray-700' : 'bg-gray-200'"></div>
-          <div class="text-xs" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">
+          </span>
+          <span class="block w-8 h-px mx-auto my-2" :class="themeStore.isDark ? 'bg-gray-700' : 'bg-gray-200'"></span>
+          <span class="block text-xs" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">
             {{ getPackageCountLabel(region.packageCount) }}
-          </div>
-        </div>
+          </span>
+        </button>
       </div>
     </template>
   </div>

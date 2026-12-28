@@ -590,8 +590,8 @@ function formatDate(value: string): string {
         <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div>
-              <label class="block text-sm font-medium text-themed mb-2">{{ t('admin.hosting.zones.name') }}</label>
-              <input
+              <label for="hosting-zone-form-name" class="block text-sm font-medium text-themed mb-2">{{ t('admin.hosting.zones.name') }}</label>
+              <input id="hosting-zone-form-name"
                 v-model="zoneForm.name"
                 type="text"
                 maxlength="40"
@@ -601,8 +601,8 @@ function formatDate(value: string): string {
             </div>
 
             <div>
-              <label class="block text-sm font-medium text-themed mb-2">{{ t('admin.hosting.zones.logo') }}</label>
-              <input
+              <label for="hosting-zone-form-logo-url" class="block text-sm font-medium text-themed mb-2">{{ t('admin.hosting.zones.logo') }}</label>
+              <input id="hosting-zone-form-logo-url"
                 v-model.trim="zoneForm.logoUrl"
                 type="url"
                 maxlength="2048"

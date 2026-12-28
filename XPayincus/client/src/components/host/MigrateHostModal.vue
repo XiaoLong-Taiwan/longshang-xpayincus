@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import { useToast } from '@/stores/toast'
@@ -8,6 +8,8 @@ import { useAuthStore } from '@/stores/auth'
 import ListPagination from '@/components/ListPagination.vue'
 import DistroIcon from '@/components/icons/DistroIcon.vue'
 import type { SystemImage } from '@/types/api'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const themeStore = useThemeStore()
@@ -291,8 +293,8 @@ watch(() => props.visible, (val) => {
           <!-- 标题栏 -->
           <div class="modal-header">
             <h3 class="modal-title">{{ t('host.migrate.title') }}</h3>
-            <button class="text-themed-muted hover:text-themed" :disabled="isSubmitting" @click="closeModal">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="text-themed-muted hover:text-themed" :disabled="isSubmitting" :aria-label="$t('common.close')" @click="closeModal">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -374,10 +376,10 @@ watch(() => props.visible, (val) => {
               </div>
               <!-- 目标节点选择 -->
               <div>
-                <label class="block text-sm font-medium text-themed-secondary mb-2">
+                <label :for="fieldPrefix + '-target-host-id'" class="block text-sm font-medium text-themed-secondary mb-2">
                   {{ t('host.migrate.targetNode') }}
                 </label>
-                <select
+                <select :id="fieldPrefix + '-target-host-id'"
                   v-model="targetHostId"
                   class="input w-full"
                   :disabled="loadingHosts"
@@ -399,10 +401,10 @@ watch(() => props.visible, (val) => {
 
               <!-- 目标系统选择 -->
               <div v-if="targetHostId">
-                <label class="block text-sm font-medium text-themed-secondary mb-2">
+                <label :for="fieldPrefix + '-target-image'" class="block text-sm font-medium text-themed-secondary mb-2">
                   {{ t('host.migrate.targetImage') }} <span class="text-red-500">*</span>
                 </label>
-                <select
+                <select :id="fieldPrefix + '-target-image'"
                   v-model="targetImage"
                   class="input w-full"
                   :disabled="loadingImages || images.length === 0"
@@ -434,10 +436,10 @@ watch(() => props.visible, (val) => {
 
               <!-- 目标方案选择（付费实例必选） -->
               <div v-if="hasPaidInstances && targetHostId">
-                <label class="block text-sm font-medium text-themed-secondary mb-2">
+                <label :for="fieldPrefix + '-target-plan-id'" class="block text-sm font-medium text-themed-secondary mb-2">
                   {{ t('host.migrate.targetPlan') }} <span class="text-red-500">*</span>
                 </label>
-                <select
+                <select :id="fieldPrefix + '-target-plan-id'"
                   v-model="targetPlanId"
                   class="input w-full"
                   :disabled="loadingPlans || plans.length === 0"

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, computed, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import { useToast } from '@/stores/toast'
 import api from '@/api'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const themeStore = useThemeStore()
@@ -428,9 +430,10 @@ async function submitEdit() {
             <!-- 编辑按钮 -->
             <button
               class="btn-secondary btn-sm"
+              :aria-label="$t('common.edit') + ' · ' + pool.name"
               @click="openEditModal(pool)"
             >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
             </button>
@@ -438,13 +441,14 @@ async function submitEdit() {
             <button
               class="btn-danger btn-sm"
               :disabled="deleting === pool.name || pool.usedBy > 0"
+              :aria-label="$t('common.delete') + ' · ' + pool.name"
               @click="deletePool(pool.name)"
             >
-              <svg v-if="deleting === pool.name" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <svg aria-hidden="true" v-if="deleting === pool.name" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
               </svg>
-              <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
             </button>
@@ -461,8 +465,8 @@ async function submitEdit() {
           <div class="modal-content max-w-lg">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.hosts.storage.createTitle') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showCreateModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showCreateModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -504,8 +508,8 @@ async function submitEdit() {
 
               <!-- 名称 -->
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.poolName') }}</label>
-                <input
+                <label :for="fieldPrefix + '-name'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.poolName') }}</label>
+                <input :id="fieldPrefix + '-name'"
                   v-model="form.name"
                   type="text"
                   class="input"
@@ -519,8 +523,8 @@ async function submitEdit() {
               <template v-if="createMode === 'import'">
                 <!-- 驱动类型 -->
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.driver') }}</label>
-                  <select v-model="importDriver" class="input">
+                  <label :for="fieldPrefix + '-import-driver'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.driver') }}</label>
+                  <select :id="fieldPrefix + '-import-driver'" v-model="importDriver" class="input">
                     <option v-for="opt in driverOptions" :key="opt.value" :value="opt.value">
                       {{ opt.label }}
                     </option>
@@ -529,14 +533,14 @@ async function submitEdit() {
 
                 <!-- 底层存储源 -->
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">
+                  <label :for="fieldPrefix + '-import-source'" class="block text-xs text-themed-muted mb-1.5">
                     {{ importDriver === 'zfs' ? t('admin.hosts.storage.importZfsSource') :
                       importDriver === 'lvm' ? t('admin.hosts.storage.importLvmSource') :
                       importDriver === 'btrfs' ? t('admin.hosts.storage.importBtrfsSource') :
                       t('admin.hosts.storage.importDirSource') }}
                     <span v-if="importDriver === 'btrfs' || importDriver === 'dir'" class="text-red-500">*</span>
                   </label>
-                  <input
+                  <input :id="fieldPrefix + '-import-source'"
                     v-model="importSource"
                     type="text"
                     class="input"
@@ -558,8 +562,8 @@ async function submitEdit() {
               <template v-if="createMode === 'create'">
                 <!-- 驱动类型 -->
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.driver') }}</label>
-                  <select v-model="form.driver" class="input">
+                  <label :for="fieldPrefix + '-driver'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.driver') }}</label>
+                  <select :id="fieldPrefix + '-driver'" v-model="form.driver" class="input">
                     <option v-for="opt in driverOptions" :key="opt.value" :value="opt.value">
                       {{ opt.label }}
                     </option>
@@ -574,8 +578,8 @@ async function submitEdit() {
                     <label for="useLoop" class="text-sm text-themed">{{ t('admin.hosts.storage.useLoop') }}</label>
                   </div>
                   <div v-if="!useLoop">
-                    <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.source') }}</label>
-                    <input v-model="form.source" type="text" class="input" placeholder="/dev/disk/by-id/nvme-xxx" />
+                    <label :for="fieldPrefix + '-source'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.source') }}</label>
+                    <input :id="fieldPrefix + '-source'" v-model="form.source" type="text" class="input" placeholder="/dev/disk/by-id/nvme-xxx" />
                     <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.storage.zfsSourceHint') }}</p>
                   </div>
                   <div v-else>
@@ -595,8 +599,8 @@ async function submitEdit() {
                     <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.storage.loopSizeHint') }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.zfsPoolName') }}</label>
-                    <input v-model="form.zfsPoolName" type="text" class="input" placeholder="incus-pool" />
+                    <label :for="fieldPrefix + '-zfs-pool-name'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.zfsPoolName') }}</label>
+                    <input :id="fieldPrefix + '-zfs-pool-name'" v-model="form.zfsPoolName" type="text" class="input" placeholder="incus-pool" />
                     <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.storage.zfsPoolNameHint') }}</p>
                   </div>
                 </template>
@@ -608,8 +612,8 @@ async function submitEdit() {
                     <label for="useLoopLvm" class="text-sm text-themed">{{ t('admin.hosts.storage.useLoop') }}</label>
                   </div>
                   <div v-if="!useLoop">
-                    <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.source') }}</label>
-                    <input v-model="form.source" type="text" class="input" placeholder="/dev/sdb" />
+                    <label :for="fieldPrefix + '-source-2'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.source') }}</label>
+                    <input :id="fieldPrefix + '-source-2'" v-model="form.source" type="text" class="input" placeholder="/dev/sdb" />
                     <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.storage.lvmSourceHint') }}</p>
                   </div>
                   <div v-else>
@@ -629,8 +633,8 @@ async function submitEdit() {
                     <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.storage.loopSizeHint') }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.lvmVgName') }}</label>
-                    <input v-model="form.lvmVgName" type="text" class="input" placeholder="incus-vg" />
+                    <label :for="fieldPrefix + '-lvm-vg-name'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.lvmVgName') }}</label>
+                    <input :id="fieldPrefix + '-lvm-vg-name'" v-model="form.lvmVgName" type="text" class="input" placeholder="incus-vg" />
                   </div>
                   <div class="flex items-center gap-2">
                     <input id="lvmUseThinpool" v-model="form.lvmUseThinpool" type="checkbox" class="checkbox" />
@@ -646,8 +650,8 @@ async function submitEdit() {
                     <label for="useLoopBtrfs" class="text-sm text-themed">{{ t('admin.hosts.storage.useLoop') }}</label>
                   </div>
                   <div v-if="!useLoop">
-                    <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.source') }}</label>
-                    <input v-model="form.source" type="text" class="input" placeholder="/dev/sdb" />
+                    <label :for="fieldPrefix + '-source-3'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.source') }}</label>
+                    <input :id="fieldPrefix + '-source-3'" v-model="form.source" type="text" class="input" placeholder="/dev/sdb" />
                     <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.storage.btrfsSourceHint') }}</p>
                   </div>
                   <div v-else>
@@ -671,8 +675,8 @@ async function submitEdit() {
                 <!-- DIR 配置 -->
                 <template v-if="form.driver === 'dir'">
                   <div>
-                    <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.dirPath') }}</label>
-                    <input v-model="form.source" type="text" class="input" placeholder="/mnt/data/incus-storage" />
+                    <label :for="fieldPrefix + '-source-4'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.dirPath') }}</label>
+                    <input :id="fieldPrefix + '-source-4'" v-model="form.source" type="text" class="input" placeholder="/mnt/data/incus-storage" />
                     <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.storage.dirPathHint') }}</p>
                   </div>
                 </template>
@@ -697,8 +701,8 @@ async function submitEdit() {
 
               <!-- 描述 -->
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.description') }}</label>
-                <input v-model="form.description" type="text" class="input" :placeholder="t('common.notSet')" />
+                <label :for="fieldPrefix + '-description'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.description') }}</label>
+                <input :id="fieldPrefix + '-description'" v-model="form.description" type="text" class="input" :placeholder="t('common.notSet')" />
               </div>
             </div>
 
@@ -725,8 +729,8 @@ async function submitEdit() {
           <div class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.hosts.storage.editTitle') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showEditModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showEditModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -735,20 +739,20 @@ async function submitEdit() {
             <div class="modal-body space-y-4">
               <!-- 存储池名称（只读） -->
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.poolName') }}</label>
-                <input :value="editForm.name" type="text" class="input" disabled />
+                <label :for="fieldPrefix + '-edit-name'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.poolName') }}</label>
+                <input :id="fieldPrefix + '-edit-name'" :value="editForm.name" type="text" class="input" disabled />
               </div>
 
               <!-- 驱动类型（只读） -->
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.driver') }}</label>
-                <input :value="editForm.driver.toUpperCase()" type="text" class="input" disabled />
+                <label :for="fieldPrefix + '-edit-driver'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.driver') }}</label>
+                <input :id="fieldPrefix + '-edit-driver'" :value="editForm.driver.toUpperCase()" type="text" class="input" disabled />
               </div>
 
               <!-- 当前大小 -->
               <div v-if="editForm.currentSize">
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.currentSize') }}</label>
-                <input :value="editForm.currentSize" type="text" class="input" disabled />
+                <label :for="fieldPrefix + '-edit-current-size'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.currentSize') }}</label>
+                <input :id="fieldPrefix + '-edit-current-size'" :value="editForm.currentSize" type="text" class="input" disabled />
               </div>
 
               <!-- 新大小（扩容） -->
@@ -771,8 +775,8 @@ async function submitEdit() {
 
               <!-- 描述 -->
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.description') }}</label>
-                <input v-model="editForm.description" type="text" class="input" :placeholder="t('common.notSet')" />
+                <label :for="fieldPrefix + '-edit-form-description'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.storage.description') }}</label>
+                <input :id="fieldPrefix + '-edit-form-description'" v-model="editForm.description" type="text" class="input" :placeholder="t('common.notSet')" />
               </div>
               
               <!-- 存储用途 -->

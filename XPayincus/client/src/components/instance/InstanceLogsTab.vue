@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import type { Log } from '@/types/api'
+
+const fieldPrefix = useId()
 
 const props = defineProps<{
   instanceId: number
@@ -160,9 +162,9 @@ onMounted(async () => {
       <div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
         <!-- Search -->
         <div class="flex-1">
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('logs.search') }}</label>
+          <label :for="fieldPrefix + '-search-query'" class="block text-xs text-themed-muted mb-1.5">{{ $t('logs.search') }}</label>
           <div class="flex gap-2">
-            <input 
+            <input :id="fieldPrefix + '-search-query'"
               v-model="searchQuery" 
               type="text"
               class="input flex-1 text-sm" 
@@ -296,9 +298,10 @@ onMounted(async () => {
                   ? 'hover:bg-gray-800 text-gray-400' 
                   : 'hover:bg-gray-100 text-gray-600'
             ]"
+            :aria-label="$t('common.prevPage')"
             @click="page = Math.max(1, page - 1); loadLogs(true)"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
@@ -320,9 +323,10 @@ onMounted(async () => {
                   ? 'hover:bg-gray-800 text-gray-400' 
                   : 'hover:bg-gray-100 text-gray-600'
             ]"
+            :aria-label="$t('common.nextPage')"
             @click="page = Math.min(totalPages, page + 1); loadLogs(true)"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
             </svg>
           </button>
@@ -399,18 +403,20 @@ onMounted(async () => {
             <button
               :disabled="page === 1 || refreshing"
               class="btn-secondary btn-sm px-3"
+              :aria-label="$t('common.prevPage')"
               @click="page = Math.max(1, page - 1); loadLogs(true)"
             >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
               </svg>
             </button>
             <button
               :disabled="page === totalPages || refreshing"
               class="btn-secondary btn-sm px-3"
+              :aria-label="$t('common.nextPage')"
               @click="page = Math.min(totalPages, page + 1); loadLogs(true)"
             >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
             </button>

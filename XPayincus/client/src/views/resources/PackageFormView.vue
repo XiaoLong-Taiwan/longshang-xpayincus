@@ -843,9 +843,10 @@ function goBack(): void {
       <div class="flex items-center gap-4">
         <button
           class="p-2 rounded-lg transition-colors hover:bg-themed-hover"
+          :aria-label="$t('common.back')"
           @click="goBack"
         >
-          <svg class="w-5 h-5 icon-themed" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg aria-hidden="true" class="w-5 h-5 icon-themed" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
@@ -887,12 +888,12 @@ function goBack(): void {
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="md:col-span-2">
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('admin.packages.name') }} *</label>
-            <input v-model="form.name" data-field="name" :aria-invalid="errorField === 'name'" :aria-describedby="errorField === 'name' ? 'package-error' : undefined" type="text" class="input" required />
+            <label for="package-form-name" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('admin.packages.name') }} *</label>
+            <input id="package-form-name" v-model="form.name" data-field="name" :aria-invalid="errorField === 'name'" :aria-describedby="errorField === 'name' ? 'package-error' : undefined" type="text" class="input" required />
           </div>
           <div class="md:col-span-2">
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('admin.packages.descLabel') }}</label>
-            <input v-model="form.description" data-field="description" :aria-invalid="errorField === 'description'" :aria-describedby="errorField === 'description' ? 'package-error' : undefined" type="text" class="input" />
+            <label for="package-form-description" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('admin.packages.descLabel') }}</label>
+            <input id="package-form-description" v-model="form.description" data-field="description" :aria-invalid="errorField === 'description'" :aria-describedby="errorField === 'description' ? 'package-error' : undefined" type="text" class="input" />
             <p class="text-xs text-amber-600 dark:text-amber-400 mt-1">{{ t('common.noIncudalHint') }}</p>
           </div>
           <div v-if="!isEditMode" class="md:col-span-2">
@@ -955,8 +956,8 @@ function goBack(): void {
             </div>
           </div>
           <div class="md:col-span-2">
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.networkMode') }} *</label>
-            <select v-model="form.networkMode" class="input">
+            <label for="package-form-network-mode" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.networkMode') }} *</label>
+            <select id="package-form-network-mode" v-model="form.networkMode" class="input">
               <option v-for="mode in availableNetworkModes" :key="mode.value" :value="mode.value">{{ t(mode.labelKey) }}</option>
             </select>
           </div>
@@ -1163,8 +1164,8 @@ function goBack(): void {
                   {{ t('packageForm.hints.noSystemStoragePools') }}
                 </p>
                 <div class="mt-3">
-                  <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.hostTrafficMultiplier') }}</label>
-                  <input
+                  <label :for="'package-form-traffic-multiplier-' + host.id" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.hostTrafficMultiplier') }}</label>
+                  <input :id="'package-form-traffic-multiplier-' + host.id"
                     v-model.number="form.hostTrafficMultipliers[String(host.id)]"
                     type="number"
                     class="input w-full font-mono tabular-nums"
@@ -1216,8 +1217,8 @@ function goBack(): void {
                   {{ t('packageForm.hints.noSystemStoragePools') }}
                 </p>
                 <div class="mt-3">
-                  <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.hostTrafficMultiplier') }}</label>
-                  <input
+                  <label :for="'package-form-traffic-multiplier-2-' + hostId" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.hostTrafficMultiplier') }}</label>
+                  <input :id="'package-form-traffic-multiplier-2-' + hostId"
                     v-model.number="form.hostTrafficMultipliers[String(hostId)]"
                     type="number"
                     class="input w-full font-mono tabular-nums"
@@ -1254,29 +1255,29 @@ function goBack(): void {
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">
+            <label for="package-form-cpu-max" class="block text-sm font-medium text-themed-secondary mb-1.5">
               {{ t('admin.packages.cpu') }} (%)
               <span class="text-themed-muted font-normal">- {{ t('admin.packages.instanceMaxLimit') }}</span>
             </label>
-            <input v-model.number="form.cpuMax" type="number" class="input font-mono tabular-nums" min="15" max="10000" step="5" />
+            <input id="package-form-cpu-max" v-model.number="form.cpuMax" type="number" class="input font-mono tabular-nums" min="15" max="10000" step="5" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">
+            <label for="package-form-memory-max" class="block text-sm font-medium text-themed-secondary mb-1.5">
               {{ t('admin.packages.memory') }} (MB)
               <span class="text-themed-muted font-normal">- {{ t('admin.packages.instanceMaxLimit') }}</span>
             </label>
-            <input v-model.number="form.memoryMax" type="number" class="input font-mono tabular-nums" min="128" step="64" />
+            <input id="package-form-memory-max" v-model.number="form.memoryMax" type="number" class="input font-mono tabular-nums" min="128" step="64" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">
+            <label for="package-form-disk-max" class="block text-sm font-medium text-themed-secondary mb-1.5">
               {{ t('admin.packages.disk') }} (MB)
               <span class="text-themed-muted font-normal">- {{ t('admin.packages.instanceMaxLimit') }}</span>
             </label>
-            <input v-model.number="form.diskMax" type="number" class="input font-mono tabular-nums" min="512" step="1024" />
+            <input id="package-form-disk-max" v-model.number="form.diskMax" type="number" class="input font-mono tabular-nums" min="512" step="1024" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('admin.packages.trafficLimit') }} (GB)</label>
-            <input
+            <label for="package-form-monthly-traffic-limit-gb" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('admin.packages.trafficLimit') }} (GB)</label>
+            <input id="package-form-monthly-traffic-limit-gb"
               v-model="form.monthlyTrafficLimitGB"
               type="text"
               class="input font-mono tabular-nums"
@@ -1284,8 +1285,8 @@ function goBack(): void {
             />
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('opsUX.resetPrice') }}</label>
-            <input
+            <label for="package-form-traffic-reset-price" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('opsUX.resetPrice') }}</label>
+            <input id="package-form-traffic-reset-price"
               v-model.number="form.trafficResetPrice" data-field="trafficResetPrice" :aria-invalid="errorField === 'trafficResetPrice'" :aria-describedby="errorField === 'trafficResetPrice' ? 'package-error' : undefined"
               type="number"
               class="input font-mono tabular-nums"
@@ -1313,13 +1314,13 @@ function goBack(): void {
         </div>
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.portLimit') }}</label>
-            <input v-model.number="form.portLimit" data-field="portLimit" :aria-invalid="errorField === 'portLimit'" :aria-describedby="errorField === 'portLimit' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="1" max="1000" />
+            <label for="package-form-port-limit" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.portLimit') }}</label>
+            <input id="package-form-port-limit" v-model.number="form.portLimit" data-field="portLimit" :aria-invalid="errorField === 'portLimit'" :aria-describedby="errorField === 'portLimit' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="1" max="1000" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.portLimit') }}</p>
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.snapshotLimit') }}</label>
-            <input v-model.number="form.snapshotLimit" type="number" class="input font-mono tabular-nums" min="0" max="1000" />
+            <label for="package-form-snapshot-limit" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.snapshotLimit') }}</label>
+            <input id="package-form-snapshot-limit" v-model.number="form.snapshotLimit" type="number" class="input font-mono tabular-nums" min="0" max="1000" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.snapshotLimit') }}</p>
           </div>
         </div>
@@ -1394,12 +1395,12 @@ function goBack(): void {
         <!-- IOPS fields -->
         <div v-if="form.ioLimitMode === 'iops'" class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.limitsReadIops') }}</label>
-            <input v-model.number="form.limitsReadIops" type="number" class="input font-mono tabular-nums" min="0" />
+            <label for="package-form-limits-read-iops" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.limitsReadIops') }}</label>
+            <input id="package-form-limits-read-iops" v-model.number="form.limitsReadIops" type="number" class="input font-mono tabular-nums" min="0" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.limitsWriteIops') }}</label>
-            <input v-model.number="form.limitsWriteIops" type="number" class="input font-mono tabular-nums" min="0" />
+            <label for="package-form-limits-write-iops" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.limitsWriteIops') }}</label>
+            <input id="package-form-limits-write-iops" v-model.number="form.limitsWriteIops" type="number" class="input font-mono tabular-nums" min="0" />
           </div>
         </div>
       </section>
@@ -1448,15 +1449,15 @@ function goBack(): void {
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.limitsProcesses') }}</label>
-            <input v-model.number="form.limitsProcesses" type="number" class="input font-mono tabular-nums" min="1" />
+            <label for="package-form-limits-processes" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.limitsProcesses') }}</label>
+            <input id="package-form-limits-processes" v-model.number="form.limitsProcesses" type="number" class="input font-mono tabular-nums" min="1" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">
+            <label for="package-form-limits-cpu-priority" class="block text-sm font-medium text-themed-secondary mb-1.5">
               {{ t('packageForm.fields.limitsCpuPriority') }}
               <span class="text-themed-muted font-normal">(0-10)</span>
             </label>
-            <input v-model.number="form.limitsCpuPriority" data-field="limitsCpuPriority" :aria-invalid="errorField === 'limitsCpuPriority'" :aria-describedby="errorField === 'limitsCpuPriority' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="0" max="10" />
+            <input id="package-form-limits-cpu-priority" v-model.number="form.limitsCpuPriority" data-field="limitsCpuPriority" :aria-invalid="errorField === 'limitsCpuPriority'" :aria-describedby="errorField === 'limitsCpuPriority' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="0" max="10" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.cpuPriority') }}</p>
           </div>
         </div>
@@ -1480,27 +1481,27 @@ function goBack(): void {
             </label>
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">
+            <label for="package-form-boot-autostart-priority" class="block text-sm font-medium text-themed-secondary mb-1.5">
               {{ t('packageForm.fields.bootAutostartPriority') }}
               <span class="text-themed-muted font-normal">(0-100)</span>
             </label>
-            <input v-model.number="form.bootAutostartPriority" data-field="bootAutostartPriority" :aria-invalid="errorField === 'bootAutostartPriority'" :aria-describedby="errorField === 'bootAutostartPriority' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="0" max="100" />
+            <input id="package-form-boot-autostart-priority" v-model.number="form.bootAutostartPriority" data-field="bootAutostartPriority" :aria-invalid="errorField === 'bootAutostartPriority'" :aria-describedby="errorField === 'bootAutostartPriority' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="0" max="100" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.bootPriority') }}</p>
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">
+            <label for="package-form-boot-autostart-delay" class="block text-sm font-medium text-themed-secondary mb-1.5">
               {{ t('packageForm.fields.bootAutostartDelay') }}
               <span class="text-themed-muted font-normal">({{ t('packageForm.units.seconds') }})</span>
             </label>
-            <input v-model.number="form.bootAutostartDelay" data-field="bootAutostartDelay" :aria-invalid="errorField === 'bootAutostartDelay'" :aria-describedby="errorField === 'bootAutostartDelay' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="5" max="600" />
+            <input id="package-form-boot-autostart-delay" v-model.number="form.bootAutostartDelay" data-field="bootAutostartDelay" :aria-invalid="errorField === 'bootAutostartDelay'" :aria-describedby="errorField === 'bootAutostartDelay' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="5" max="600" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.startupDelay') }}</p>
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">
+            <label for="package-form-boot-host-shutdown-timeout" class="block text-sm font-medium text-themed-secondary mb-1.5">
               {{ t('packageForm.fields.bootHostShutdownTimeout') }}
               <span class="text-themed-muted font-normal">({{ t('packageForm.units.seconds') }})</span>
             </label>
-            <input v-model.number="form.bootHostShutdownTimeout" data-field="bootHostShutdownTimeout" :aria-invalid="errorField === 'bootHostShutdownTimeout'" :aria-describedby="errorField === 'bootHostShutdownTimeout' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="30" max="600" />
+            <input id="package-form-boot-host-shutdown-timeout" v-model.number="form.bootHostShutdownTimeout" data-field="bootHostShutdownTimeout" :aria-invalid="errorField === 'bootHostShutdownTimeout'" :aria-describedby="errorField === 'bootHostShutdownTimeout' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="30" max="600" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.shutdownTimeout') }}</p>
           </div>
         </div>
@@ -1518,8 +1519,8 @@ function goBack(): void {
         </div>
         <div class="space-y-3">
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.requiredPackage') }}</label>
-            <select v-model="form.requiredPackageId" class="input">
+            <label for="package-form-required-package-id" class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.requiredPackage') }}</label>
+            <select id="package-form-required-package-id" v-model="form.requiredPackageId" class="input">
               <option :value="null">{{ t('packageForm.placeholders.noPrerequisite') }}</option>
               <option
                 v-for="pkg in prerequisitePackageOptions"
@@ -1556,10 +1557,10 @@ function goBack(): void {
 
           <div v-if="form.globalShared" class="mt-4 space-y-4 pl-6 border-l-2 border-themed">
             <div>
-              <label class="block text-sm font-medium text-themed-secondary mb-1.5">
+              <label for="package-form-global-max-instances" class="block text-sm font-medium text-themed-secondary mb-1.5">
                 {{ t('packageForm.fields.globalMaxInstances') }}
               </label>
-              <select
+              <select id="package-form-global-max-instances"
                 v-model.number="form.globalMaxInstances" data-field="globalMaxInstances" :aria-invalid="errorField === 'globalMaxInstances'" :aria-describedby="errorField === 'globalMaxInstances' ? 'package-error' : undefined"
                 required
                 class="input font-mono tabular-nums"

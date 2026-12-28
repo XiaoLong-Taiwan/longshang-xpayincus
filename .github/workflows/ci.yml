@@ -155,6 +155,12 @@ jobs:
         run: bash scripts/test-postgres-migrations.sh
       - run: bash scripts/test-install-panel-guards.sh
       - run: pnpm build
+      - name: Check the built interfaces in Chromium with isolated API fixtures
+        env:
+          UI_MODULES: ${{ runner.temp }}/interface-tests
+        run: |
+          npm install --prefix "$UI_MODULES" --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
+          UI_CHROME="$(command -v google-chrome)" node client/scripts/test-interface.mjs
   agent:
     needs: version
     runs-on: ubuntu-24.04

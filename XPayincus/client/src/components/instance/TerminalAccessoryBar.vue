@@ -187,9 +187,10 @@ defineExpose({
           class="accessory-btn"
           :class="{ 'opacity-50': isDisabled }"
           :disabled="isDisabled"
+          :aria-label="$t('serviceUX.arrowUp')"
           @click="sendArrow('up')"
         >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg aria-hidden="true" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
           </svg>
         </button>
@@ -197,9 +198,10 @@ defineExpose({
           class="accessory-btn"
           :class="{ 'opacity-50': isDisabled }"
           :disabled="isDisabled"
+          :aria-label="$t('serviceUX.arrowDown')"
           @click="sendArrow('down')"
         >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg aria-hidden="true" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
           </svg>
         </button>
@@ -207,9 +209,10 @@ defineExpose({
           class="accessory-btn"
           :class="{ 'opacity-50': isDisabled }"
           :disabled="isDisabled"
+          :aria-label="$t('serviceUX.arrowLeft')"
           @click="sendArrow('left')"
         >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg aria-hidden="true" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
@@ -217,9 +220,10 @@ defineExpose({
           class="accessory-btn"
           :class="{ 'opacity-50': isDisabled }"
           :disabled="isDisabled"
+          :aria-label="$t('serviceUX.arrowRight')"
           @click="sendArrow('right')"
         >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg aria-hidden="true" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
           </svg>
         </button>

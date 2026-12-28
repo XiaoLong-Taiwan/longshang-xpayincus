@@ -3,7 +3,7 @@
  * 资源滑块组件
  * 支持滑块拖动、数字输入、快捷按钮
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useThemeStore } from '@/stores/theme'
 
 interface Props {
@@ -85,9 +85,13 @@ function handleSliderInput(event: Event) {
 }
 
 // 处理输入框聚焦
-function handleInputFocus() {
+const valueInput = ref<HTMLInputElement>()
+const valueButton = ref<HTMLButtonElement>()
+async function handleInputFocus() {
   isInputFocused.value = true
   inputValue.value = String(props.modelValue)
+  await nextTick()
+  valueInput.value?.focus()
 }
 
 // 处理输入框失焦
@@ -101,13 +105,15 @@ function handleInputBlur() {
 }
 
 // 处理输入框回车
-function handleInputEnter() {
+async function handleInputEnter() {
   const parsed = parseFloat(inputValue.value)
   if (!isNaN(parsed)) {
     const normalized = normalizeToStep(parsed)
     emit('update:modelValue', normalized)
   }
   isInputFocused.value = false
+  await nextTick()
+  valueButton.value?.focus()
 }
 
 // 处理快捷按钮点击
@@ -157,17 +163,16 @@ watch(() => props.modelValue, (newVal) => {
       <div class="flex items-center gap-2">
         <input
           v-if="isInputFocused"
-          v-model="inputValue"
+          ref="valueInput" :aria-label="label" v-model="inputValue"
           type="text"
           class="w-24 h-9 px-3 text-right text-sm font-mono rounded-lg border-2 outline-none transition-colors"
           :class="themeStore.isDark 
             ? 'bg-gray-800 border-blue-500 text-white' 
             : 'bg-white border-blue-500 text-gray-900'"
-          autofocus
           @blur="handleInputBlur"
-          @keydown.enter="handleInputEnter"
+          @keydown.enter.prevent="handleInputEnter"
         />
-        <div
+        <button type="button" ref="valueButton" :aria-label="label + ' · ' + displayValue"
           v-else
           class="w-24 h-9 px-3 flex items-center justify-end text-sm font-mono rounded-lg cursor-text transition-colors"
           :class="themeStore.isDark 
@@ -176,7 +181,7 @@ watch(() => props.modelValue, (newVal) => {
           @click="handleInputFocus"
         >
           {{ displayValue }}
-        </div>
+        </button>
       </div>
     </div>
     
@@ -195,7 +200,7 @@ watch(() => props.modelValue, (newVal) => {
       ></div>
       <!-- 原生滑块（透明覆盖层） -->
       <input
-        type="range"
+        type="range" :aria-label="label" :aria-valuetext="displayValue"
         :value="modelValue"
         :min="min"
         :max="max"

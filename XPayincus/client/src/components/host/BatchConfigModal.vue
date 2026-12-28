@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import { useToast } from '@/stores/toast'
 import api from '@/api'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const themeStore = useThemeStore()
@@ -369,8 +371,8 @@ function normalizeStorageLimit(value: string): string | null {
           <!-- 标题栏 -->
           <div class="modal-header">
             <h3 class="modal-title">{{ t('host.batchConfig.title') }}</h3>
-            <button class="text-themed-muted hover:text-themed" :disabled="isSubmitting" @click="handleClose">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="text-themed-muted hover:text-themed" :disabled="isSubmitting" :aria-label="$t('common.close')" @click="handleClose">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -458,8 +460,8 @@ function normalizeStorageLimit(value: string): string | null {
                     <!-- CPU -->
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.cpu" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">CPU (%)</label>
-                      <input 
+                      <label :for="fieldPrefix + '-cpu'" class="w-24 text-sm text-themed-secondary">CPU (%)</label>
+                      <input :id="fieldPrefix + '-cpu'"
                         v-model="form.cpu" 
                         type="number" 
                         min="1" 
@@ -472,8 +474,8 @@ function normalizeStorageLimit(value: string): string | null {
                     <!-- 内存 -->
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.memory" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.memory') }} (MB)</label>
-                      <input 
+                      <label :for="fieldPrefix + '-memory'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.memory') }} (MB)</label>
+                      <input :id="fieldPrefix + '-memory'"
                         v-model="form.memory" 
                         type="number" 
                         min="1" 
@@ -486,8 +488,8 @@ function normalizeStorageLimit(value: string): string | null {
                     <!-- 硬盘 -->
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.disk" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.disk') }} (GB)</label>
-                      <input 
+                      <label :for="fieldPrefix + '-disk'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.disk') }} (GB)</label>
+                      <input :id="fieldPrefix + '-disk'"
                         v-model="form.disk" 
                         type="number" 
                         min="0.1" 
@@ -500,8 +502,8 @@ function normalizeStorageLimit(value: string): string | null {
                     <!-- 流量 -->
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.monthlyTrafficLimit" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.traffic') }} (GB)</label>
-                      <input 
+                      <label :for="fieldPrefix + '-monthly-traffic-limit'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.traffic') }} (GB)</label>
+                      <input :id="fieldPrefix + '-monthly-traffic-limit'"
                         v-model="form.monthlyTrafficLimit" 
                         type="number" 
                         min="0" 
@@ -513,8 +515,8 @@ function normalizeStorageLimit(value: string): string | null {
                     <!-- SWAP 开关 -->
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.swapEnabled" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.swapEnabled') }}</label>
-                      <select v-model="form.swapEnabled" :disabled="!enabledFields.swapEnabled" class="input flex-1">
+                      <label :for="fieldPrefix + '-swap-enabled'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.swapEnabled') }}</label>
+                      <select :id="fieldPrefix + '-swap-enabled'" v-model="form.swapEnabled" :disabled="!enabledFields.swapEnabled" class="input flex-1">
                         <option :value="null">-</option>
                         <option :value="true">{{ t('common.enabled') }}</option>
                         <option :value="false">{{ t('common.disabled') }}</option>
@@ -523,8 +525,8 @@ function normalizeStorageLimit(value: string): string | null {
                     <!-- SWAP 大小 -->
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.swapSize" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.swapSize') }} (MB)</label>
-                      <input 
+                      <label :for="fieldPrefix + '-swap-size'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.swapSize') }} (MB)</label>
+                      <input :id="fieldPrefix + '-swap-size'"
                         v-model="form.swapSize" 
                         type="number" 
                         min="0"
@@ -553,13 +555,13 @@ function normalizeStorageLimit(value: string): string | null {
                   <div v-show="expandedSections.quota" class="px-4 pb-4 space-y-3">
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.portLimit" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.portLimit') }}</label>
-                      <input v-model="form.portLimit" type="number" min="1" :disabled="!enabledFields.portLimit" :placeholder="t('host.batchConfig.placeholder.limit')" class="input flex-1" />
+                      <label :for="fieldPrefix + '-port-limit'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.portLimit') }}</label>
+                      <input :id="fieldPrefix + '-port-limit'" v-model="form.portLimit" type="number" min="1" :disabled="!enabledFields.portLimit" :placeholder="t('host.batchConfig.placeholder.limit')" class="input flex-1" />
                     </div>
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.snapshotLimit" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.snapshotLimit') }}</label>
-                      <input v-model="form.snapshotLimit" type="number" min="0" :disabled="!enabledFields.snapshotLimit" :placeholder="t('host.batchConfig.placeholder.limit')" class="input flex-1" />
+                      <label :for="fieldPrefix + '-snapshot-limit'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.snapshotLimit') }}</label>
+                      <input :id="fieldPrefix + '-snapshot-limit'" v-model="form.snapshotLimit" type="number" min="0" :disabled="!enabledFields.snapshotLimit" :placeholder="t('host.batchConfig.placeholder.limit')" class="input flex-1" />
                     </div>
                     <div class="flex items-center gap-3">
                     </div>
@@ -581,8 +583,8 @@ function normalizeStorageLimit(value: string): string | null {
                   <div v-show="expandedSections.permissions" class="px-4 pb-4 space-y-3">
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.nested" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.nested') }}</label>
-                      <select v-model="form.nested" :disabled="!enabledFields.nested" class="input flex-1">
+                      <label :for="fieldPrefix + '-nested'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.nested') }}</label>
+                      <select :id="fieldPrefix + '-nested'" v-model="form.nested" :disabled="!enabledFields.nested" class="input flex-1">
                         <option :value="null">-</option>
                         <option :value="true">{{ t('common.enabled') }}</option>
                         <option :value="false">{{ t('common.disabled') }}</option>
@@ -590,8 +592,8 @@ function normalizeStorageLimit(value: string): string | null {
                     </div>
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.privileged" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.privileged') }}</label>
-                      <select v-model="form.privileged" :disabled="!enabledFields.privileged" class="input flex-1">
+                      <label :for="fieldPrefix + '-privileged'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.privileged') }}</label>
+                      <select :id="fieldPrefix + '-privileged'" v-model="form.privileged" :disabled="!enabledFields.privileged" class="input flex-1">
                         <option :value="null">-</option>
                         <option :value="true">{{ t('common.enabled') }}</option>
                         <option :value="false">{{ t('common.disabled') }}</option>
@@ -615,13 +617,13 @@ function normalizeStorageLimit(value: string): string | null {
                   <div v-show="expandedSections.io" class="px-4 pb-4 space-y-3">
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.limitsRead" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsRead') }}</label>
-                      <input v-model="form.limitsRead" :disabled="!enabledFields.limitsRead" :placeholder="t('host.batchConfig.placeholder.ioLimit')" class="input flex-1" />
+                      <label :for="fieldPrefix + '-limits-read'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsRead') }}</label>
+                      <input :id="fieldPrefix + '-limits-read'" v-model="form.limitsRead" :disabled="!enabledFields.limitsRead" :placeholder="t('host.batchConfig.placeholder.ioLimit')" class="input flex-1" />
                     </div>
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.limitsWrite" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsWrite') }}</label>
-                      <input v-model="form.limitsWrite" :disabled="!enabledFields.limitsWrite" :placeholder="t('host.batchConfig.placeholder.ioLimit')" class="input flex-1" />
+                      <label :for="fieldPrefix + '-limits-write'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsWrite') }}</label>
+                      <input :id="fieldPrefix + '-limits-write'" v-model="form.limitsWrite" :disabled="!enabledFields.limitsWrite" :placeholder="t('host.batchConfig.placeholder.ioLimit')" class="input flex-1" />
                     </div>
                   </div>
                 </div>
@@ -641,17 +643,17 @@ function normalizeStorageLimit(value: string): string | null {
                   <div v-show="expandedSections.network" class="px-4 pb-4 space-y-3">
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.limitsIngress" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsIngress') }}</label>
+                      <label :for="fieldPrefix + '-limits-ingress'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsIngress') }}</label>
                       <div class="flex items-center gap-2 flex-1">
-                        <input v-model.number="form.limitsIngress" type="number" min="1" :disabled="!enabledFields.limitsIngress" placeholder="300" class="input flex-1" />
+                        <input :id="fieldPrefix + '-limits-ingress'" v-model.number="form.limitsIngress" type="number" min="1" :disabled="!enabledFields.limitsIngress" placeholder="300" class="input flex-1" />
                         <span class="text-themed-muted text-sm">Mbit</span>
                       </div>
                     </div>
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.limitsEgress" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsEgress') }}</label>
+                      <label :for="fieldPrefix + '-limits-egress'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsEgress') }}</label>
                       <div class="flex items-center gap-2 flex-1">
-                        <input v-model.number="form.limitsEgress" type="number" min="1" :disabled="!enabledFields.limitsEgress" placeholder="300" class="input flex-1" />
+                        <input :id="fieldPrefix + '-limits-egress'" v-model.number="form.limitsEgress" type="number" min="1" :disabled="!enabledFields.limitsEgress" placeholder="300" class="input flex-1" />
                         <span class="text-themed-muted text-sm">Mbit</span>
                       </div>
                     </div>
@@ -673,13 +675,13 @@ function normalizeStorageLimit(value: string): string | null {
                   <div v-show="expandedSections.process" class="px-4 pb-4 space-y-3">
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.limitsProcesses" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsProcesses') }}</label>
-                      <input v-model="form.limitsProcesses" type="number" min="0" :disabled="!enabledFields.limitsProcesses" placeholder="500" class="input flex-1" />
+                      <label :for="fieldPrefix + '-limits-processes'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsProcesses') }}</label>
+                      <input :id="fieldPrefix + '-limits-processes'" v-model="form.limitsProcesses" type="number" min="0" :disabled="!enabledFields.limitsProcesses" placeholder="500" class="input flex-1" />
                     </div>
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.limitsCpuPriority" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsCpuPriority') }}</label>
-                      <input v-model="form.limitsCpuPriority" type="number" min="0" max="10" :disabled="!enabledFields.limitsCpuPriority" placeholder="0-10" class="input flex-1" />
+                      <label :for="fieldPrefix + '-limits-cpu-priority'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.limitsCpuPriority') }}</label>
+                      <input :id="fieldPrefix + '-limits-cpu-priority'" v-model="form.limitsCpuPriority" type="number" min="0" max="10" :disabled="!enabledFields.limitsCpuPriority" placeholder="0-10" class="input flex-1" />
                     </div>
                   </div>
                 </div>
@@ -699,8 +701,8 @@ function normalizeStorageLimit(value: string): string | null {
                   <div v-show="expandedSections.boot" class="px-4 pb-4 space-y-3">
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.bootAutostart" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.bootAutostart') }}</label>
-                      <select v-model="form.bootAutostart" :disabled="!enabledFields.bootAutostart" class="input flex-1">
+                      <label :for="fieldPrefix + '-boot-autostart'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.bootAutostart') }}</label>
+                      <select :id="fieldPrefix + '-boot-autostart'" v-model="form.bootAutostart" :disabled="!enabledFields.bootAutostart" class="input flex-1">
                         <option :value="null">-</option>
                         <option :value="true">{{ t('common.enabled') }}</option>
                         <option :value="false">{{ t('common.disabled') }}</option>
@@ -708,18 +710,18 @@ function normalizeStorageLimit(value: string): string | null {
                     </div>
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.bootAutostartPriority" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.bootPriority') }}</label>
-                      <input v-model="form.bootAutostartPriority" type="number" min="0" max="100" :disabled="!enabledFields.bootAutostartPriority" placeholder="0-100" class="input flex-1" />
+                      <label :for="fieldPrefix + '-boot-autostart-priority'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.bootPriority') }}</label>
+                      <input :id="fieldPrefix + '-boot-autostart-priority'" v-model="form.bootAutostartPriority" type="number" min="0" max="100" :disabled="!enabledFields.bootAutostartPriority" placeholder="0-100" class="input flex-1" />
                     </div>
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.bootAutostartDelay" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.bootDelay') }}</label>
-                      <input v-model="form.bootAutostartDelay" type="number" min="5" max="600" :disabled="!enabledFields.bootAutostartDelay" :placeholder="t('common.seconds')" class="input flex-1" />
+                      <label :for="fieldPrefix + '-boot-autostart-delay'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.bootDelay') }}</label>
+                      <input :id="fieldPrefix + '-boot-autostart-delay'" v-model="form.bootAutostartDelay" type="number" min="5" max="600" :disabled="!enabledFields.bootAutostartDelay" :placeholder="t('common.seconds')" class="input flex-1" />
                     </div>
                     <div class="flex items-center gap-3">
                       <input v-model="enabledFields.bootHostShutdownTimeout" type="checkbox" class="rounded" />
-                      <label class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.shutdownTimeout') }}</label>
-                      <input v-model="form.bootHostShutdownTimeout" type="number" min="30" max="600" :disabled="!enabledFields.bootHostShutdownTimeout" :placeholder="t('common.seconds')" class="input flex-1" />
+                      <label :for="fieldPrefix + '-boot-host-shutdown-timeout'" class="w-24 text-sm text-themed-secondary">{{ t('host.batchConfig.shutdownTimeout') }}</label>
+                      <input :id="fieldPrefix + '-boot-host-shutdown-timeout'" v-model="form.bootHostShutdownTimeout" type="number" min="30" max="600" :disabled="!enabledFields.bootHostShutdownTimeout" :placeholder="t('common.seconds')" class="input flex-1" />
                     </div>
                   </div>
                 </div>

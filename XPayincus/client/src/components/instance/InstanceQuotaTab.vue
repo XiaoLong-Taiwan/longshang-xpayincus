@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Instance, Snapshot } from '@/types/api'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 
@@ -49,11 +51,11 @@ watch(localForm, (newVal) => {
       <div class="space-y-4">
         <!-- NAT 端口配额 -->
         <div>
-          <label class="block text-sm text-themed-muted mb-2">
+          <label :for="fieldPrefix + '-local-form-port-limit'" class="block text-sm text-themed-muted mb-2">
             {{ t('instance.detail.quotaTab.portLimit') }}
           </label>
           <div class="flex items-center gap-2">
-            <input
+            <input :id="fieldPrefix + '-local-form-port-limit'"
               v-model.number="localForm.portLimit"
               type="number"
               class="input flex-1"
@@ -75,11 +77,11 @@ watch(localForm, (newVal) => {
 
         <!-- 快照配额 -->
         <div>
-          <label class="block text-sm text-themed-muted mb-2">
+          <label :for="fieldPrefix + '-local-form-snapshot-limit'" class="block text-sm text-themed-muted mb-2">
             {{ t('instance.detail.quotaTab.snapshotLimit') }}
           </label>
           <div class="flex items-center gap-2">
-            <input
+            <input :id="fieldPrefix + '-local-form-snapshot-limit'"
               v-model.number="localForm.snapshotLimit"
               type="number"
               class="input flex-1"

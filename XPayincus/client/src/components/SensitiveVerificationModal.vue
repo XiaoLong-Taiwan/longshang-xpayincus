@@ -196,7 +196,7 @@ onUnmounted(() => {
                 {{ t('sensitiveVerification.requestHint') }}
               </p>
               
-              <div v-if="error" class="text-sm text-red-500">{{ error }}</div>
+              <div v-if="error" role="alert" class="text-sm text-red-500">{{ error }}</div>
             </div>
             
             <!-- 步骤 2: 输入验证码 -->
@@ -209,11 +209,11 @@ onUnmounted(() => {
               </div>
               
               <div>
-                <label class="block text-sm text-themed-secondary mb-1.5">
+                <label for="verify-code" class="block text-sm text-themed-secondary mb-1.5">
                   {{ t('sensitiveVerification.enterCode') }}
                 </label>
                 <input
-                  v-model="verificationCode"
+                  id="verify-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="error ? 'verify-error' : undefined" v-model="verificationCode"
                   type="text"
                   maxlength="6"
                   class="input text-center text-2xl tracking-widest font-mono"
@@ -242,7 +242,7 @@ onUnmounted(() => {
                 </button>
               </div>
               
-              <div v-if="error" class="text-sm text-red-500">{{ error }}</div>
+              <div v-if="error" id="verify-error" role="alert" class="text-sm text-red-500">{{ error }}</div>
             </div>
           </div>
           

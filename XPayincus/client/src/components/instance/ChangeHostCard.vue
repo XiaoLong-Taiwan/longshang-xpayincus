@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useThemeStore } from '@/stores/theme'
 import { useToast } from '@/stores/toast'
 import FlagIcon from '@/components/FlagIcon.vue'
 import type { ChangeHostOption, ChangeHostOptionsResponse, ChangeHostUnavailableReason } from '@/types/api'
+
+const fieldPrefix = useId()
 
 const props = defineProps<{
   instanceId: number
@@ -213,9 +215,10 @@ watch(() => [props.instanceId, props.canChangeHost, props.instanceStatus], () =>
               class="rounded-lg p-2 transition-colors"
               :class="themeStore.isDark ? 'text-gray-400 hover:bg-gray-800 hover:text-gray-200' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'"
               :disabled="submitting"
+              :aria-label="$t('common.close')"
               @click="closeModal"
             >
-              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" />
               </svg>
             </button>
@@ -230,8 +233,8 @@ watch(() => [props.instanceId, props.canChangeHost, props.instanceStatus], () =>
             </div>
 
             <div class="mb-4">
-              <label class="mb-1.5 block text-xs text-themed-muted">{{ t('instanceConfig.changeHost.selectSshKey') }}</label>
-              <select v-model.number="selectedSshKeyId" class="input" :disabled="(options?.sshKeys.length || 0) === 0 || submitting">
+              <label :for="fieldPrefix + '-selected-ssh-key-id'" class="mb-1.5 block text-xs text-themed-muted">{{ t('instanceConfig.changeHost.selectSshKey') }}</label>
+              <select :id="fieldPrefix + '-selected-ssh-key-id'" v-model.number="selectedSshKeyId" class="input" :disabled="(options?.sshKeys.length || 0) === 0 || submitting">
                 <option v-if="(options?.sshKeys.length || 0) === 0" :value="null">
                   {{ t('instanceConfig.changeHost.noSshKey') }}
                 </option>

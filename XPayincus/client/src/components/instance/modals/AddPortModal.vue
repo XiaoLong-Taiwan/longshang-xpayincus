@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 
@@ -214,9 +216,10 @@ function close(): void {
             </h3>
             <button 
               :class="themeStore.isDark ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-gray-600'" 
+              :aria-label="$t('common.close')"
               @click="close"
             >
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -276,11 +279,11 @@ function close(): void {
               </div>
 
               <div>
-                <label class="block text-xs text-gray-500 mb-1.5">
+                <label :for="fieldPrefix + '-private-port'" class="block text-xs text-gray-500 mb-1.5">
                   {{ t('portModal.privatePort') }} 
                   <span class="text-red-500">{{ t('portModal.privatePortRequired') }}</span>
                 </label>
-                <input 
+                <input :id="fieldPrefix + '-private-port'"
                   v-model="form.privatePort" 
                   type="text" 
                   class="input" 
@@ -295,11 +298,11 @@ function close(): void {
               </div>
 
               <div>
-                <label class="block text-xs text-gray-500 mb-1.5">
+                <label :for="fieldPrefix + '-public-port'" class="block text-xs text-gray-500 mb-1.5">
                   {{ t('portModal.publicPort') }} 
                   <span class="text-gray-400">{{ t('portModal.publicPortOptional') }}</span>
                 </label>
-                <input 
+                <input :id="fieldPrefix + '-public-port'"
                   v-model="form.publicPort" 
                   type="text" 
                   class="input" 
@@ -319,8 +322,8 @@ function close(): void {
               </div>
 
               <div>
-                <label class="block text-xs text-gray-500 mb-1.5">{{ t('portModal.remark') }} <span class="text-gray-400">{{ t('portModal.remarkOptional') }}</span></label>
-                <input 
+                <label :for="fieldPrefix + '-remark'" class="block text-xs text-gray-500 mb-1.5">{{ t('portModal.remark') }} <span class="text-gray-400">{{ t('portModal.remarkOptional') }}</span></label>
+                <input :id="fieldPrefix + '-remark'"
                   v-model="form.remark" 
                   type="text" 
                   class="input" 

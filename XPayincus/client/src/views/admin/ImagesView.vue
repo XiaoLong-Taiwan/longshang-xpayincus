@@ -476,24 +476,24 @@ onMounted(() => {
             
             <form class="space-y-4" @submit.prevent="saveImage">
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.name') }} *</label>
-                <input v-model="form.name" type="text" class="input" :placeholder="t('admin.images.placeholder.name')" />
+                <label for="images-name" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.name') }} *</label>
+                <input id="images-name" v-model="form.name" type="text" class="input" :placeholder="t('admin.images.placeholder.name')" />
               </div>
               
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.remoteAlias') }} *</label>
-                <input v-model="form.remoteAlias" type="text" class="input font-mono" :placeholder="t('admin.images.placeholder.remoteAlias')" />
+                <label for="images-remote-alias" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.remoteAlias') }} *</label>
+                <input id="images-remote-alias" v-model="form.remoteAlias" type="text" class="input font-mono" :placeholder="t('admin.images.placeholder.remoteAlias')" />
                 <p class="text-xs text-themed-muted mt-1">{{ t('admin.images.hint.remoteAlias') }}</p>
               </div>
               
               <div class="grid grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.osType') }}</label>
-                  <input v-model="form.osType" type="text" class="input" />
+                  <label for="images-os-type" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.osType') }}</label>
+                  <input id="images-os-type" v-model="form.osType" type="text" class="input" />
                 </div>
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.architecture') }}</label>
-                  <select v-model="form.architecture" class="input">
+                  <label for="images-architecture" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.architecture') }}</label>
+                  <select id="images-architecture" v-model="form.architecture" class="input">
                     <option v-for="option in architectureOptions" :key="option.value" :value="option.value">
                       {{ option.label }}
                     </option>
@@ -502,8 +502,8 @@ onMounted(() => {
               </div>
               
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.instanceType') }}</label>
-                <select v-model="form.instanceType" class="input">
+                <label for="images-instance-type" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.instanceType') }}</label>
+                <select id="images-instance-type" v-model="form.instanceType" class="input">
                   <option value="both">{{ t('admin.images.typeBoth') }}</option>
                   <option value="container">{{ t('admin.images.typeContainer') }}</option>
                   <option value="vm">{{ t('admin.images.typeVm') }}</option>
@@ -512,16 +512,16 @@ onMounted(() => {
               </div>
               
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.icon') }} *</label>
-                <select v-model="form.icon" class="input">
+                <label for="images-icon" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.icon') }} *</label>
+                <select id="images-icon" v-model="form.icon" class="input">
                   <option value="">{{ t('admin.images.placeholder.icon') }}</option>
                   <option v-for="icon in iconOptions" :key="icon" :value="icon">{{ icon }}</option>
                 </select>
               </div>
               
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.sortOrder') }}</label>
-                <input v-model.number="form.sortOrder" type="number" class="input" min="0" />
+                <label for="images-sort-order" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.images.fields.sortOrder') }}</label>
+                <input id="images-sort-order" v-model.number="form.sortOrder" type="number" class="input" min="0" />
                 <p class="text-xs text-themed-muted mt-1">{{ t('admin.images.hint.sortOrder') }}</p>
               </div>
               

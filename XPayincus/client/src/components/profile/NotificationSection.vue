@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
 import type { NotificationChannel as ApiNotificationChannel } from '@/types/api'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -244,47 +246,47 @@ defineExpose({ loadNotificationChannels })
     <!-- 添加通知渠道表单 -->
     <div v-if="showAddNotification" class="mb-4 p-4 bg-themed-tertiary border border-themed rounded-xl space-y-3">
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.type') }}</label>
-        <select v-model="notificationForm.type" class="input" @change="notificationForm.config = {}">
+        <label :for="fieldPrefix + '-notification-form-type'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.type') }}</label>
+        <select :id="fieldPrefix + '-notification-form-type'" v-model="notificationForm.type" class="input" @change="notificationForm.config = {}">
           <option value="telegram">Telegram</option>
           <option value="discord">Discord</option>
           <option value="webhook">Webhook</option>
         </select>
       </div>
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.name') }}</label>
-        <input v-model="notificationForm.name" type="text" class="input" :placeholder="$t('profile.notifications.namePlaceholder')" />
+        <label :for="fieldPrefix + '-notification-form-name'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.name') }}</label>
+        <input :id="fieldPrefix + '-notification-form-name'" v-model="notificationForm.name" type="text" class="input" :placeholder="$t('profile.notifications.namePlaceholder')" />
       </div>
       
       <!-- Telegram 配置 -->
       <template v-if="notificationForm.type === 'telegram'">
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.telegram.botToken') }}</label>
-          <input v-model="notificationForm.config.botToken" type="text" class="input" :placeholder="$t('profile.notifications.telegram.botTokenPlaceholder')" />
+          <label :for="fieldPrefix + '-notification-form-config-bot-token'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.telegram.botToken') }}</label>
+          <input :id="fieldPrefix + '-notification-form-config-bot-token'" v-model="notificationForm.config.botToken" type="text" class="input" :placeholder="$t('profile.notifications.telegram.botTokenPlaceholder')" />
         </div>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.telegram.chatId') }}</label>
-          <input v-model="notificationForm.config.chatId" type="text" class="input" :placeholder="$t('profile.notifications.telegram.chatIdPlaceholder')" />
+          <label :for="fieldPrefix + '-notification-form-config-chat-id'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.telegram.chatId') }}</label>
+          <input :id="fieldPrefix + '-notification-form-config-chat-id'" v-model="notificationForm.config.chatId" type="text" class="input" :placeholder="$t('profile.notifications.telegram.chatIdPlaceholder')" />
         </div>
       </template>
       
       <!-- Discord 配置 -->
       <template v-else-if="notificationForm.type === 'discord'">
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.discord.webhookUrl') }}</label>
-          <input v-model="notificationForm.config.webhookUrl" type="text" class="input" :placeholder="$t('profile.notifications.discord.webhookUrlPlaceholder')" />
+          <label :for="fieldPrefix + '-notification-form-config-webhook-url'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.discord.webhookUrl') }}</label>
+          <input :id="fieldPrefix + '-notification-form-config-webhook-url'" v-model="notificationForm.config.webhookUrl" type="text" class="input" :placeholder="$t('profile.notifications.discord.webhookUrlPlaceholder')" />
         </div>
       </template>
       
       <!-- Webhook 配置 -->
       <template v-else-if="notificationForm.type === 'webhook'">
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.webhook.url') }}</label>
-          <input v-model="notificationForm.config.url" type="text" class="input" :placeholder="$t('profile.notifications.webhook.urlPlaceholder')" />
+          <label :for="fieldPrefix + '-notification-form-config-url'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.webhook.url') }}</label>
+          <input :id="fieldPrefix + '-notification-form-config-url'" v-model="notificationForm.config.url" type="text" class="input" :placeholder="$t('profile.notifications.webhook.urlPlaceholder')" />
         </div>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.webhook.secret') }}</label>
-          <input v-model="notificationForm.config.secret" type="text" class="input" :placeholder="$t('profile.notifications.webhook.secretPlaceholder')" />
+          <label :for="fieldPrefix + '-notification-form-config-secret'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.webhook.secret') }}</label>
+          <input :id="fieldPrefix + '-notification-form-config-secret'" v-model="notificationForm.config.secret" type="text" class="input" :placeholder="$t('profile.notifications.webhook.secretPlaceholder')" />
         </div>
       </template>
 
@@ -321,7 +323,7 @@ defineExpose({ loadNotificationChannels })
             <div class="text-xs text-themed-faint">{{ channel.configPreview }}</div>
           </div>
         </div>
-        <div class="flex items-center gap-2 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex-shrink-0">
+        <div class="flex items-center gap-2 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex-shrink-0">
           <button class="btn-ghost btn-sm" :title="$t('profile.notifications.test')" @click="testNotificationChannel(channel.id)">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
@@ -331,8 +333,8 @@ defineExpose({ loadNotificationChannels })
           <button class="btn-ghost btn-sm" @click="toggleNotificationChannel(channel)">
             {{ channel.enabled ? $t('profile.notifications.disable') : $t('profile.notifications.enable') }}
           </button>
-          <button class="text-themed-faint hover:text-red-400" @click="deleteNotificationChannel(channel.id)">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <button class="text-themed-faint hover:text-red-400" :aria-label="$t('common.delete') + ' · ' + channel.name" @click="deleteNotificationChannel(channel.id)">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
           </button>
@@ -362,8 +364,8 @@ defineExpose({ loadNotificationChannels })
                   <span class="text-red-500">{{ $t('profile.notifications.statsFailed', { count: notificationStats.failed }) }}</span>
                 </div>
               </div>
-              <button class="text-themed-faint hover:text-themed-secondary" @click="closeHistory">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-faint hover:text-themed-secondary" :aria-label="$t('common.close')" @click="closeHistory">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>

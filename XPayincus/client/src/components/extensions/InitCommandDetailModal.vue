@@ -131,8 +131,8 @@ onMounted(() => {
                 <p class="text-xs text-themed-muted mt-0.5">{{ command.name }}</p>
               </div>
             </div>
-            <button class="text-themed-muted hover:text-themed" @click="close">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="close">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>

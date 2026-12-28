@@ -563,8 +563,8 @@ watch([() => route.query.tab, visibleTabs], ([tab]) => {
                   </p>
                 </div>
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.extendDaysLabel') }}</label>
-                  <input
+                  <label for="my-host-detail-extend-days" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.extendDaysLabel') }}</label>
+                  <input id="my-host-detail-extend-days"
                     v-model.number="extendDays"
                     type="number"
                     min="1"
@@ -611,8 +611,8 @@ watch([() => route.query.tab, visibleTabs], ([tab]) => {
                   {{ t('admin.hosts.deleteConfirmHint', { name: host.name }) }}
                 </p>
                 <div>
-                  <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.enterHostName') }}</label>
-                  <input
+                  <label for="my-host-detail-delete-confirm-name" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.enterHostName') }}</label>
+                  <input id="my-host-detail-delete-confirm-name"
                     v-model="deleteConfirmName"
                     type="text"
                     class="input"

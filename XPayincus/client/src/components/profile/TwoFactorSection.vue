@@ -243,9 +243,9 @@ onMounted(loadStatus)
       </div>
 
       <div class="mt-4">
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.enterCode') }}</label>
+        <label for="profile-enable-code" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.enterCode') }}</label>
         <input 
-          v-model="verifyCode"
+          id="profile-enable-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="verifyCode"
           type="text"
           maxlength="6"
           class="input"
@@ -267,18 +267,18 @@ onMounted(loadStatus)
       <p class="text-xs text-themed-muted">{{ $t('profile.twoFactorAuth.disableDesc') }}</p>
       
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.password') }}</label>
+        <label for="profile-disable-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.password') }}</label>
         <input 
-          v-model="disablePassword"
+          id="profile-disable-password" autocomplete="current-password" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="disablePassword"
           type="password"
           class="input"
           :placeholder="$t('profile.twoFactorAuth.passwordPlaceholder')"
         />
       </div>
       <div>
-        <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.verificationCode') }}</label>
+        <label for="profile-disable-code" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.verificationCode') }}</label>
         <input 
-          v-model="disableCode"
+          id="profile-disable-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="disableCode"
           type="text"
           maxlength="6"
           class="input"
@@ -313,18 +313,18 @@ onMounted(loadStatus)
       <!-- Input form -->
       <template v-else>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.password') }}</label>
+          <label for="profile-recovery-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.password') }}</label>
           <input 
-            v-model="regeneratePassword"
+            id="profile-recovery-password" autocomplete="current-password" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="regeneratePassword"
             type="password"
             class="input"
             :placeholder="$t('profile.twoFactorAuth.passwordPlaceholder')"
           />
         </div>
         <div>
-          <label class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.verificationCode') }}</label>
+          <label for="profile-recovery-code" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.verificationCode') }}</label>
           <input 
-            v-model="regenerateCode"
+            id="profile-recovery-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="regenerateCode"
             type="text"
             maxlength="6"
             class="input"
@@ -342,7 +342,7 @@ onMounted(loadStatus)
     </div>
 
     <!-- Messages -->
-    <div v-if="error" class="mt-3 text-sm text-red-400">{{ error }}</div>
+    <div v-if="error" id="profile-2fa-error" role="alert" class="mt-3 text-sm text-red-400">{{ error }}</div>
     <div v-if="success" class="mt-3 text-sm text-green-400">{{ success }}</div>
   </div>
 </template>

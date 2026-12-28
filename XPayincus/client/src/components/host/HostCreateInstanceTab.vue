@@ -4,7 +4,7 @@
  * - self mode: existing host-owner free instance flow
  * - gift mode: host owner creates free instance or paid instance with free gifted days for another user
  */
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
@@ -58,6 +58,8 @@ interface GiftPlan {
 type CreateMode = 'self' | 'gift'
 type GiftInstanceType = 'free' | 'paid'
 type TargetLookupState = 'idle' | 'checking' | 'found' | 'not_found' | 'inactive' | 'no_ssh' | 'self'
+
+const fieldPrefix = useId()
 
 const props = defineProps<Props>()
 
@@ -574,10 +576,10 @@ async function handleSubmit(): Promise<void> {
             <h3 class="text-sm font-medium text-themed">{{ t('admin.instanceCreate.selectPlan') }}</h3>
             <div v-if="plansLoading" class="text-sm text-themed-muted">{{ t('common.loading') }}</div>
             <div v-else class="space-y-3">
-              <div
+              <button type="button" :aria-pressed="selectedPlanId === plan.id" :disabled="plan.isSoldOut"
                 v-for="plan in plans"
                 :key="plan.id"
-                class="p-4 rounded-lg border cursor-pointer transition-all"
+                class="w-full text-left p-4 rounded-lg border cursor-pointer transition-all"
                 :class="[
                   plan.isSoldOut ? 'cursor-not-allowed opacity-60' : '',
                   selectedPlanId === plan.id && !plan.isSoldOut
@@ -588,9 +590,9 @@ async function handleSubmit(): Promise<void> {
                 ]"
                 @click="!plan.isSoldOut && (selectedPlanId = plan.id)"
               >
-                <div class="flex justify-between items-start gap-3">
-                  <div>
-                    <div class="flex items-center gap-2">
+                <span class="flex justify-between items-start gap-3">
+                  <span>
+                    <span class="flex items-center gap-2">
                       <span class="font-medium text-themed">{{ plan.name }}</span>
                       <span
                         v-if="plan.isSoldOut"
@@ -599,20 +601,20 @@ async function handleSubmit(): Promise<void> {
                       >
                         {{ t('instance.selector.planSoldOut') }}
                       </span>
-                    </div>
-                    <div class="text-sm text-themed-muted mt-1">
+                    </span>
+                    <span class="block text-sm text-themed-muted mt-1">
                       CPU {{ plan.cpu }}% |
                       {{ plan.memory >= 1024 ? `${(plan.memory / 1024).toFixed(1)} GB` : `${plan.memory} MB` }} |
                       {{ plan.disk >= 1024 ? `${(plan.disk / 1024).toFixed(0)} GB` : `${plan.disk} MB` }}
-                    </div>
-                  </div>
-                  <div class="font-semibold text-blue-500">¥{{ (plan.price / 100).toFixed(2) }}/{{ plan.billingCycle }}m</div>
-                </div>
-              </div>
+                    </span>
+                  </span>
+                  <span class="font-semibold text-blue-500">¥{{ (plan.price / 100).toFixed(2) }}/{{ plan.billingCycle }}m</span>
+                </span>
+              </button>
 
               <div class="space-y-2">
-                <label class="block text-sm font-medium text-themed">{{ t('host.createInstance.giftDaysLabel') }}</label>
-                <input
+                <label :for="fieldPrefix + '-gift-days'" class="block text-sm font-medium text-themed">{{ t('host.createInstance.giftDaysLabel') }}</label>
+                <input :id="fieldPrefix + '-gift-days'"
                   v-model.number="giftDays"
                   type="number"
                   min="1"

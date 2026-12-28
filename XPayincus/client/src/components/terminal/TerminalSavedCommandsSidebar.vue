@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
 import type { TerminalSavedCommand } from '@/types/api'
+
+const fieldPrefix = useId()
 
 const props = withDefaults(defineProps<{
   connected: boolean
@@ -289,8 +291,8 @@ onMounted(() => {
 
             <div class="space-y-3">
               <div>
-                <label class="mb-1.5 block text-xs text-neutral-400">{{ t('terminal.savedCommands.name') }}</label>
-                <input
+                <label :for="fieldPrefix + '-name'" class="mb-1.5 block text-xs text-neutral-400">{{ t('terminal.savedCommands.name') }}</label>
+                <input :id="fieldPrefix + '-name'"
                   v-model="form.name"
                   type="text"
                   maxlength="80"
@@ -300,8 +302,8 @@ onMounted(() => {
               </div>
 
               <div>
-                <label class="mb-1.5 block text-xs text-neutral-400">{{ t('terminal.savedCommands.command') }}</label>
-                <textarea
+                <label :for="fieldPrefix + '-command'" class="mb-1.5 block text-xs text-neutral-400">{{ t('terminal.savedCommands.command') }}</label>
+                <textarea :id="fieldPrefix + '-command'"
                   v-model="form.command"
                   rows="6"
                   maxlength="16384"
@@ -311,8 +313,8 @@ onMounted(() => {
               </div>
 
               <div>
-                <label class="mb-1.5 block text-xs text-neutral-400">{{ t('terminal.savedCommands.description') }}</label>
-                <input
+                <label :for="fieldPrefix + '-description'" class="mb-1.5 block text-xs text-neutral-400">{{ t('terminal.savedCommands.description') }}</label>
+                <input :id="fieldPrefix + '-description'"
                   v-model="form.description"
                   type="text"
                   maxlength="300"

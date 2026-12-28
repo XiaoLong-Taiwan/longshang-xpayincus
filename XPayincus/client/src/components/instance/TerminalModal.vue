@@ -1430,14 +1430,14 @@ function cancelTerminalFit() {
                   @keydown.shift.enter.exact="handleSearchPrevious"
                   @keydown.escape.stop="closeSearch"
                 >
-                <button class="p-1.5 text-neutral-400 hover:text-white rounded transition-colors" @click="handleSearchPrevious">
-                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" /></svg>
+                <button class="p-1.5 text-neutral-400 hover:text-white rounded transition-colors" :aria-label="$t('terminal.searchPrevious')" @click="handleSearchPrevious">
+                  <svg aria-hidden="true" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" /></svg>
                 </button>
-                <button class="p-1.5 text-neutral-400 hover:text-white rounded transition-colors" @click="handleSearch">
-                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                <button class="p-1.5 text-neutral-400 hover:text-white rounded transition-colors" :aria-label="$t('terminal.searchNext')" @click="handleSearch">
+                  <svg aria-hidden="true" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
                 </button>
-                <button class="p-1.5 text-neutral-400 hover:text-white rounded transition-colors" @click="closeSearch">
-                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                <button class="p-1.5 text-neutral-400 hover:text-white rounded transition-colors" :aria-label="$t('serviceUX.closeSearch')" @click="closeSearch">
+                  <svg aria-hidden="true" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
             </Transition>
@@ -1628,9 +1628,10 @@ function cancelTerminalFit() {
               <h3 class="text-lg font-medium text-white">{{ t('terminal.settings') }}</h3>
               <button
                 class="p-1 text-neutral-400 hover:text-white rounded transition-colors"
+                :aria-label="$t('common.close')"
                 @click="showSettings = false"
               >
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>

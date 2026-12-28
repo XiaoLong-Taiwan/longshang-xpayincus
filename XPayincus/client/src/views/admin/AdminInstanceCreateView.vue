@@ -722,10 +722,10 @@ async function handleSubmit(): Promise<void> {
         
         <div v-else class="space-y-3">
           <!-- 方案列表 -->
-          <div
+          <button type="button" :aria-pressed="selectedPlanId === plan.id" :disabled="plan.isSoldOut"
             v-for="plan in plans"
             :key="plan.id"
-            class="nimbus-option p-4 rounded-lg border cursor-pointer transition-all"
+            class="w-full text-left nimbus-option p-4 rounded-lg border cursor-pointer transition-all"
             :class="[
               plan.isSoldOut ? 'cursor-not-allowed opacity-60' : '',
               selectedPlanId === plan.id && !plan.isSoldOut
@@ -736,9 +736,9 @@ async function handleSubmit(): Promise<void> {
             ]"
             @click="!plan.isSoldOut && (selectedPlanId = plan.id)"
           >
-            <div class="flex justify-between items-start">
-              <div>
-                <div class="flex items-center gap-2">
+            <span class="flex justify-between items-start">
+              <span>
+                <span class="flex items-center gap-2">
                   <span class="font-medium text-themed">{{ plan.name }}</span>
                   <span
                     v-if="plan.isSoldOut"
@@ -747,16 +747,16 @@ async function handleSubmit(): Promise<void> {
                   >
                     {{ $t('instance.selector.planSoldOut') }}
                   </span>
-                </div>
-                <div class="nimbus-num text-sm text-themed-muted mt-1">
+                </span>
+                <span class="nimbus-num text-sm text-themed-muted mt-1">
                   CPU {{ plan.cpu }}% | {{ plan.memory >= 1024 ? `${(plan.memory / 1024).toFixed(1)} GB` : `${plan.memory} MB` }} | {{ plan.disk >= 1024 ? `${(plan.disk / 1024).toFixed(0)} GB` : `${plan.disk} MB` }}
-                </div>
-              </div>
-              <div class="text-right">
-                <div class="nimbus-num font-semibold text-themed">¥{{ (plan.price / 100).toFixed(2) }}/{{ plan.billingCycle }}月</div>
-              </div>
-            </div>
-          </div>
+                </span>
+              </span>
+              <span class="text-right">
+                <span class="nimbus-num font-semibold text-themed">¥{{ (plan.price / 100).toFixed(2) }}/{{ plan.billingCycle }}月</span>
+              </span>
+            </span>
+          </button>
           
           <!-- 扣除首月费用选项 -->
           <div class="mt-4 pt-4 border-t border-themed">

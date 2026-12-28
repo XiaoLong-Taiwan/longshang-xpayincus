@@ -564,9 +564,9 @@ onActivated(() => {
                 <div class="flex items-center gap-2">
                   <FlagIcon :code="host.countryCode" size="sm" />
                   <div class="min-w-0">
-                    <div class="truncate font-medium text-themed">
+                    <RouterLink :to="hostDetailPath(host.id)" class="block truncate font-medium text-themed" @click.stop>
                       {{ host.name?.toUpperCase() || host.name }}
-                    </div>
+                    </RouterLink>
                     <div class="truncate font-mono text-xs text-themed-muted">
                       {{ host.location || host.url }}
                     </div>
@@ -642,9 +642,10 @@ onActivated(() => {
         <button
           :disabled="page <= 1"
           class="rounded-md p-1.5 transition-colors hover:bg-themed-hover disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+          :aria-label="$t('common.prevPage')"
           @click="goToPage(page - 1)"
         >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
@@ -666,9 +667,10 @@ onActivated(() => {
         <button
           :disabled="page >= totalPages"
           class="rounded-md p-1.5 transition-colors hover:bg-themed-hover disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+          :aria-label="$t('common.nextPage')"
           @click="goToPage(page + 1)"
         >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
           </svg>
         </button>

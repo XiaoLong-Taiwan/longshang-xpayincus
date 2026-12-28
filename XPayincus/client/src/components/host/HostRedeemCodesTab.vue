@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, watch, computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import { useToast } from '@/stores/toast'
 import { translateError } from '@/utils/errorHandler'
 import api from '@/api'
+
+const fieldPrefix = useId()
 
 const { t } = useI18n()
 const themeStore = useThemeStore()
@@ -619,8 +621,8 @@ function goToNextPage() {
           <div :class="['w-full max-w-md rounded-xl shadow-xl', themeStore.isDark ? 'bg-gray-900' : 'bg-white']">
             <div :class="['flex items-center justify-between px-6 py-4 border-b', themeStore.isDark ? 'border-gray-800' : 'border-gray-200']">
               <h3 :class="['text-lg font-semibold', themeStore.isDark ? 'text-white' : 'text-gray-900']">{{ t('redeemCodes.createTitle') }}</h3>
-              <button :class="themeStore.isDark ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'" @click="showCreateModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button :class="themeStore.isDark ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'" :aria-label="$t('common.close')" @click="showCreateModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -629,8 +631,8 @@ function goToNextPage() {
             <div class="px-6 py-4 space-y-4">
               <!-- 资源类型 -->
               <div>
-                <label :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.resourceType') }}</label>
-                <select
+                <label :for="fieldPrefix + '-create-form-code-type'" :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.resourceType') }}</label>
+                <select :id="fieldPrefix + '-create-form-code-type'"
                   v-model="createForm.codeType"
                   :class="[
                     'w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-1',
@@ -647,9 +649,9 @@ function goToNextPage() {
 
               <!-- 资源数值 -->
               <div>
-                <label :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.resourceValue') }}</label>
+                <label :for="fieldPrefix + '-create-form-code-value'" :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.resourceValue') }}</label>
                 <div class="flex items-center gap-2">
-                  <input
+                  <input :id="fieldPrefix + '-create-form-code-value'"
                     v-model.number="createForm.codeValue"
                     type="number"
                     :min="currentRange.min"
@@ -672,8 +674,8 @@ function goToNextPage() {
 
               <!-- 批量数量 -->
               <div>
-                <label :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.batchCount') }}</label>
-                <input
+                <label :for="fieldPrefix + '-create-form-batch-count'" :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.batchCount') }}</label>
+                <input :id="fieldPrefix + '-create-form-batch-count'"
                   v-model.number="createForm.batchCount"
                   type="number"
                   min="1"
@@ -690,8 +692,8 @@ function goToNextPage() {
 
               <!-- 最大使用次数（仅单个创建时显示） -->
               <div v-if="createForm.batchCount <= 1">
-                <label :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.maxUses') }}</label>
-                <input
+                <label :for="fieldPrefix + '-create-form-max-uses'" :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.maxUses') }}</label>
+                <input :id="fieldPrefix + '-create-form-max-uses'"
                   v-model.number="createForm.maxUses"
                   type="number"
                   min="1"
@@ -707,8 +709,8 @@ function goToNextPage() {
 
               <!-- 过期时间 -->
               <div>
-                <label :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.expiresAt') }}</label>
-                <input
+                <label :for="fieldPrefix + '-create-form-expires-at'" :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.expiresAt') }}</label>
+                <input :id="fieldPrefix + '-create-form-expires-at'"
                   v-model="createForm.expiresAt"
                   type="datetime-local"
                   :class="[
@@ -723,8 +725,8 @@ function goToNextPage() {
 
               <!-- 备注 -->
               <div>
-                <label :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.remark') }}</label>
-                <input
+                <label :for="fieldPrefix + '-create-form-remark'" :class="['block text-sm font-medium mb-1', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ t('redeemCodes.remark') }}</label>
+                <input :id="fieldPrefix + '-create-form-remark'"
                   v-model="createForm.remark"
                   type="text"
                   maxlength="200"
@@ -781,8 +783,8 @@ function goToNextPage() {
           <div :class="['w-full max-w-lg rounded-xl shadow-xl', themeStore.isDark ? 'bg-gray-900' : 'bg-white']">
             <div :class="['flex items-center justify-between px-6 py-4 border-b', themeStore.isDark ? 'border-gray-800' : 'border-gray-200']">
               <h3 :class="['text-lg font-semibold', themeStore.isDark ? 'text-white' : 'text-gray-900']">{{ t('redeemCodes.batchResult') }}</h3>
-              <button :class="themeStore.isDark ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'" @click="showBatchResultModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button :class="themeStore.isDark ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'" :aria-label="$t('common.close')" @click="showBatchResultModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -835,8 +837,8 @@ function goToNextPage() {
           <div :class="['w-full max-w-lg rounded-xl shadow-xl', themeStore.isDark ? 'bg-gray-900' : 'bg-white']">
             <div :class="['flex items-center justify-between px-6 py-4 border-b', themeStore.isDark ? 'border-gray-800' : 'border-gray-200']">
               <h3 :class="['text-lg font-semibold', themeStore.isDark ? 'text-white' : 'text-gray-900']">{{ t('redeemCodes.usageRecords') }}</h3>
-              <button :class="themeStore.isDark ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'" @click="showUsagesModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button :class="themeStore.isDark ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'" :aria-label="$t('common.close')" @click="showUsagesModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>

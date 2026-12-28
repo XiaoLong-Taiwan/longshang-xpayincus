@@ -3387,16 +3387,16 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <div class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ $t('instance.detail.info.redeemTitle') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showRedeemModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showRedeemModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
             <div class="modal-body space-y-4">
               <div>
-                <label class="block text-sm text-themed-muted mb-1">{{ $t('checkin.enterCode') }}</label>
-                <input
+                <label for="instance-detail-redeem-code-input" class="block text-sm text-themed-muted mb-1">{{ $t('checkin.enterCode') }}</label>
+                <input id="instance-detail-redeem-code-input"
                   v-model="redeemCodeInput"
                   type="text"
                   class="input w-full"
@@ -3484,15 +3484,15 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <div class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ $t('instance.renameModal.title') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showRenameModal = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showRenameModal = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
             <div class="modal-body">
-              <label class="block text-sm text-themed-secondary mb-1.5">{{ $t('instance.renameModal.name') }}</label>
-              <input
+              <label for="instance-detail-new-instance-name" class="block text-sm text-themed-secondary mb-1.5">{{ $t('instance.renameModal.name') }}</label>
+              <input id="instance-detail-new-instance-name"
                 v-model="newInstanceName"
                 type="text"
                 class="input"
@@ -3564,9 +3564,10 @@ function formatShortDate(dateStr: string | null | undefined): string {
               <button
                 class="text-themed-muted hover:text-themed"
                 :disabled="cloneLoading"
+                :aria-label="$t('common.close')"
                 @click="showCloneModal = false"
               >
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -3618,9 +3619,10 @@ function formatShortDate(dateStr: string | null | undefined): string {
               <button
                 class="text-themed-muted hover:text-themed"
                 :disabled="suspendLoading"
+                :aria-label="$t('common.close')"
                 @click="showSuspendModal = false"
               >
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -3633,8 +3635,8 @@ function formatShortDate(dateStr: string | null | undefined): string {
                 </p>
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed-secondary mb-1">{{ $t('instance.detail.actions.suspendReason') }}</label>
-                <textarea
+                <label for="instance-detail-suspend-reason" class="block text-sm font-medium text-themed-secondary mb-1">{{ $t('instance.detail.actions.suspendReason') }}</label>
+                <textarea id="instance-detail-suspend-reason"
                   v-model="suspendReason"
                   rows="3"
                   maxlength="500"

@@ -570,8 +570,8 @@ function formatDate(dateStr: string | null | undefined): string {
               >
                 {{ previewMode ? t('common.edit') : t('admin.helpManage.preview') }}
               </button>
-              <button class="btn-ghost btn-sm -mr-2 p-1.5" @click="showEditor = false">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <button class="btn-ghost btn-sm -mr-2 p-1.5" :aria-label="$t('common.close')" @click="showEditor = false">
+                <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -584,8 +584,8 @@ function formatDate(dateStr: string | null | undefined): string {
             <div v-if="!previewMode" class="flex-1 space-y-5 overflow-y-auto p-6">
               <div class="grid grid-cols-2 gap-4">
                 <div>
-                  <label class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.articleTitle') }} *</label>
-                  <input
+                  <label for="help-manage-title" class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.articleTitle') }} *</label>
+                  <input id="help-manage-title"
                     v-model="form.title"
                     type="text"
                     class="input"
@@ -594,8 +594,8 @@ function formatDate(dateStr: string | null | undefined): string {
                   />
                 </div>
                 <div>
-                  <label class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.urlSlug') }} *</label>
-                  <input
+                  <label for="help-manage-slug" class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.urlSlug') }} *</label>
+                  <input id="help-manage-slug"
                     v-model="form.slug"
                     type="text"
                     class="input font-mono"
@@ -607,14 +607,14 @@ function formatDate(dateStr: string | null | undefined): string {
 
               <div class="grid grid-cols-3 gap-4">
                 <div>
-                  <label class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.category') }}</label>
-                  <select v-model="form.category" class="input">
+                  <label for="help-manage-category" class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.category') }}</label>
+                  <select id="help-manage-category" v-model="form.category" class="input">
                     <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
                   </select>
                 </div>
                 <div>
-                  <label class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.sortOrder') }}</label>
-                  <input v-model.number="form.sortOrder" type="number" class="input font-mono" min="0" />
+                  <label for="help-manage-sort-order" class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.sortOrder') }}</label>
+                  <input id="help-manage-sort-order" v-model.number="form.sortOrder" type="number" class="input font-mono" min="0" />
                 </div>
                 <div class="flex items-end">
                   <label class="flex cursor-pointer select-none items-center gap-3">
@@ -741,8 +741,8 @@ function formatDate(dateStr: string | null | undefined): string {
             <h3 class="truncate text-lg font-semibold text-themed">
               {{ categoryMode === 'create' ? t('admin.helpManage.addCategory') : t('common.edit') }}
             </h3>
-            <button class="btn-ghost btn-sm -mr-2 p-1.5" @click="showCategoryModal = false">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="btn-ghost btn-sm -mr-2 p-1.5" :aria-label="$t('common.close')" @click="showCategoryModal = false">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -750,8 +750,8 @@ function formatDate(dateStr: string | null | undefined): string {
 
           <div class="space-y-4 p-6">
             <div>
-              <label class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.categoryId') }} *</label>
-              <input
+              <label for="help-manage-category-form-id" class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.categoryId') }} *</label>
+              <input id="help-manage-category-form-id"
                 v-model="categoryForm.id"
                 type="text"
                 class="input font-mono"
@@ -762,8 +762,8 @@ function formatDate(dateStr: string | null | undefined): string {
             </div>
 
             <div>
-              <label class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.categoryName') }} *</label>
-              <input
+              <label for="help-manage-category-form-name" class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.helpManage.categoryName') }} *</label>
+              <input id="help-manage-category-form-name"
                 v-model="categoryForm.name"
                 type="text"
                 class="input"
@@ -780,6 +780,7 @@ function formatDate(dateStr: string | null | undefined): string {
                   class="h-8 w-8 rounded-lg ring-1 ring-inset ring-black/10 transition-all dark:ring-white/10"
                   :class="categoryForm.color === color ? 'ring-2 ring-offset-2 ring-primary-500 ring-offset-white dark:ring-offset-gray-950' : ''"
                   :style="{ backgroundColor: color }"
+                  :aria-label="$t('serviceUX.chooseColor', { color })" :aria-pressed="categoryForm.color === color"
                   @click="categoryForm.color = color"
                 ></button>
               </div>

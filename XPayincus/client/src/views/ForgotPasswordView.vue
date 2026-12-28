@@ -221,9 +221,9 @@ function backToEmail() {
         <!-- 步骤1：输入邮箱 -->
         <form v-if="step === 'email'" class="space-y-4" @submit.prevent="sendVerificationCode">
           <div class="nimbus-field">
-            <label class="nimbus-label">{{ $t('auth.email') }}</label>
+            <label for="forgot-email" class="nimbus-label">{{ $t('auth.email') }}</label>
             <input
-              v-model="email"
+              id="forgot-email" :aria-describedby="error ? 'forgot-error' : undefined" v-model="email"
               type="email"
               class="input"
               :placeholder="$t('auth.emailPlaceholder')"
@@ -249,7 +249,7 @@ function backToEmail() {
           </div>
 
           <!-- 错误提示 -->
-          <div v-if="error" class="nimbus-alert" role="alert">
+          <div v-if="error" id="forgot-error" class="nimbus-alert" role="alert">
             <svg class="h-4 w-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3.75m0 3.75h.008M10.34 3.94l-8.52 14.06A1.875 1.875 0 003.424 20.9h17.152a1.875 1.875 0 001.604-2.9L13.66 3.94a1.875 1.875 0 00-3.32 0z" />
             </svg>
@@ -281,9 +281,9 @@ function backToEmail() {
         <!-- 步骤2：验证码验证 -->
         <form v-else class="space-y-4" @submit.prevent="resetPassword">
           <div class="nimbus-field">
-            <label class="nimbus-label">{{ $t('auth.email') }}</label>
+            <label for="forgot-target" class="nimbus-label">{{ $t('auth.email') }}</label>
             <input
-              :value="email"
+              id="forgot-target" :value="email"
               type="email"
               class="input"
               disabled
@@ -291,9 +291,9 @@ function backToEmail() {
           </div>
 
           <div class="nimbus-field">
-            <label class="nimbus-label">{{ $t('auth.verificationCode') }}</label>
+            <label for="forgot-code" class="nimbus-label">{{ $t('auth.verificationCode') }}</label>
             <input
-              v-model="code"
+              id="forgot-code" inputmode="numeric" :aria-describedby="error ? 'forgot-error forgot-code-hint' : 'forgot-code-hint'" v-model="code"
               type="text"
               maxlength="6"
               class="input font-mono tracking-[0.3em]"
@@ -301,15 +301,15 @@ function backToEmail() {
               autocomplete="one-time-code"
               required
             />
-            <p class="nimbus-hint">
+            <p id="forgot-code-hint" class="nimbus-hint">
               {{ $t('auth.forgotPassword.codeHint') }}
             </p>
           </div>
 
           <div class="nimbus-field">
-            <label class="nimbus-label">{{ $t('auth.newPassword') }}</label>
+            <label for="forgot-password" class="nimbus-label">{{ $t('auth.newPassword') }}</label>
             <input
-              v-model="password"
+              id="forgot-password" :aria-describedby="error ? 'forgot-error' : undefined" v-model="password"
               type="password"
               class="input"
               :placeholder="$t('auth.passwordHint')"
@@ -319,9 +319,9 @@ function backToEmail() {
           </div>
 
           <div class="nimbus-field">
-            <label class="nimbus-label">{{ $t('auth.confirmPassword') }}</label>
+            <label for="forgot-confirm" class="nimbus-label">{{ $t('auth.confirmPassword') }}</label>
             <input
-              v-model="confirmPassword"
+              id="forgot-confirm" :aria-describedby="error ? 'forgot-error' : undefined" v-model="confirmPassword"
               type="password"
               class="input"
               :placeholder="$t('auth.confirmPasswordPlaceholder')"
@@ -347,7 +347,7 @@ function backToEmail() {
           </div>
 
           <!-- 错误提示 -->
-          <div v-if="error" class="nimbus-alert" role="alert">
+          <div v-if="error" id="forgot-error" class="nimbus-alert" role="alert">
             <svg class="h-4 w-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3.75m0 3.75h.008M10.34 3.94l-8.52 14.06A1.875 1.875 0 003.424 20.9h17.152a1.875 1.875 0 001.604-2.9L13.66 3.94a1.875 1.875 0 00-3.32 0z" />
             </svg>

@@ -60,7 +60,7 @@ function goToNextPage(): void {
 <template>
   <div class="card p-5">
     <div class="flex items-center gap-2 mb-4">
-      <span 
+      <span
         class="w-6 h-6 rounded-full text-sm font-bold flex items-center justify-center"
         :class="themeStore.isDark ? 'bg-white text-gray-900' : 'bg-gray-900 text-white'"
       >{{ props.stepNumber }}</span>
@@ -83,7 +83,7 @@ function goToNextPage(): void {
     </div>
 
     <div v-else class="space-y-2">
-      <div
+      <button class="w-full text-left" type="button" :aria-pressed="selectedKeyId === key.id"
         v-for="key in paginatedKeys"
         :key="key.id"
         :class="[
@@ -94,16 +94,16 @@ function goToNextPage(): void {
         ]"
         @click="emit('update:selectedKeyId', key.id)"
       >
-        <div class="w-8 h-8 rounded bg-themed-secondary flex items-center justify-center">
+        <span class="w-8 h-8 rounded bg-themed-secondary flex items-center justify-center">
           <svg class="w-4 h-4 icon-themed" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
           </svg>
-        </div>
-        <div class="flex-1 min-w-0">
-          <div class="text-sm text-themed-secondary">{{ key.name }}</div>
-          <div class="text-xs text-themed-faint font-mono truncate">{{ key.fingerprint }}</div>
-        </div>
-        <div 
+        </span>
+        <span class="flex-1 min-w-0">
+          <span class="block text-sm text-themed-secondary">{{ key.name }}</span>
+          <span class="block text-xs text-themed-faint font-mono truncate">{{ key.fingerprint }}</span>
+        </span>
+        <span
           v-if="selectedKeyId === key.id" 
           class="w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0"
           :class="themeStore.isDark ? 'bg-white' : 'bg-gray-900'"
@@ -115,8 +115,8 @@ function goToNextPage(): void {
           >
             <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
           </svg>
-        </div>
-      </div>
+        </span>
+      </button>
 
       <!-- 分页控件 -->
       <div v-if="totalPages > 1" class="flex items-center justify-between mt-3 pt-3 border-t border-themed">

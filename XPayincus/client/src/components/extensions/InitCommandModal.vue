@@ -2,7 +2,7 @@
 /**
  * InitCommandModal - 初始化命令新增/编辑弹窗
  */
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
@@ -26,6 +26,8 @@ interface Distro {
   name: string
   icon: string
 }
+
+const fieldPrefix = useId()
 
 const props = defineProps<{
   command: InitCommand | null  // null 表示新增模式
@@ -210,8 +212,8 @@ onMounted(() => {
                 </p>
               </div>
             </div>
-            <button class="text-themed-muted hover:text-themed" @click="close">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="close">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -233,10 +235,10 @@ onMounted(() => {
             <template v-else>
               <!-- 名称 -->
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">
+                <label :for="fieldPrefix + '-name'" class="block text-xs text-themed-muted mb-1.5">
                   {{ $t('extensions.initCommands.name') }} <span class="text-red-500">*</span>
                 </label>
-                <input 
+                <input :id="fieldPrefix + '-name'"
                   v-model="form.name" 
                   type="text" 
                   class="input" 
@@ -247,10 +249,10 @@ onMounted(() => {
 
               <!-- 命令内容 -->
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">
+                <label :for="fieldPrefix + '-command'" class="block text-xs text-themed-muted mb-1.5">
                   {{ $t('extensions.initCommands.command') }} <span class="text-red-500">*</span>
                 </label>
-                <textarea 
+                <textarea :id="fieldPrefix + '-command'"
                   v-model="form.command" 
                   class="input font-mono text-xs min-h-[200px] resize-y"
                   :placeholder="$t('extensions.initCommands.commandPlaceholder')"
@@ -287,10 +289,10 @@ onMounted(() => {
 
               <!-- 备注 -->
               <div>
-                <label class="block text-xs text-themed-muted mb-1.5">
+                <label :for="fieldPrefix + '-description'" class="block text-xs text-themed-muted mb-1.5">
                   {{ $t('extensions.initCommands.remark') }}
                 </label>
-                <input 
+                <input :id="fieldPrefix + '-description'"
                   v-model="form.description" 
                   type="text" 
                   class="input" 

@@ -512,8 +512,8 @@ function formatAmount() {
         <div class="modal-content max-w-sm">
           <div class="modal-header">
             <h3 class="modal-title">{{ $t('profile.billing.recharge') }}</h3>
-            <button class="btn btn-ghost btn-sm" @click="showRechargeModal = false">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="btn btn-ghost btn-sm" :aria-label="$t('common.close')" @click="showRechargeModal = false">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>

@@ -1067,17 +1067,18 @@ function getSeriesTitle(seriesId: string): string {
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                       </svg>
                     </button>
-                    <button class="btn btn-xs btn-ghost" @click="openEditLotteryModal(lottery)">
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <button class="btn btn-xs btn-ghost" :aria-label="$t('common.edit') + ' · ' + lottery.name" @click="openEditLotteryModal(lottery)">
+                      <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                       </svg>
                     </button>
                     <button
                       v-if="deleteConfirmId !== lottery.id"
                       class="btn btn-xs btn-ghost text-red-500"
+                      :aria-label="$t('common.delete') + ' · ' + lottery.name"
                       @click="deleteConfirmId = lottery.id"
                     >
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                       </svg>
                     </button>
@@ -1551,8 +1552,8 @@ function getSeriesTitle(seriesId: string): string {
             
             <div class="space-y-4">
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.lotteryName') }}</label>
-                <input 
+                <label for="entertainment-lottery-form-name" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.lotteryName') }}</label>
+                <input id="entertainment-lottery-form-name"
                   v-model="lotteryForm.name"
                   type="text" 
                   class="input w-full"
@@ -1561,8 +1562,8 @@ function getSeriesTitle(seriesId: string): string {
               </div>
               
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.lotteryDesc') }}</label>
-                <textarea 
+                <label for="entertainment-lottery-form-description" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.lotteryDesc') }}</label>
+                <textarea id="entertainment-lottery-form-description"
                   v-model="lotteryForm.description"
                   class="input w-full h-20 resize-none"
                   :placeholder="$t('entertainment.admin.enterDescription')"
@@ -1570,8 +1571,8 @@ function getSeriesTitle(seriesId: string): string {
               </div>
               
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.costPoints') }}</label>
-                <input 
+                <label for="entertainment-lottery-form-cost-points" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.costPoints') }}</label>
+                <input id="entertainment-lottery-form-cost-points"
                   v-model.number="lotteryForm.costPoints"
                   type="number" 
                   class="input w-full"
@@ -1581,16 +1582,16 @@ function getSeriesTitle(seriesId: string): string {
               
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.startAt') }}</label>
-                  <input 
+                  <label for="entertainment-lottery-form-start-at" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.startAt') }}</label>
+                  <input id="entertainment-lottery-form-start-at"
                     v-model="lotteryForm.startAt"
                     type="date" 
                     class="input w-full"
                   />
                 </div>
                 <div>
-                  <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.endAt') }}</label>
-                  <input 
+                  <label for="entertainment-lottery-form-end-at" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.endAt') }}</label>
+                  <input id="entertainment-lottery-form-end-at"
                     v-model="lotteryForm.endAt"
                     type="date" 
                     class="input w-full"
@@ -1654,12 +1655,12 @@ function getSeriesTitle(seriesId: string): string {
               >
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-2">
                   <div>
-                    <label class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.prizeName') }}</label>
-                    <input v-model="prize.name" type="text" class="input input-sm w-full" />
+                    <label :for="'entertainment-prize-name-' + index" class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.prizeName') }}</label>
+                    <input :id="'entertainment-prize-name-' + index" v-model="prize.name" type="text" class="input input-sm w-full" />
                   </div>
                   <div>
-                    <label class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.prizeType') }}</label>
-                    <select v-model="prize.type" class="input input-sm w-full">
+                    <label :for="'entertainment-prize-type-' + index" class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.prizeType') }}</label>
+                    <select :id="'entertainment-prize-type-' + index" v-model="prize.type" class="input input-sm w-full">
                       <option value="nothing">{{ $t('entertainment.prizeTypes.nothing') }}</option>
                       <option value="points">{{ $t('entertainment.prizeTypes.points') }}</option>
                       <option value="balance">{{ $t('entertainment.prizeTypes.balance') }}</option>
@@ -1674,13 +1675,13 @@ function getSeriesTitle(seriesId: string): string {
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div v-if="prize.type !== 'nothing' && prize.type !== 'badge'">
-                    <label class="block text-xs text-themed-muted mb-1">
+                    <label :for="'entertainment-prize-value-' + index" class="block text-xs text-themed-muted mb-1">
                       {{ prize.type === 'balance' ? $t('entertainment.admin.balanceValue') : $t('entertainment.admin.prizeValue') }}
                       <span v-if="prize.type === 'cpu'" class="text-themed-muted">(%)</span>
                       <span v-else-if="prize.type === 'memory' || prize.type === 'disk'" class="text-themed-muted">(MB)</span>
                       <span v-else-if="prize.type === 'traffic'" class="text-themed-muted">(GB)</span>
                     </label>
-                    <input 
+                    <input :id="'entertainment-prize-value-' + index"
                       v-model.number="prize.value" 
                       type="number" 
                       class="input input-sm w-full"
@@ -1692,12 +1693,12 @@ function getSeriesTitle(seriesId: string): string {
                     />
                   </div>
                   <div>
-                    <label class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.probability') }}</label>
-                    <input v-model.number="prize.probability" type="number" class="input input-sm w-full" min="0.01" step="0.01" />
+                    <label :for="'entertainment-prize-probability-' + index" class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.probability') }}</label>
+                    <input :id="'entertainment-prize-probability-' + index" v-model.number="prize.probability" type="number" class="input input-sm w-full" min="0.01" step="0.01" />
                   </div>
                   <div>
-                    <label class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.quantity') }}</label>
-                    <input 
+                    <label :for="'entertainment-prize-total-quantity-' + index" class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.quantity') }}</label>
+                    <input :id="'entertainment-prize-total-quantity-' + index"
                       v-model.number="prize.totalQuantity" 
                       type="number" 
                       class="input input-sm w-full" 
@@ -1708,11 +1709,11 @@ function getSeriesTitle(seriesId: string): string {
                   </div>
                   <!-- 补充库存（仅对有数量限制的非 points/nothing 奖品显示） -->
                   <div v-if="prize.id && prize.type !== 'points' && prize.type !== 'nothing' && prize.totalQuantity">
-                    <label class="block text-xs text-themed-muted mb-1">
+                    <label :for="'entertainment-prize-replenish-amount-' + index" class="block text-xs text-themed-muted mb-1">
                       {{ $t('entertainment.admin.replenish') }}
                       <span class="text-themed-muted">({{ $t('entertainment.admin.remaining') }}: {{ prize.remainQuantity ?? 0 }})</span>
                     </label>
-                    <input 
+                    <input :id="'entertainment-prize-replenish-amount-' + index"
                       v-model.number="prize.replenishAmount" 
                       type="number" 
                       class="input input-sm w-full" 
@@ -1722,8 +1723,8 @@ function getSeriesTitle(seriesId: string): string {
                   </div>
                 </div>
                 <div v-if="prize.type === 'instance'" class="mt-2">
-                  <label class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.instanceDesc') }}</label>
-                  <input v-model="prize.instanceDesc" type="text" class="input input-sm w-full" :placeholder="$t('entertainment.admin.instanceDescPlaceholder')" />
+                  <label :for="'entertainment-prize-instance-desc-' + index" class="block text-xs text-themed-muted mb-1">{{ $t('entertainment.admin.instanceDesc') }}</label>
+                  <input :id="'entertainment-prize-instance-desc-' + index" v-model="prize.instanceDesc" type="text" class="input input-sm w-full" :placeholder="$t('entertainment.admin.instanceDescPlaceholder')" />
                 </div>
                 <div class="flex justify-end mt-2">
                   <button class="btn btn-xs btn-ghost text-red-500" @click="removePrize(index)">
@@ -1778,8 +1779,8 @@ function getSeriesTitle(seriesId: string): string {
               
               <!-- 通知方式选择 -->
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.notification.type') }}</label>
-                <select v-model="notificationForm.type" class="input w-full">
+                <label for="entertainment-notification-form-type" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.notification.type') }}</label>
+                <select id="entertainment-notification-form-type" v-model="notificationForm.type" class="input w-full">
                   <option value="telegram">Telegram</option>
                   <option value="discord">Discord</option>
                   <option value="webhook">Webhook</option>
@@ -1789,8 +1790,8 @@ function getSeriesTitle(seriesId: string): string {
               <!-- Telegram 配置 -->
               <template v-if="notificationForm.type === 'telegram'">
                 <div>
-                  <label class="block text-sm font-medium text-themed mb-1">Bot Token</label>
-                  <input 
+                  <label for="entertainment-notification-form-telegram-bot-token" class="block text-sm font-medium text-themed mb-1">Bot Token</label>
+                  <input id="entertainment-notification-form-telegram-bot-token"
                     v-model="notificationForm.telegramBotToken"
                     type="text" 
                     class="input w-full"
@@ -1798,8 +1799,8 @@ function getSeriesTitle(seriesId: string): string {
                   />
                 </div>
                 <div>
-                  <label class="block text-sm font-medium text-themed mb-1">Chat ID</label>
-                  <input 
+                  <label for="entertainment-notification-form-telegram-chat-id" class="block text-sm font-medium text-themed mb-1">Chat ID</label>
+                  <input id="entertainment-notification-form-telegram-chat-id"
                     v-model="notificationForm.telegramChatId"
                     type="text" 
                     class="input w-full"
@@ -1811,8 +1812,8 @@ function getSeriesTitle(seriesId: string): string {
               <!-- Discord 配置 -->
               <template v-if="notificationForm.type === 'discord'">
                 <div>
-                  <label class="block text-sm font-medium text-themed mb-1">Webhook URL</label>
-                  <input 
+                  <label for="entertainment-notification-form-discord-webhook-url" class="block text-sm font-medium text-themed mb-1">Webhook URL</label>
+                  <input id="entertainment-notification-form-discord-webhook-url"
                     v-model="notificationForm.discordWebhookUrl"
                     type="text" 
                     class="input w-full"
@@ -1824,8 +1825,8 @@ function getSeriesTitle(seriesId: string): string {
               <!-- Webhook 配置 -->
               <template v-if="notificationForm.type === 'webhook'">
                 <div>
-                  <label class="block text-sm font-medium text-themed mb-1">Webhook URL</label>
-                  <input 
+                  <label for="entertainment-notification-form-webhook-url" class="block text-sm font-medium text-themed mb-1">Webhook URL</label>
+                  <input id="entertainment-notification-form-webhook-url"
                     v-model="notificationForm.webhookUrl"
                     type="text" 
                     class="input w-full"
@@ -1833,8 +1834,8 @@ function getSeriesTitle(seriesId: string): string {
                   />
                 </div>
                 <div>
-                  <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.notification.secret') }}</label>
-                  <input 
+                  <label for="entertainment-notification-form-webhook-secret" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.notification.secret') }}</label>
+                  <input id="entertainment-notification-form-webhook-secret"
                     v-model="notificationForm.webhookSecret"
                     type="text" 
                     class="input w-full"
@@ -1899,36 +1900,36 @@ function getSeriesTitle(seriesId: string): string {
             </h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.id') }}</label>
-                <input v-model="seriesForm.id" type="text" class="input w-full" :disabled="!!editingSeries" placeholder="supreme" />
+                <label for="entertainment-series-form-id" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.id') }}</label>
+                <input id="entertainment-series-form-id" v-model="seriesForm.id" type="text" class="input w-full" :disabled="!!editingSeries" placeholder="supreme" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.sort') }}</label>
-                <input v-model.number="seriesForm.displayOrder" type="number" class="input w-full" />
+                <label for="entertainment-series-form-display-order" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.sort') }}</label>
+                <input id="entertainment-series-form-display-order" v-model.number="seriesForm.displayOrder" type="number" class="input w-full" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.nameZh') }}</label>
-                <input v-model="seriesForm.nameZh" type="text" class="input w-full" />
+                <label for="entertainment-series-form-name-zh" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.nameZh') }}</label>
+                <input id="entertainment-series-form-name-zh" v-model="seriesForm.nameZh" type="text" class="input w-full" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.nameEn') }}</label>
-                <input v-model="seriesForm.nameEn" type="text" class="input w-full" />
+                <label for="entertainment-series-form-name-en" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.nameEn') }}</label>
+                <input id="entertainment-series-form-name-en" v-model="seriesForm.nameEn" type="text" class="input w-full" />
               </div>
               <div class="sm:col-span-2">
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.titleLabel') }}</label>
-                <input v-model="seriesForm.title" type="text" class="input w-full" :placeholder="$t('entertainment.admin.badgeCatalog.series.titlePlaceholder')" />
+                <label for="entertainment-series-form-title" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.titleLabel') }}</label>
+                <input id="entertainment-series-form-title" v-model="seriesForm.title" type="text" class="input w-full" :placeholder="$t('entertainment.admin.badgeCatalog.series.titlePlaceholder')" />
               </div>
               <div class="sm:col-span-2">
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.descriptionLabel') }}</label>
-                <textarea v-model="seriesForm.description" class="input w-full h-20 resize-none"></textarea>
+                <label for="entertainment-series-form-description" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.descriptionLabel') }}</label>
+                <textarea id="entertainment-series-form-description" v-model="seriesForm.description" class="input w-full h-20 resize-none"></textarea>
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.sourceId') }}</label>
-                <input v-model="seriesForm.sourceId" type="text" class="input w-full" />
+                <label for="entertainment-series-form-source-id" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.sourceId') }}</label>
+                <input id="entertainment-series-form-source-id" v-model="seriesForm.sourceId" type="text" class="input w-full" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.sourceLabel') }}</label>
-                <input v-model="seriesForm.sourceLabel" type="text" class="input w-full" />
+                <label for="entertainment-series-form-source-label" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.series.sourceLabel') }}</label>
+                <input id="entertainment-series-form-source-label" v-model="seriesForm.sourceLabel" type="text" class="input w-full" />
               </div>
               <label class="flex items-center gap-2 sm:col-span-2 text-sm text-themed">
                 <input v-model="seriesForm.isActive" type="checkbox" class="checkbox" />
@@ -1965,52 +1966,52 @@ function getSeriesTitle(seriesId: string): string {
             </h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.id') }}</label>
-                <input v-model="badgeForm.id" type="text" class="input w-full" :disabled="!!editingBadge" placeholder="elite" />
+                <label for="entertainment-badge-form-id" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.id') }}</label>
+                <input id="entertainment-badge-form-id" v-model="badgeForm.id" type="text" class="input w-full" :disabled="!!editingBadge" placeholder="elite" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.series') }}</label>
-                <select v-model="badgeForm.seriesId" class="input w-full">
+                <label for="entertainment-badge-form-series-id" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.series') }}</label>
+                <select id="entertainment-badge-form-series-id" v-model="badgeForm.seriesId" class="input w-full">
                   <option v-for="series in badgeSeries" :key="series.id" :value="series.id">
                     {{ series.nameZh }} · {{ series.id }}
                   </option>
                 </select>
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.name') }}</label>
-                <input v-model="badgeForm.name" type="text" class="input w-full" />
+                <label for="entertainment-badge-form-name" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.name') }}</label>
+                <input id="entertainment-badge-form-name" v-model="badgeForm.name" type="text" class="input w-full" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.nameEn') }}</label>
-                <input v-model="badgeForm.nameEn" type="text" class="input w-full" />
+                <label for="entertainment-badge-form-name-en" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.nameEn') }}</label>
+                <input id="entertainment-badge-form-name-en" v-model="badgeForm.nameEn" type="text" class="input w-full" />
               </div>
               <div class="sm:col-span-2">
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.fullLabel') }}</label>
-                <input v-model="badgeForm.fullLabel" type="text" class="input w-full" :placeholder="$t('entertainment.admin.badgeCatalog.badges.fullLabelPlaceholder')" />
+                <label for="entertainment-badge-form-full-label" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.fullLabel') }}</label>
+                <input id="entertainment-badge-form-full-label" v-model="badgeForm.fullLabel" type="text" class="input w-full" :placeholder="$t('entertainment.admin.badgeCatalog.badges.fullLabelPlaceholder')" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.sourceId') }}</label>
-                <input v-model="badgeForm.sourceId" type="text" class="input w-full" />
+                <label for="entertainment-badge-form-source-id" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.sourceId') }}</label>
+                <input id="entertainment-badge-form-source-id" v-model="badgeForm.sourceId" type="text" class="input w-full" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.sourceLabel') }}</label>
-                <input v-model="badgeForm.sourceLabel" type="text" class="input w-full" />
+                <label for="entertainment-badge-form-source-label" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.sourceLabel') }}</label>
+                <input id="entertainment-badge-form-source-label" v-model="badgeForm.sourceLabel" type="text" class="input w-full" />
               </div>
               <div class="sm:col-span-2">
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.assetUrl') }}</label>
-                <input v-model="badgeForm.assetUrl" type="text" class="input w-full" :placeholder="$t('entertainment.admin.badgeCatalog.badges.assetUrlPlaceholder')" />
+                <label for="entertainment-badge-form-asset-url" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.assetUrl') }}</label>
+                <input id="entertainment-badge-form-asset-url" v-model="badgeForm.assetUrl" type="text" class="input w-full" :placeholder="$t('entertainment.admin.badgeCatalog.badges.assetUrlPlaceholder')" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.assetUrlDark') }}</label>
-                <input v-model="badgeForm.assetUrlDark" type="text" class="input w-full" placeholder="/badges/dark/elite.svg" />
+                <label for="entertainment-badge-form-asset-url-dark" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.assetUrlDark') }}</label>
+                <input id="entertainment-badge-form-asset-url-dark" v-model="badgeForm.assetUrlDark" type="text" class="input w-full" placeholder="/badges/dark/elite.svg" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.assetUrlLight') }}</label>
-                <input v-model="badgeForm.assetUrlLight" type="text" class="input w-full" placeholder="/badges/light/elite.svg" />
+                <label for="entertainment-badge-form-asset-url-light" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.assetUrlLight') }}</label>
+                <input id="entertainment-badge-form-asset-url-light" v-model="badgeForm.assetUrlLight" type="text" class="input w-full" placeholder="/badges/light/elite.svg" />
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.sort') }}</label>
-                <input v-model.number="badgeForm.displayOrder" type="number" class="input w-full" />
+                <label for="entertainment-badge-form-display-order" class="block text-sm font-medium text-themed mb-1">{{ $t('entertainment.admin.badgeCatalog.badges.sort') }}</label>
+                <input id="entertainment-badge-form-display-order" v-model.number="badgeForm.displayOrder" type="number" class="input w-full" />
               </div>
               <label class="flex items-center gap-2 text-sm text-themed self-end pb-3">
                 <input v-model="badgeForm.isActive" type="checkbox" class="checkbox" />

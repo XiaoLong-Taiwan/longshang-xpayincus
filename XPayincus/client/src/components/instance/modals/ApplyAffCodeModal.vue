@@ -91,9 +91,10 @@ async function handleSubmit(): Promise<void> {
               type="button"
               class="rounded-lg p-1 transition-colors hover:bg-gray-500/10"
               :class="themeStore.isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-500 hover:text-gray-900'"
+              :aria-label="$t('common.close')"
               @click="handleClose"
             >
-              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>

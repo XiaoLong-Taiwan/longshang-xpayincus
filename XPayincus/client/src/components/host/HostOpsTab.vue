@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import type { SshKey, SystemImage } from '@/types/api'
@@ -277,6 +277,8 @@ interface InstanceAuditHistory {
   scans: Array<any>
   actions: Array<any>
 }
+
+const fieldPrefix = useId()
 
 const props = defineProps<Props>()
 
@@ -1522,8 +1524,8 @@ async function runAuditKillProcess() {
               <span>{{ t('admin.hosts.ops.riskCheckbox') }}</span>
             </label>
             <div>
-              <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.ops.confirmTextHint') }}</label>
-              <input v-model="confirmationText" type="text" class="input" :placeholder="confirmationExpectedText" />
+              <label :for="fieldPrefix + '-confirmation-text'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.ops.confirmTextHint') }}</label>
+              <input :id="fieldPrefix + '-confirmation-text'" v-model="confirmationText" type="text" class="input" :placeholder="confirmationExpectedText" />
             </div>
             <div class="flex justify-end">
               <button
@@ -1662,24 +1664,24 @@ async function runAuditKillProcess() {
 
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
-              <label class="block text-xs text-themed-muted mb-1.5">PID</label>
-              <input v-model.number="selectedAuditPid" type="number" min="2" class="input" placeholder="选择或输入 PID" />
+              <label :for="fieldPrefix + '-selected-audit-pid'" class="block text-xs text-themed-muted mb-1.5">PID</label>
+              <input :id="fieldPrefix + '-selected-audit-pid'" v-model.number="selectedAuditPid" type="number" min="2" class="input" placeholder="选择或输入 PID" />
             </div>
             <div>
-              <label class="block text-xs text-themed-muted mb-1.5">信号</label>
-              <select v-model="auditSignal" class="input">
+              <label :for="fieldPrefix + '-audit-signal'" class="block text-xs text-themed-muted mb-1.5">信号</label>
+              <select :id="fieldPrefix + '-audit-signal'" v-model="auditSignal" class="input">
                 <option value="TERM">安全停止（TERM）</option>
                 <option value="KILL">强制停止（KILL）</option>
               </select>
             </div>
           </div>
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">处置原因</label>
-            <textarea v-model="auditReason" class="input min-h-20" placeholder="记录判断依据，便于后续追溯" />
+            <label :for="fieldPrefix + '-audit-reason'" class="block text-xs text-themed-muted mb-1.5">处置原因</label>
+            <textarea :id="fieldPrefix + '-audit-reason'" v-model="auditReason" class="input min-h-20" placeholder="记录判断依据，便于后续追溯" />
           </div>
           <div>
-            <label class="block text-xs text-themed-muted mb-1.5">确认实例名称</label>
-            <input v-model="auditConfirmationText" type="text" class="input" :placeholder="selectedManaged?.incusName || ''" />
+            <label :for="fieldPrefix + '-audit-confirmation-text'" class="block text-xs text-themed-muted mb-1.5">确认实例名称</label>
+            <input :id="fieldPrefix + '-audit-confirmation-text'" v-model="auditConfirmationText" type="text" class="input" :placeholder="selectedManaged?.incusName || ''" />
           </div>
           <div class="flex justify-end">
             <button class="btn-danger btn-sm" :disabled="loadingAction !== '' || !selectedAuditPid || auditConfirmationText.trim() !== selectedManaged?.incusName" @click="runAuditKillProcess">

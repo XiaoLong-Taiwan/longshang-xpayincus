@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onBeforeUnmount, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useThemeStore } from '@/stores/theme'
 import { useToast } from '@/stores/toast'
 import { useConfigStore } from '@/stores/config'
 import { translateError } from '@/utils/errorHandler'
+
+const fieldPrefix = useId()
 
 const props = defineProps<{
   show: boolean
@@ -190,9 +192,9 @@ function formatDisk(mb: number) {
 
         <!-- Target User Search -->
         <div>
-          <label class="block text-sm font-medium mb-1">{{ $t('transfer.modal.targetUser') }}</label>
+          <label :for="fieldPrefix + '-target-username'" class="block text-sm font-medium mb-1">{{ $t('transfer.modal.targetUser') }}</label>
           <div class="flex gap-2">
-            <input
+            <input :id="fieldPrefix + '-target-username'"
               v-model="targetUsername"
               type="text"
               class="input min-w-0 flex-1" :disabled="transferLoading"
@@ -240,8 +242,8 @@ function formatDisk(mb: number) {
 
         <!-- Remark -->
         <div>
-          <label class="block text-sm font-medium mb-1">{{ $t('transfer.modal.remark') }}</label>
-          <textarea
+          <label :for="fieldPrefix + '-remark'" class="block text-sm font-medium mb-1">{{ $t('transfer.modal.remark') }}</label>
+          <textarea :id="fieldPrefix + '-remark'"
             v-model="remark"
             class="input w-full h-20 resize-none"
             :placeholder="$t('transfer.modal.remarkPlaceholder')"

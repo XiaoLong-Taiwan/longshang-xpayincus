@@ -290,9 +290,10 @@ onUnmounted(() => {
             <button
               type="button"
               class="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              :aria-label="$t('common.close')"
               @click="closeModal"
             >
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -352,11 +353,11 @@ onUnmounted(() => {
 
               <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div class="flex-1">
-                  <label class="block text-sm font-medium text-themed-secondary mb-1">
+                  <label for="profile-current-email-code" class="block text-sm font-medium text-themed-secondary mb-1">
                     {{ t('profile.account.emailDialog.currentCode') }}
                   </label>
                   <input
-                    v-model="currentEmailCode"
+                    id="profile-current-email-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="currentStepError ? 'profile-current-email-error' : undefined" v-model="currentEmailCode"
                     type="text"
                     maxlength="6"
                     class="input w-full"
@@ -377,7 +378,7 @@ onUnmounted(() => {
                 </button>
               </div>
 
-              <div v-if="currentStepError" class="text-sm text-red-500">{{ currentStepError }}</div>
+              <div v-if="currentStepError" id="profile-current-email-error" role="alert" class="text-sm text-red-500">{{ currentStepError }}</div>
             </div>
 
             <div
@@ -399,11 +400,11 @@ onUnmounted(() => {
               </div>
 
               <div>
-                <label class="block text-sm font-medium text-themed-secondary mb-1">
+                <label for="profile-new-email" class="block text-sm font-medium text-themed-secondary mb-1">
                   {{ t('profile.account.emailDialog.newEmail') }}
                 </label>
                 <input
-                  v-model="newEmail"
+                  id="profile-new-email" :aria-describedby="newStepError ? 'profile-new-email-error' : undefined" v-model="newEmail"
                   type="email"
                   class="input w-full"
                   :placeholder="t('profile.account.emailDialog.newEmailPlaceholder')"
@@ -413,11 +414,11 @@ onUnmounted(() => {
 
               <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div class="flex-1">
-                  <label class="block text-sm font-medium text-themed-secondary mb-1">
+                  <label for="profile-new-email-code" class="block text-sm font-medium text-themed-secondary mb-1">
                     {{ t('profile.account.emailDialog.newCode') }}
                   </label>
                   <input
-                    v-model="newEmailCode"
+                    id="profile-new-email-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="newStepError ? 'profile-new-email-error' : undefined" v-model="newEmailCode"
                     type="text"
                     maxlength="6"
                     class="input w-full"
@@ -438,7 +439,7 @@ onUnmounted(() => {
                 </button>
               </div>
 
-              <div v-if="newStepError" class="text-sm text-red-500">{{ newStepError }}</div>
+              <div v-if="newStepError" id="profile-new-email-error" role="alert" class="text-sm text-red-500">{{ newStepError }}</div>
             </div>
           </div>
 

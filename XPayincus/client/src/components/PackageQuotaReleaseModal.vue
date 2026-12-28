@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import FlagIcon from '@/components/FlagIcon.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import { useToast } from '@/stores/toast'
 import { useThemeStore } from '@/stores/theme'
+
+const fieldPrefix = useId()
 
 const props = defineProps<{
   visible: boolean
@@ -176,8 +178,8 @@ watch(() => props.visible, (val) => {
                 <p class="text-xs text-themed-muted mt-0.5">{{ packageName }}</p>
               </div>
             </div>
-            <button class="p-1.5 rounded-lg transition-colors" :class="themeStore.isDark ? 'hover:bg-gray-700' : 'hover:bg-gray-100'" @click="emit('close')">
-              <svg class="w-5 h-5 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="p-1.5 rounded-lg transition-colors" :class="themeStore.isDark ? 'hover:bg-gray-700' : 'hover:bg-gray-100'" :aria-label="$t('common.close')" @click="emit('close')">
+              <svg aria-hidden="true" class="w-5 h-5 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -283,8 +285,8 @@ watch(() => props.visible, (val) => {
                   <div class="grid grid-cols-2 gap-4">
                     <!-- CPU -->
                     <div>
-                      <label class="block text-xs text-themed-muted mb-1.5">CPU (%)</label>
-                      <input 
+                      <label :for="fieldPrefix + '-cpu-add-input'" class="block text-xs text-themed-muted mb-1.5">CPU (%)</label>
+                      <input :id="fieldPrefix + '-cpu-add-input'"
                         v-model.number="cpuAddInput" 
                         type="number" 
                         class="input text-sm w-full mb-2"
@@ -311,8 +313,8 @@ watch(() => props.visible, (val) => {
                     
                     <!-- 内存 -->
                     <div>
-                      <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.packages.memory') }} (MB)</label>
-                      <input 
+                      <label :for="fieldPrefix + '-memory-add-input'" class="block text-xs text-themed-muted mb-1.5">{{ t('admin.packages.memory') }} (MB)</label>
+                      <input :id="fieldPrefix + '-memory-add-input'"
                         v-model.number="memoryAddInput" 
                         type="number" 
                         class="input text-sm w-full mb-2"

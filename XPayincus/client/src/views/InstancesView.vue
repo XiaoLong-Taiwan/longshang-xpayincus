@@ -88,6 +88,8 @@ const isDesktopViewport = computed(() => listWidth.value >= 1040)
 const [DefineActions, RowActions] = createReusableTemplate<{ instance: Instance; compact?: boolean }>({ inheritAttrs: false })
 const lastChecked = ref<Date>()
 const powerTasks = ref<Record<number, number>>({})
+const unconfirmedPower = ref<number[]>([])
+const taskRoute = { name: isAdminEntry ? 'admin-tasks' : 'tasks' }
 let active = false
 let listSequence = 0
 let filterGeneration = 0
@@ -356,6 +358,7 @@ watch(
     showBatchRenewModal.value = showBatchDestroyModal.value = false
     instances.value = []
     powerTasks.value = {}
+    unconfirmedPower.value = []
     actionLoading.value = {}
     clearSelection()
     selectionCache.value = {}
@@ -490,18 +493,23 @@ async function loadInstances(force = false): Promise<void> {
   try {
     // Keep the pending label until the task finishes AND a later list has been read.
     const completed: number[] = []
+    const unconfirmed: number[] = []
     await runWithConcurrency(Object.entries(powerTasks.value), SIMPLE_BATCH_CONCURRENCY, async ([id, taskId]) => {
       try {
         const { task } = await api.instances.getTaskById(taskId)
-        if (isCurrent() && task.instanceId === Number(id) && task.id === taskId && ['FAILED', 'COMPLETED', 'CANCELLED'].includes(task.status)) {
+        if (!isCurrent()) return
+        if (task.instanceId !== Number(id) || task.id !== taskId) {
+          unconfirmed.push(Number(id))
+        } else if (['FAILED', 'COMPLETED', 'CANCELLED'].includes(task.status)) {
           completed.push(Number(id))
           if (task.status === 'FAILED') toast.error('#' + id + ' · ' + t('instance.actionFailed'))
         }
       } catch {
-        // A failed lookup cannot confirm the power state.
+        unconfirmed.push(Number(id))
       }
     })
     if (!isCurrent()) return
+    unconfirmedPower.value = unconfirmed
     const params: { page: number; pageSize: number; search: string; userId?: number } = {
       page: page.value,
       pageSize: pageSize.value,
@@ -1516,11 +1524,16 @@ async function confirmBatchDestroy(): Promise<void> {
       </RouterLink>
     </div>
 
+    <div v-if="unconfirmedPower.length" role="status" class="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/40 p-3 text-sm">
+      <span>{{ t('instanceUX.stale') }} · {{ unconfirmedPower.map(id => '#' + id).join(', ') }}</span>
+      <button type="button" class="btn btn-secondary" :disabled="loading" @click="loadInstances(true)">{{ t('common.retry') }}</button>
+      <RouterLink :to="taskRoute" class="btn btn-secondary">{{ t('operations.title') }}</RouterLink>
+    </div>
     <section v-if="batchResults.length" class="space-y-3 rounded-xl border border-themed bg-themed-surface p-4" aria-live="polite">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="font-semibold">{{ $t('operations.batchResults') }}</h2>
         <button class="btn btn-secondary" :disabled="!failedBatchIds.length || !!batchActionLoading || batchRenewSubmitting || batchDestroySubmitting" @click="retryAction?.()">{{ $t('operations.retry') }}</button>
-        <RouterLink to="/tasks" class="btn btn-secondary">{{ $t('operations.title') }}</RouterLink>
+        <RouterLink :to="taskRoute" class="btn btn-secondary">{{ $t('operations.title') }}</RouterLink>
       </div>
       <p class="text-sm text-themed-muted">{{ $t('operations.batchHint') }}</p>
       <div class="space-y-2 lg:hidden">
@@ -2786,10 +2799,10 @@ async function confirmBatchDestroy(): Promise<void> {
               </div>
 
               <div class="rounded-xl border p-4" :class="'border-themed bg-themed-secondary'">
-                <label class="block text-sm font-medium mb-2" :class="'text-themed'">
+                <label for="instances-batch-destroy-confirm" class="block text-sm font-medium mb-2" :class="'text-themed'">
                   {{ $t('instance.batch.confirmHint') }}
                 </label>
-                <input
+                <input id="instances-batch-destroy-confirm"
                   v-model="batchDestroyConfirm"
                   type="text"
                   class="input w-full"
