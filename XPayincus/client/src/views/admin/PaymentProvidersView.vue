@@ -283,7 +283,7 @@ function openCreateModal() {
 function openEditModal(provider: Provider) {
   isEditing.value = true
   // 确保 config 字段有默认值
-  const version = provider.config?.version || 'v2'
+  const version = provider.config?.version === 'v1' ? 'v1' : 'v2'
   const defaultConfig = getDefaultConfig(provider.type, version)
   const mergedConfig = { ...defaultConfig, ...(provider.config || {}) }
   

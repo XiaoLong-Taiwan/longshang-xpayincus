@@ -6,7 +6,7 @@ import ListPagination from '@/components/ListPagination.vue'
 import ManualPaymentModal from '@/components/ManualPaymentModal.vue'
 import RechargeOrderActions from '@/components/RechargeOrderActions.vue'
 import { useRechargePayment, isOrderExpired } from '@/composables/useRechargePayment'
-import { formatMoney as formatAmount, formatDate as formatDateTime } from '@/utils/formatters'
+import { formatMoney as formatCurrencyAmount, formatDate as formatDateTime } from '@/utils/formatters'
 import RenewalForecast from '@/components/RenewalForecast.vue'
 import { readPurchaseDraft } from '@/utils/purchaseDraft'
 import { useAuthStore } from '@/stores/auth'
@@ -400,7 +400,7 @@ async function createRechargeOrder() {
 }
 
 function formatMoney(amount: number): string {
-  return `¥${formatAmount(amount, locale.value)}`
+  return `¥${formatCurrencyAmount(amount, locale.value)}`
 }
 
 function formatDate(dateStr: string): string {
