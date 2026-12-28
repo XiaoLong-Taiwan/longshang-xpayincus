@@ -109,8 +109,10 @@ def read_tar(stream, destination, mode, native):
     while True:
         header = stream.read(512)
         if header == bytes(512):
-            trailer = stream.read(10240)
-            if long_name or not 512 <= len(trailer) < 10240 or len(trailer) % 512 or any(trailer):
+            # The first end marker can be the final block of a GNU tar record.
+            # In that case the second marker and padding fill one more record.
+            trailer = stream.read(tarfile.RECORDSIZE + 1)
+            if long_name or not 512 <= len(trailer) <= tarfile.RECORDSIZE or len(trailer) % 512 or any(trailer):
                 raise BackupError('tar 結尾缺失或含額外資料。')
             break
         member = tarfile.TarInfo.frombuf(header, 'ascii', 'strict')

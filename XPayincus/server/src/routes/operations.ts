@@ -6,6 +6,15 @@ import { getInstanceAffBinding } from '../db/aff.js'
 import { arbitrateVipPrice, getUserContinuousVipBenefit } from '../services/vip-benefits.js'
 import { addMonths } from '../lib/billing-calc.js'
 
+interface TaskQuery {
+  page?: string
+  pageSize?: string
+  status?: string
+  kind?: string
+  source?: string
+  search?: string
+}
+
 interface OperationTask {
   id: string
   kind: string
@@ -33,8 +42,20 @@ function positiveInteger(value: unknown, fallback: number): number {
 }
 
 export default async function operationsRoutes(fastify: FastifyInstance) {
-  fastify.get<{ Querystring: { page?: string; pageSize?: string } }>('/tasks', {
-    onRequest: [fastify.authenticate]
+  fastify.get<{ Querystring: TaskQuery }>('/tasks', {
+    onRequest: [fastify.authenticate],
+    schema: {
+      querystring: {
+        type: 'object',
+        properties: {
+          page: { type: 'string' }, pageSize: { type: 'string' },
+          status: { type: 'string', enum: ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'REVIEW_REQUIRED'] },
+          kind: { type: 'string', enum: ['start', 'stop', 'restart', 'rebuild', 'clone', 'recreate', 'change_host', 'restore', 'create'] },
+          source: { type: 'string', enum: ['instance-task', 'restore-task', 'provisioning-job', 'instance-create'] },
+          search: { type: 'string', maxLength: 100, pattern: '^[^\\u0000-\\u001F]*$' }
+        }
+      }
+    }
   }, async (request, reply) => {
     const page = positiveInteger(request.query.page, 1)
     const pageSize = Math.min(positiveInteger(request.query.pageSize, 20), 100)
@@ -62,7 +83,7 @@ export default async function operationsRoutes(fastify: FastifyInstance) {
       UNION ALL
       SELECT 'provisioning-job:' || t.id, 'create', t.instance_id, i.name,
         CASE t.status WHEN 'completed' THEN 'COMPLETED' WHEN 'failed' THEN 'FAILED'
-          WHEN 'review_required' THEN 'FAILED' WHEN 'pending' THEN 'PENDING' ELSE 'PROCESSING' END,
+          WHEN 'review_required' THEN 'REVIEW_REQUIRED' WHEN 'pending' THEN 'PENDING' ELSE 'PROCESSING' END,
         t.phase, t.error, t.error_code, t.error_detail, t.error_request_id, t.error_retryable, t.created_at, t.updated_at
       FROM provisioning_jobs t JOIN instances i ON i.id = t.instance_id
       WHERE TRUE ${instanceOwner}
@@ -77,16 +98,29 @@ export default async function operationsRoutes(fastify: FastifyInstance) {
             AND active.status IN ('PENDING', 'PROCESSING')
         )
     `
+    const { status, kind, source } = request.query
+    const search = request.query.search?.trim()
+    // Filter the already authorized union so the rows and the count have identical scope.
+    const filtered = Prisma.sql`
+      FROM (${tasks}) operations WHERE TRUE
+      ${status ? Prisma.sql`AND status = ${status}` : Prisma.empty}
+      ${kind ? Prisma.sql`AND kind = ${kind}` : Prisma.empty}
+      ${source ? Prisma.sql`AND split_part(id, ':', 1) = ${source}` : Prisma.empty}
+      ${search ? Prisma.sql`AND (
+        "instanceId"::text = ${search} OR strpos(lower(name), lower(${search})) > 0
+        OR id = ${search} OR "errorRequestId" = ${search}
+      )` : Prisma.empty}
+    `
     return prisma.$transaction(async tx => {
       const rows = await tx.$queryRaw<OperationTaskRow[]>(Prisma.sql`
         SELECT operations.*, COUNT(*) OVER() AS "__total"
-        FROM (${tasks}) operations
+        ${filtered}
         ORDER BY "createdAt" DESC, id DESC LIMIT ${pageSize} OFFSET ${offset}
       `)
       const total = rows.length
         ? Number(rows[0].__total)
         : Number((await tx.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
-          SELECT COUNT(*) AS total FROM (${tasks}) operations
+          SELECT COUNT(*) AS total ${filtered}
         `))[0].total)
       const items: OperationTask[] = rows.map(({ __total: _total, ...item }) => item)
       const ids = items.filter(item => item.id.startsWith('provisioning-job:')).map(item => item.instanceId)

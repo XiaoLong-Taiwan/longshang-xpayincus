@@ -1,165 +1,286 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
 import SensitiveVerificationModal from '@/components/SensitiveVerificationModal.vue'
+import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { useToast } from '@/stores/toast'
+import { formatBytes, formatDate } from '@/utils/formatters'
+import clientPackage from '../../../package.json'
 
-type Backup = { id: string; createdAt: string; size: number; status: 'success' }
+type BackupList = Awaited<ReturnType<typeof api.admin.panelBackups.list>>
+type Backup = BackupList['backups'][number]
+const { t, locale } = useI18n()
 const toast = useToast()
 const backups = ref<Backup[]>([])
-const taskStatus = ref<'idle' | 'running' | 'success' | 'failed'>('idle')
+const taskStatus = ref<BackupList['task']['status']>('idle')
 const loading = ref(true)
+const refreshing = ref(false)
+const loadError = ref(false)
+const lastChecked = ref<Date>()
 const creating = ref(false)
+const downloadingId = ref<string | null>(null)
 const showVerification = ref(false)
 const showPassphrase = ref(false)
 const passphrase = ref('')
 const passphraseConfirm = ref('')
 const verificationComplete = ref(false)
-const polling = ref(false)
 let pollTimer: number | null = null
+let refreshVersion = 0
+let disposed = false
 
-const canCreate = computed(() => verificationComplete.value && passphrase.value.length >= 16 && passphrase.value === passphraseConfirm.value && !creating.value)
+const canStart = computed(() => !loading.value && !loadError.value && taskStatus.value !== 'running' &&
+  !creating.value && !showVerification.value && !showPassphrase.value)
+const mismatch = computed(() => !!passphraseConfirm.value && passphrase.value !== passphraseConfirm.value)
+const canCreate = computed(() => verificationComplete.value && showPassphrase.value && !creating.value &&
+  taskStatus.value !== 'running' && Array.from(passphrase.value).length >= 16 &&
+  passphrase.value.length <= 1024 && passphrase.value === passphraseConfirm.value)
 
-function clearPassphrase(): void {
+const releaseTag = `v${clientPackage.version}`
+const repository = 'https://github.com/XiaoLong-Taiwan/longshang-xpayincus'
+const releaseFiles = `${repository}/releases/download/${releaseTag}`
+const guideUrl = `${repository}/blob/${releaseTag}/XPayincus/deploy/compose/PANEL_BACKUP.md`
+const recoverySteps = [
+  { labelKey: 'panelBackup.checksum', command: 'sha256sum --check --strict xpb.py.sha256' },
+  { labelKey: 'panelBackup.verify', command: 'python3 xpb.py verify backup.xpb' },
+  { labelKey: 'panelBackup.rehearse', command: 'python3 xpb.py rehearse backup.xpb' },
+  { labelKey: 'panelBackup.extract', command: 'python3 xpb.py extract backup.xpb ./recovered-panel' }
+]
+
+function clearPassphrase() {
   passphrase.value = ''
   passphraseConfirm.value = ''
   verificationComplete.value = false
   showPassphrase.value = false
 }
 
-async function refresh(): Promise<void> {
+function stopPolling() {
+  if (pollTimer !== null) window.clearTimeout(pollTimer)
+  pollTimer = null
+}
+
+async function refresh() {
+  if (disposed || refreshing.value || creating.value) return
+  stopPolling()
+  const version = ++refreshVersion
+  refreshing.value = true
   try {
-    const response = await api.admin.panelBackups.list()
-    const previousTask = taskStatus.value
-    backups.value = response.backups
-    taskStatus.value = response.task.status
-    if (response.task.status === 'success' && response.task.backup && !backups.value.some(item => item.id === response.task.backup?.id)) {
-      backups.value = [response.task.backup, ...backups.value]
+    const { backups: records, task } = await api.admin.panelBackups.list()
+    if (disposed || version !== refreshVersion) return
+    const wasRunning = taskStatus.value === 'running'
+    backups.value = records
+    taskStatus.value = task.status
+    lastChecked.value = new Date()
+    loadError.value = false
+    if (wasRunning && task.status === 'success') {
+      // The task can finish between reading the directory and assembling the API response.
+      if (task.backup && !records.some(item => item.id === task.backup?.id)) {
+        backups.value = [task.backup, ...records].slice(0, 7)
+      }
+      toast.success(t('panelBackup.statuses.success'))
     }
-    if (previousTask === 'running' && response.task.status === 'success') toast.success('加密備份已建立')
-    if (previousTask === 'running' && response.task.status === 'failed') toast.error('備份失敗，請檢查伺服器狀態')
-  } catch (error) {
-    toast.error(error instanceof Error ? error.message : '讀取備份清單失敗')
+    if (wasRunning && task.status === 'failed') toast.error(t('panelBackup.statuses.failed'))
+  } catch {
+    if (!disposed && version === refreshVersion) loadError.value = true
   } finally {
-    loading.value = false
+    if (!disposed && version === refreshVersion) {
+      loading.value = false
+      refreshing.value = false
+      pollTimer = window.setTimeout(refresh, taskStatus.value === 'running' ? 5000 : 15000)
+    }
   }
 }
 
-function startCreate(): void {
-  showVerification.value = true
+function startCreate() {
+  if (canStart.value) showVerification.value = true
 }
 
-function onVerified(): void {
+function onVerified() {
+  if (disposed || !showVerification.value) return
   showVerification.value = false
+  if (taskStatus.value === 'running') {
+    toast.info(t('panelBackup.statuses.running'))
+    return
+  }
   verificationComplete.value = true
   showPassphrase.value = true
 }
 
-async function createBackup(): Promise<void> {
-  if (!canCreate.value) return
+async function createBackup() {
+  if (disposed || !canCreate.value) return
+  // A read issued before this POST must not reset the new task to the old status.
+  stopPolling()
+  refreshVersion++
+  refreshing.value = false
   creating.value = true
-  const secret = passphrase.value
   try {
-    await api.admin.panelBackups.create(secret)
+    const request = api.admin.panelBackups.create(passphrase.value)
+    passphrase.value = ''
+    passphraseConfirm.value = ''
+    await request
+    if (disposed) return
     taskStatus.value = 'running'
-    toast.success('備份工作已啟動')
+    toast.success(t('panelBackup.started'))
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : '備份失敗')
+    if (disposed) return
+    const expired = (error as { code?: string } | null)?.code === 'VERIFICATION_REQUIRED'
+    toast.error(expired ? t('panelBackup.verificationExpired') : t('panelBackup.createFailed'))
   } finally {
     clearPassphrase()
     creating.value = false
+    if (!disposed) void refresh()
   }
 }
 
-async function downloadBackup(backup: Backup): Promise<void> {
+async function downloadBackup(backup: Backup) {
+  if (disposed || downloadingId.value) return
+  downloadingId.value = backup.id
   try {
     const { token } = await api.admin.panelBackups.createDownloadToken(backup.id)
+    if (disposed) return
     const file = await api.admin.panelBackups.download(token)
-    const url = URL.createObjectURL(file)
+    if (disposed) return
     const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `panel-backup-${backup.id}.xpb`
-    anchor.click()
-    URL.revokeObjectURL(url)
-  } catch (error) {
-    toast.error(error instanceof Error ? error.message : '下載失敗')
-  }
-}
-
-function formatSize(size: number): string {
-  const units = ['B', 'KiB', 'MiB', 'GiB']
-  let value = size
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  return `${value.toFixed(unit ? 1 : 0)} ${units[unit]}`
-}
-
-onMounted(() => {
-  void refresh()
-  pollTimer = window.setInterval(() => {
-    if (!polling.value) {
-      polling.value = true
-      void refresh().finally(() => { polling.value = false })
+    const url = URL.createObjectURL(file)
+    try {
+      anchor.href = url
+      anchor.download = `panel-backup-${backup.id}.xpb`
+      document.body.appendChild(anchor)
+      anchor.click()
+    } finally {
+      anchor.remove()
+      URL.revokeObjectURL(url)
     }
-  }, 15000)
-})
+  } catch {
+    if (!disposed) toast.error(t('panelBackup.downloadFailed'))
+  } finally {
+    downloadingId.value = null
+  }
+}
 
+onMounted(() => { void refresh() })
 onUnmounted(() => {
-  if (pollTimer !== null) window.clearInterval(pollTimer)
+  disposed = true
+  stopPolling()
   clearPassphrase()
 })
 </script>
 
 <template>
-  <div class="space-y-6 p-4 md:p-6">
+  <div class="kawaii-page space-y-5">
     <header class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold text-themed">面板備份</h1>
-        <p class="mt-2 max-w-3xl text-sm text-themed-secondary">包含 PostgreSQL 面板資料庫、部署環境設定、必要 secrets 與面板憑證。備份以 passphrase 加密；不包含 Incus VM、容器磁碟或宿主機資料。每個下載連結限時 60 秒且僅可使用一次。</p>
+        <h1 class="page-title">{{ t('panelBackup.title') }}</h1>
+        <p class="page-description max-w-3xl">{{ t('panelBackup.description') }}</p>
       </div>
-      <button class="btn-primary" :disabled="creating" @click="startCreate">建立加密備份</button>
+      <button class="btn btn-primary" :disabled="!canStart" @click="startCreate">
+        {{ t('panelBackup.createEncrypted') }}
+      </button>
     </header>
 
-    <section class="border-y border-themed py-4">
+    <section class="card p-5" aria-labelledby="backup-files">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-base font-medium text-themed">備份檔案</h2>
-        <span class="text-sm text-themed-muted">保留最近 7 份</span>
+        <div>
+          <h2 id="backup-files" class="text-base font-semibold text-themed">{{ t('panelBackup.files') }}</h2>
+          <p class="mt-1 text-sm text-themed-muted">{{ t('panelBackup.retention') }}</p>
+        </div>
+        <button class="btn btn-secondary" :disabled="refreshing || creating" @click="refresh">
+          {{ loadError ? t('common.retry') : t('common.refresh') }}
+        </button>
       </div>
-      <p v-if="taskStatus === 'running'" class="mt-3 text-sm text-themed-secondary">備份工作正在執行</p>
-      <p v-if="taskStatus === 'success'" class="mt-3 text-sm text-themed-secondary">最近一次備份工作已完成</p>
-      <p v-if="taskStatus === 'failed'" class="mt-3 text-sm text-red-600">最近一次備份工作失敗</p>
-      <div v-if="loading" class="py-8 text-sm text-themed-secondary">載入中…</div>
-      <div v-else-if="backups.length === 0" class="py-8 text-sm text-themed-secondary">尚無面板備份</div>
-      <ul v-else class="mt-3 divide-y divide-themed">
-        <li v-for="backup in backups" :key="backup.id" class="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div>
-            <div class="font-medium text-themed">{{ new Date(backup.createdAt).toLocaleString() }}</div>
-            <div class="mt-1 text-sm text-themed-secondary">{{ formatSize(backup.size) }} · AES-256-GCM</div>
+      <div v-if="loadError" role="alert" class="mt-4 rounded-lg bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
+        {{ t('panelBackup.loadFailed') }}
+        <span v-if="lastChecked">{{ t('panelBackup.lastChecked', { time: formatDate(lastChecked, locale) }) }}</span>
+      </div>
+      <div v-else-if="taskStatus !== 'idle'" class="mt-4 text-sm" role="status">
+        <span :class="['badge', taskStatus === 'success' ? 'badge-success' : taskStatus === 'failed' ? 'badge-error' : 'badge-warning']">
+          {{ t(`panelBackup.statuses.${taskStatus}`) }}
+        </span>
+      </div>
+      <div v-if="loading" class="flex items-center justify-center gap-2 py-8 text-sm text-themed-muted" role="status">
+        <LoadingSpinner size="sm" /> {{ t('common.loading') }}
+      </div>
+      <ul v-else-if="backups.length" class="mt-3 divide-y divide-themed">
+        <li v-for="backup in backups" :key="backup.id" class="flex flex-wrap items-center justify-between gap-3 py-4">
+          <div class="min-w-0">
+            <time class="font-medium text-themed" :datetime="backup.createdAt">{{ formatDate(backup.createdAt, locale) }}</time>
+            <p class="mt-1 break-all font-mono text-xs text-themed-muted">panel-backup-{{ backup.id }}.xpb</p>
+            <div class="mt-1 text-sm text-themed-secondary">{{ formatBytes(backup.size) }} · AES-256-GCM</div>
           </div>
-          <button class="btn-secondary" @click="downloadBackup(backup)">下載</button>
+          <button
+            class="btn btn-secondary"
+            :disabled="!!downloadingId"
+            :aria-label="t('panelBackup.download') + ' ' + backup.id"
+            @click="downloadBackup(backup)"
+          >
+            {{ downloadingId === backup.id ? t('panelBackup.downloading') : t('panelBackup.download') }}
+          </button>
         </li>
       </ul>
-    </section>
-
-    <section v-if="showPassphrase" class="max-w-xl space-y-4 border border-themed p-4">
-      <h2 class="font-medium text-themed">設定備份 passphrase</h2>
-      <p class="text-sm text-themed-secondary">至少 16 個字元。passphrase 不會儲存在伺服器；遺失後無法解密此備份。</p>
-      <label class="block text-sm text-themed-secondary">Passphrase
-        <input v-model="passphrase" type="password" autocomplete="new-password" maxlength="1024" class="input mt-1 w-full" />
-      </label>
-      <label class="block text-sm text-themed-secondary">再次輸入
-        <input v-model="passphraseConfirm" type="password" autocomplete="new-password" maxlength="1024" class="input mt-1 w-full" />
-      </label>
-      <p v-if="passphraseConfirm && passphrase !== passphraseConfirm" class="text-sm text-red-600">兩次輸入不一致</p>
-      <div class="flex gap-2">
-        <button class="btn-secondary" :disabled="creating" @click="clearPassphrase">取消</button>
-        <button class="btn-primary" :disabled="!canCreate" @click="createBackup">{{ creating ? '正在建立…' : '建立備份' }}</button>
+      <div v-else-if="!loadError && taskStatus !== 'running'" class="py-8 text-center text-sm text-themed-muted" role="status">
+        {{ t('panelBackup.empty') }}
       </div>
     </section>
 
-    <SensitiveVerificationModal :show="showVerification" operation-type="backup_panel" @close="showVerification = false" @verified="onVerified" />
+    <section class="card space-y-3 p-5" aria-labelledby="backup-recovery">
+      <h2 id="backup-recovery" class="text-base font-semibold text-themed">{{ t('panelBackup.recovery') }}</h2>
+      <p class="text-sm text-themed-secondary">{{ t('panelBackup.preparation') }}</p>
+      <p class="text-sm text-themed-secondary">{{ t('panelBackup.instructions', { version: releaseTag }) }}</p>
+      <div class="flex flex-wrap gap-2">
+        <a :href="`${releaseFiles}/xpb.py`" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">xpb.py</a>
+        <a :href="`${releaseFiles}/xpb.py.sha256`" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">xpb.py.sha256</a>
+        <a :href="guideUrl" class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer">{{ t('panelBackup.guide') }}</a>
+      </div>
+      <ol class="grid gap-4 text-sm text-themed-secondary xl:grid-cols-2">
+        <li v-for="(step, index) in recoverySteps" :key="step.labelKey" class="min-w-0">
+          <p>{{ index + 1 }}. {{ t(step.labelKey) }}</p>
+          <code class="mt-2 block select-all break-all rounded-lg bg-themed-secondary p-3 text-xs text-themed">{{ step.command }}</code>
+        </li>
+      </ol>
+    </section>
+
+    <SensitiveVerificationModal
+      v-if="showVerification"
+      :show="showVerification"
+      operation-type="backup_panel"
+      @close="showVerification = false"
+      @verified="onVerified"
+    />
+    <Teleport to="body">
+      <div v-if="showPassphrase" class="modal-overlay">
+        <div class="modal-backdrop" @click="!creating && clearPassphrase()" />
+        <form
+          v-dialog-focus
+          class="modal-content max-w-lg"
+          aria-labelledby="backup-passphrase-title"
+          aria-describedby="backup-passphrase-hint"
+          @submit.prevent="createBackup"
+          @keydown.esc.stop.prevent="!creating && clearPassphrase()"
+        >
+          <div class="modal-header">
+            <h2 id="backup-passphrase-title" class="modal-title">{{ t('panelBackup.setPassphrase') }}</h2>
+          </div>
+          <div class="modal-body space-y-4">
+            <p id="backup-passphrase-hint" class="text-sm text-themed-secondary">{{ t('panelBackup.passphraseHint') }}</p>
+            <label class="block text-sm text-themed-secondary">
+              {{ t('panelBackup.passphrase') }}
+              <input v-model="passphrase" :disabled="creating" type="password" autocomplete="new-password" minlength="16" maxlength="1024" autofocus required class="input mt-1 w-full" />
+            </label>
+            <label class="block text-sm text-themed-secondary">
+              {{ t('panelBackup.confirm') }}
+              <input v-model="passphraseConfirm" :disabled="creating" :aria-invalid="mismatch" type="password" autocomplete="new-password" minlength="16" maxlength="1024" required class="input mt-1 w-full" />
+            </label>
+            <p v-if="mismatch" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ t('panelBackup.mismatch') }}</p>
+            <p v-if="taskStatus === 'running'" class="text-sm text-themed-secondary" role="status">{{ t('panelBackup.statuses.running') }}</p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" :disabled="creating" @click="clearPassphrase">{{ t('common.cancel') }}</button>
+            <button type="submit" class="btn btn-primary" :disabled="!canCreate">
+              {{ creating ? t('panelBackup.creating') : t('panelBackup.create') }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </Teleport>
   </div>
 </template>

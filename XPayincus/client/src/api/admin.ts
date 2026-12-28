@@ -1,3 +1,4 @@
+import type { OperationTask, OperationTaskQuery } from './operation-tasks'
 import axios, { type AxiosInstance } from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import { buildApiUrl } from '@/utils/api-url'
@@ -645,22 +646,11 @@ http.interceptors.response.use(
 )
 
 // API 模块
-export interface OperationTask {
-  id: string
-  kind: string
-  instanceId: number | null
-  name: string
-  status: string
-  progress: number | string | null
-  error: string | null
-  createdAt: string
-  updatedAt: string
-  canRetry: boolean
-}
+export type { OperationTask } from './operation-tasks'
 
 const api = {
   operations: {
-    tasks: (params: { page: number; pageSize: number }): Promise<{ items: OperationTask[]; total: number }> => http.get('/operations/tasks', { params })
+    tasks: (params: OperationTaskQuery): Promise<{ items: OperationTask[]; total: number }> => http.get('/operations/tasks', { params })
   },
   instancePorts: instancePortApi,
   // 认证
@@ -2073,9 +2063,16 @@ const api = {
     getVersion: (): Promise<{ version: VersionMetadata }> =>
       http.get('/admin/system-update/version'),
     check: (): Promise<SystemUpdateCheckResult> =>
-      http.get('/admin/system-update/check'),
-    listTasks: (): Promise<{ tasks: SystemUpdateTask[] }> =>
-      http.get('/admin/system-update/tasks'),
+      http.get('/admin/system-update/check', { timeout: TIMEOUT.LONG }),
+    listTasks: (params?: { page?: number; pageSize?: number }): Promise<{
+      tasks: SystemUpdateTask[]
+      total: number
+      activeTaskId: number | null
+      page: number
+      pageSize: number
+      canManageUpdates: boolean
+      containerDeployment: boolean
+    }> => http.get('/admin/system-update/tasks', { params }),
     getTask: (id: number): Promise<{ task: SystemUpdateTask }> =>
       http.get(`/admin/system-update/tasks/${id}`),
     getTaskLogs: (id: number): Promise<{ logs: string }> =>

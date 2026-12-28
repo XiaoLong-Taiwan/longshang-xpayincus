@@ -1,12 +1,18 @@
+import { zhCN as panelBackup } from './panelBackup'
+import { zhCN as panelUpdate } from './panelUpdate'
 import { zhCN as adminOrders } from './adminOrders'
+import { zhCN as taskCenter } from './taskCenter'
 import { zhCN as reconciliation } from './reconciliation'
-import { zhCN as cardCenter } from './cardCenter'
 import { zhCN as orderCenter } from './orderCenter'
+import { zhCN as cardCenter } from './cardCenter'
 export default {
-    orderCenter,
     cardCenter,
+    orderCenter,
     reconciliation,
+    taskCenter,
     adminOrders,
+    panelUpdate,
+    panelBackup,
     listControls: { pagination: '分页', total: '共 {count} 条' },
     operations: {
         provisioningRetry: '重试交付', retrying: '正在重试…', retrySuccess: '交付重试已排队。', requestId: '请求 ID', provisioningRetryConfirm: '已核实实例与远端资源归属，确定继续此交付任务？已完成的建机与账务不会重新执行。',

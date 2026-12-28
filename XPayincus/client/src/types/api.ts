@@ -180,6 +180,8 @@ export interface OtaReleaseInfo {
 }
 
 export interface SystemUpdateCheckResult {
+  releaseStatus: 'failed' | 'invalid' | 'empty' | 'ahead' | 'current' | 'newer'
+  updateMode: 'compose' | 'artifact' | 'git'
   current: VersionMetadata
   latest: AvailableSystemUpdate | null
   updates: AvailableSystemUpdate[]

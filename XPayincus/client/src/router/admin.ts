@@ -1,3 +1,4 @@
+import { defineAsyncComponent } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import type { RouteLocationNormalized, NavigationGuardNext, RouteRecordRaw } from 'vue-router'
@@ -63,7 +64,8 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/tasks',
     name: 'admin-tasks',
     component: () => import('@/views/TasksView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'operations.title', title: '任務中心' }
+    meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'operations.title', title: '任務中心',
+      operationsSummary: defineAsyncComponent(() => import('@/components/admin/OperationsSummary.vue')) }
   },
   {
     path: '/',
@@ -208,7 +210,7 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/panel-backups',
     name: 'admin-panel-backups',
     component: () => import('@/views/admin/PanelBackupsView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, title: '面板備份' }
+    meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'panelBackup.title', title: '面板備份' }
   },
   {
     path: '/admin/images',

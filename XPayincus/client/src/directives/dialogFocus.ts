@@ -10,9 +10,15 @@ function controls(dialog: HTMLElement) {
       el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
 }
 
+function topDialog() {
+  for (let index = dialogs.length - 1; index >= 0; index--) {
+    if (dialogs[index].isConnected) return dialogs[index]
+  }
+}
+
 function containTab(event: KeyboardEvent) {
   if (event.key !== 'Tab' || event.defaultPrevented) return
-  const dialog = dialogs.at(-1)
+  const dialog = topDialog()
   if (!dialog) return
   const elements = controls(dialog)
   const focused = document.activeElement
@@ -34,19 +40,19 @@ export const dialogFocus: ObjectDirective<HTMLElement> = {
     dialogs.push(el)
     document.addEventListener('keydown', containTab)
     void nextTick(() => {
-      if (dialogs.at(-1) !== el || el.contains(document.activeElement)) return
+      if (topDialog() !== el || el.contains(document.activeElement)) return
       const fields = controls(el)
       const initial = fields.find(field => field.hasAttribute('autofocus')) ?? fields[0] ?? el
       initial.focus({ preventScroll: true })
     })
   },
   beforeUnmount(el) {
-    const top = dialogs.at(-1) === el
+    const top = topDialog() === el
     const index = dialogs.indexOf(el)
     if (index >= 0) dialogs.splice(index, 1)
     if (!dialogs.length) document.removeEventListener('keydown', containTab)
     const opener = openers.get(el)
-    if (top && opener?.isConnected && (!dialogs.length || dialogs.at(-1)?.contains(opener))) {
+    if (top && opener?.isConnected && (!topDialog() || topDialog()?.contains(opener))) {
       opener.focus({ preventScroll: true })
     }
     openers.delete(el)

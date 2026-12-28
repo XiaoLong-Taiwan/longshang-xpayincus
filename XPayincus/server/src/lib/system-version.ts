@@ -24,6 +24,8 @@ export interface AvailableUpdate {
 }
 
 export interface UpdateCheckResult {
+  releaseStatus: 'failed' | 'invalid' | 'empty' | 'ahead' | 'current' | 'newer'
+  updateMode: 'compose' | 'artifact' | 'git'
   current: VersionMetadata
   latest: AvailableUpdate | null
   updates: AvailableUpdate[]
@@ -397,7 +399,7 @@ export async function getUpdateRejectionReason(tag: string, root = getProjectRoo
 }
 
 // 非 Git 部署下的版本发现：改用 GitHub Releases API，语义与 `git tag --list` 一致（只取正式 release tag）。
-async function listReleaseTagsFromGitHub(): Promise<string[] | null> {
+async function listReleaseTagsFromGitHub(): Promise<GitHubReleaseResponse[] | null> {
   const repository = getReleaseRepository()
   try {
     const releases = await fetchJson<GitHubReleaseResponse[]>(
@@ -405,10 +407,9 @@ async function listReleaseTagsFromGitHub(): Promise<string[] | null> {
     )
     if (!Array.isArray(releases)) return null
     return releases
-      .filter(release => !release.draft && !release.prerelease)
-      .map(release => String(release.tag_name || '').trim())
-      .filter(tag => isValidReleaseTag(tag))
-      .sort((left, right) => compareReleaseTags(right, left))
+      .filter(release => !release.draft && !release.prerelease && typeof release.tag_name === 'string' &&
+        isValidReleaseTag(release.tag_name))
+      .sort((left, right) => compareReleaseTags(right.tag_name!, left.tag_name!))
   } catch {
     return null
   }
@@ -478,43 +479,61 @@ async function getTagCommit(tag: string, root: string): Promise<string | null> {
   return await runGit(['rev-list', '-n', '1', '--abbrev-commit', '--abbrev=12', tag], root)
 }
 
-async function checkForUpdatesWithoutGit(current: VersionMetadata): Promise<UpdateCheckResult> {
-  const tags = await listReleaseTagsFromGitHub()
-  if (!tags) {
+function releaseStatus(current: string, newest?: string): UpdateCheckResult['releaseStatus'] {
+  if (!isValidReleaseTag(current)) return 'invalid'
+  if (!newest) return 'empty'
+  const order = compareReleaseTags(newest, current)
+  return order === 0 ? 'current' : order > 0 ? 'newer' : 'ahead'
+}
+
+function failedCheck(current: VersionMetadata, updateMode: UpdateCheckResult['updateMode']): UpdateCheckResult {
+  return {
+    current, updateMode, releaseStatus: 'failed',
+    latest: null, updates: [], updateAvailable: false,
+    repositoryAvailable: false,
+    repositoryError: updateMode === 'git' ? 'Failed to fetch Git release tags.' : 'Failed to query GitHub Releases.'
+  }
+}
+
+async function checkForUpdatesWithoutGit(current: VersionMetadata, compose: boolean): Promise<UpdateCheckResult> {
+  const releases = await listReleaseTagsFromGitHub()
+  const updateMode = compose ? 'compose' : 'artifact'
+  if (!releases) return failedCheck(current, updateMode)
+  const byTag = new Map(releases.map(release => [release.tag_name!, release]))
+  const candidates = [...byTag.keys()]
+  const buildAvailableUpdate = async (tag: string): Promise<AvailableUpdate> => {
+    const release = byTag.get(tag)!
     return {
-      current,
-      latest: null,
-      updates: [],
-      updateAvailable: false,
-      repositoryAvailable: false,
-      repositoryError: '無法存取 GitHub Releases，暫時無法檢查 OTA 更新。請檢查伺服器到 api.github.com 的網路與倉庫授權後重試。'
+      version: tag,
+      commit: null,
+      date: release.published_at ?? null,
+      changelog: normalizeChangelog(release.body),
+      // Compose uses the host-side updater. Do not probe native archives for it.
+      ota: compose
+        ? { manifestAvailable: false, manifestUrl: null, artifacts: [], error: null }
+        : await getOtaReleaseInfo(tag, current.version)
     }
   }
-
-  const buildAvailableUpdate = async (tag: string): Promise<AvailableUpdate> => ({
-    version: tag,
-    commit: null,
-    date: null,
-    changelog: [],
-    ota: await getOtaReleaseInfo(tag, current.version)
-  })
-  const candidates = [...new Set(tags)].sort((left, right) => compareReleaseTags(right, left))
   let latest: AvailableUpdate | null = null
   const updates: AvailableUpdate[] = []
 
   for (const tag of candidates) {
     if (!isValidReleaseTag(current.version) || compareReleaseTags(tag, current.version) < 0) continue
     const update = await buildAvailableUpdate(tag)
-    if (!update.ota.manifestAvailable) {
-      latest ??= update
-      continue
-    }
     latest ??= update
+    if (!compose) {
+      if (!update.ota.manifestAvailable) {
+        continue
+      }
+      if (!selectRuntimeArtifact(update.ota.artifacts, tag)) continue
+    }
     if (compareReleaseTags(tag, current.version) > 0) updates.push(update)
   }
 
   return {
     current,
+    updateMode,
+    releaseStatus: releaseStatus(current.version, candidates[0]),
     latest,
     updates,
     updateAvailable: updates.length > 0,
@@ -525,13 +544,16 @@ async function checkForUpdatesWithoutGit(current: VersionMetadata): Promise<Upda
 
 export async function checkForUpdates(root = getProjectRoot()): Promise<UpdateCheckResult> {
   const current = await getCurrentVersionMetadata(root)
-  if (process.env.SYSTEM_UPDATE_APPLY_MODE?.trim().toLowerCase() !== 'git' || !(await isGitRepository(root))) {
-    return await checkForUpdatesWithoutGit(current)
+  const compose = process.env.INCUDAL_CONTAINER_DEPLOYMENT === 'true'
+  if (compose || process.env.SYSTEM_UPDATE_APPLY_MODE?.trim().toLowerCase() !== 'git') {
+    return await checkForUpdatesWithoutGit(current, compose)
   }
-
-  await runGit(['fetch', '--tags', '--quiet'], root)
+  if (!(await isGitRepository(root)) || await runGit(['fetch', '--tags', '--quiet'], root) === null) {
+    return failedCheck(current, 'git')
+  }
   const tagOutput = await runGit(['tag', '--list', 'v*', '--sort=-v:refname'], root)
-  const tags = (tagOutput || '')
+  if (tagOutput === null) return failedCheck(current, 'git')
+  const tags = tagOutput
     .split(/\r?\n/)
     .map(tag => tag.trim())
     .filter(tag => isValidReleaseTag(tag))
@@ -557,6 +579,8 @@ export async function checkForUpdates(root = getProjectRoot()): Promise<UpdateCh
 
   return {
     current,
+    updateMode: 'git',
+    releaseStatus: releaseStatus(current.version, tags[0]),
     latest,
     updates,
     updateAvailable: updates.length > 0,

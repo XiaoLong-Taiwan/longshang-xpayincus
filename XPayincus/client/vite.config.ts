@@ -282,7 +282,9 @@ function stripAdminOnlyLocaleMessages(source: string): string {
 }
 
 function stripUserOnlyLocaleMessages(source: string): string {
-  let stripped = source
+  // These top-level feature dictionaries are imported as shorthand properties.
+  // Remove their references before rollup so the whole module can be tree-shaken.
+  let stripped = source.replace(/^    (?:adminOrders|reconciliation|panelUpdate|panelBackup),\r?\n/gm, '')
   const adminOnlyTopLevelKeys = [
     'statistics',
     'hosting',

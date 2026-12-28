@@ -68,7 +68,7 @@ function startPgDump(): { stream: NodeJS.ReadableStream; completed: Promise<void
   return { stream: child.stdout!, completed }
 }
 
-async function writeArchive(outputPath: string, passphrase: Buffer, tarStream: NodeJS.ReadableStream): Promise<void> {
+async function writeArchive(outputPath: string, passphrase: Buffer, args: string[], dumpBytes: number): Promise<void> {
   const salt = randomBytes(16)
   const iv = randomBytes(12)
   const key = await new Promise<Buffer>((resolve, reject) => {
@@ -84,7 +84,18 @@ async function writeArchive(outputPath: string, passphrase: Buffer, tarStream: N
     await new Promise<void>((resolve, reject) => {
       outputStream.write(Buffer.concat([Buffer.from('XPB1'), Buffer.from(header.length.toString(16).padStart(8, '0'), 'hex'), header]), error => error ? reject(error) : resolve())
     })
-    await pipeline(tarStream, createGzip(), cipher, outputStream, { end: false })
+    // Node drains unread stdio when a child exits. Spawn tar only once scrypt
+    // and the header write have finished, then attach the pipeline in this tick.
+    const tar = spawn('tar', args, { stdio: ['ignore', 'pipe', 'ignore'] })
+    const tarCompleted = new Promise<void>((resolve, reject) => {
+      tar.once('error', reject)
+      tar.once('close', code => code === 0 ? resolve() : reject(new Error('Backup packaging failed')))
+    })
+    const tarStream = tar.stdout!
+    let tarBytes = 0
+    tarStream.on('data', (chunk: Buffer) => { tarBytes += chunk.length })
+    await Promise.all([pipeline(tarStream, createGzip(), cipher, outputStream, { end: false }), tarCompleted])
+    if (tarBytes <= dumpBytes || tarBytes % 512 !== 0) throw new Error('Incomplete backup archive')
     const tag = cipher.getAuthTag()
     await new Promise<void>((resolve, reject) => {
       output!.once('error', reject)
@@ -127,6 +138,8 @@ async function createPanelBackup(passphrase: Buffer): Promise<PanelBackupRecord>
     const pgDump = startPgDump()
     const dumpPipeline = pipeline(pgDump.stream, createWriteStream(dumpPath, { mode: 0o600, flags: 'wx' }))
     await Promise.all([dumpPipeline, pgDump.completed])
+    const dumpBytes = (await stat(dumpPath)).size
+    if (!dumpBytes) throw new Error('Empty database export')
     const args = buildPanelBackupTarArgs(BACKUP_DIRECTORY, basename(dumpPath))
     if (process.env.INCUDAL_CONTAINER_DEPLOYMENT === 'true') {
       args.push('-C', '/run/incudal-backup', '.env')
@@ -138,12 +151,7 @@ async function createPanelBackup(passphrase: Buffer): Promise<PanelBackupRecord>
         if (info.isFile() && (info.mode & 0o077) === 0) args.push('-C', '/opt/incudal/server', `certs/${name}`)
       }
     }
-    const tar = spawn('tar', args, { stdio: ['ignore', 'pipe', 'ignore'] })
-    const tarCompleted = new Promise<void>((resolve, reject) => {
-      tar.once('error', reject)
-      tar.once('close', code => code === 0 ? resolve() : reject(new Error('Backup packaging failed')))
-    })
-    await Promise.all([writeArchive(partial, passphrase, tar.stdout!), tarCompleted])
+    await writeArchive(partial, passphrase, args, dumpBytes)
     await chmod(partial, 0o600)
     await rename(partial, finalPath)
     const result = await stat(finalPath)

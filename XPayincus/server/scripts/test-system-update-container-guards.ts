@@ -94,7 +94,7 @@ for (const file of ['client/src/api/index.ts', 'client/src/api/admin.ts', 'clien
 const policy = section(route, 'function getContainerUpdateError()', 'export default async function')
 assert.ok(policy.includes("process.env.INCUDAL_CONTAINER_DEPLOYMENT === 'true'"), 'OTA policy must use the explicit deployment flag')
 assert.ok(policy.includes(': null'), 'Host deployments must retain the existing OTA path')
-assert.ok(policy.includes('Back up the database') && policy.includes('deploy/compose/panel.sh up'), 'Container rejection must explain the supported update procedure')
+assert.ok(policy.includes('Back up the database') && policy.includes('bash panel.sh update') && !policy.includes('panel.sh up.'), 'Container rejection must explain the supported update procedure')
 assert.ok(policy.includes('const error = getContainerUpdateError()') && policy.includes("reply.code(409).send({ error, code: 'CONTAINER_OTA_UNSUPPORTED' })"), 'Mutations must return a stable container OTA rejection')
 
 const version = section(route, "fastify.get('/version'", "fastify.get('/check'")
@@ -126,4 +126,19 @@ assert.ok(readme.includes('INCUDAL_CONTAINER_DEPLOYMENT') && readme.includes('CO
 assert.ok(serverPackage.scripts['test:system-update-guards'].includes('pnpm test:system-update-container-guards'), 'Existing OTA guard entry point must include container guards')
 assert.equal(serverPackage.scripts['test:system-update-container-guards'], 'node --import tsx scripts/test-system-update-container-guards.ts')
 
+const updateView = read('client/src/views/admin/SystemUpdateView.vue')
+assert.ok(
+  updateView.includes('bash panel.sh update') &&
+    updateView.includes('check.value?.releaseStatus') &&
+    updateView.includes('item.version === latest.value?.version') &&
+    updateView.includes('if (!canInstall.value') && updateView.includes('!canRollback.value') &&
+    updateView.includes('if (!id || !canManage.value) return clearLogs()') &&
+    updateView.includes('request === logSequence') && updateView.includes('document.hidden || !running.value') &&
+    updateView.includes('api.systemUpdate.listTasks({ page, pageSize })') &&
+    updateView.includes('<ListPagination') &&
+    !updateView.includes('displayLatestUpdate'),
+  'The update view must keep release discovery, compatible targets, task history, permissions and log polling separate'
+)
+
 console.log('system update container guards passed')
+await import('./test-system-update-routes.js')

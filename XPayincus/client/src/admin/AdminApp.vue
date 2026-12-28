@@ -134,7 +134,7 @@ onUnmounted(() => {
                不会触发，Transition 会永远停在离场占位符上 —— 新页面从不挂载，表现为整页白屏且无任何
                报错（刷新才恢复）。用户端 App.vue 的同一处也是不带 mode 的，两端保持一致。 -->
           <Transition name="kawaii-route">
-            <KeepAlive :exclude="['AdminInstanceCreateView', 'MyHostDetailView', 'PackageFormView']" :max="10">
+            <KeepAlive :exclude="['AdminInstanceCreateView', 'MyHostDetailView', 'PackageFormView', 'TasksView', 'OrdersView', 'GiftCardsView', 'SystemUpdateView', 'PanelBackupsView', 'BillingView']" :max="10">
               <component :is="Component" :key="currentRoute.name" />
             </KeepAlive>
           </Transition>

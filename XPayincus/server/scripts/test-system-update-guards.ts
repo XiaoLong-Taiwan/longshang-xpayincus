@@ -395,13 +395,14 @@ assert.ok(
 )
 
 const originalFetch = globalThis.fetch
-const savedEnvironment = new Map(['SYSTEM_UPDATE_RELEASE_REPOSITORY', 'SYSTEM_UPDATE_APPLY_MODE']
+const savedEnvironment = new Map(['SYSTEM_UPDATE_RELEASE_REPOSITORY', 'SYSTEM_UPDATE_APPLY_MODE', 'INCUDAL_CONTAINER_DEPLOYMENT']
   .map(key => [key, process.env[key]] as const))
 const fixtureRoot = await mkdtemp(resolve(tmpdir(), 'xpayincus-version-'))
 
 try {
   process.env.SYSTEM_UPDATE_RELEASE_REPOSITORY = 'fixture/unified'
   process.env.SYSTEM_UPDATE_APPLY_MODE = 'auto'
+  delete process.env.INCUDAL_CONTAINER_DEPLOYMENT
   const tag = 'v1.1.0'
   const base = `https://github.com/fixture/unified/releases/download/${tag}`
   const panel = {
@@ -503,7 +504,7 @@ try {
     const match = /\/releases\/tags\/([^/]+)$/.exec(url)
     if (match) {
       const version = decodeURIComponent(match[1]!)
-      const name = `xpayincus-panel-${version}-linux-amd64.tar.gz`
+      const name = `xpayincus-panel-${version}-linux-${getRuntimeArch()}.tar.gz`
       const downloadBase = `https://github.com/fixture/unified/releases/download/${version}`
       return new Response(JSON.stringify({ tag_name: version, assets: [
         { name: 'ota-manifest.json', browser_download_url: `${downloadBase}/ota-manifest.json` },
@@ -511,35 +512,71 @@ try {
       ] }))
     }
     const version = url.split('/').at(-2)!
-    const name = `xpayincus-panel-${version}-linux-amd64.tar.gz`
+    const name = `xpayincus-panel-${version}-linux-${getRuntimeArch()}.tar.gz`
     return new Response(JSON.stringify({
       ...validManifest, version, gitTag: version,
       releaseChannel: version === 'v1.5.9' ? undefined : 'unified-v1',
-      artifacts: [{ ...panel, name, url: url.replace('ota-manifest.json', name) }]
+      artifacts: [{ ...panel, name, arch: getRuntimeArch(), url: url.replace('ota-manifest.json', name) }]
     }))
   }) as typeof fetch
   await writeFile(resolve(fixtureRoot, 'version.json'), JSON.stringify({ version: 'v1.2.0', gitTag: 'v0.1.0' }))
   const result = await checkForUpdates(fixtureRoot)
   assert.equal(result.latest?.version, 'v1.10.0')
+  assert.equal(result.releaseStatus, 'newer')
+  assert.equal(result.updateMode, 'artifact')
   assert.deepEqual(result.updates.map(update => update.version), ['v1.10.0', 'v1.9.0'])
+  listedTags = ['v1.5.9']
+  const unusable = await checkForUpdates(fixtureRoot)
+  assert.equal(unusable.releaseStatus, 'newer', 'a missing manifest must not imply up-to-date')
+  assert.equal(unusable.latest?.version, 'v1.5.9')
+  assert.equal(unusable.updateAvailable, false)
+  assert.deepEqual(unusable.updates, [])
+  listedTags = []
+  assert.equal((await checkForUpdates(fixtureRoot)).releaseStatus, 'empty')
+  listedTags = ['v1.10.0']
   await writeFile(resolve(fixtureRoot, 'version.json'), JSON.stringify({ version: 'v1.10.0' }))
   const currentRelease = await checkForUpdates(fixtureRoot)
   assert.equal(currentRelease.latest?.version, 'v1.10.0')
   assert.equal(currentRelease.updateAvailable, false)
+  assert.equal(currentRelease.releaseStatus, 'current')
   listedTags = ['v1.0.0', 'v0.9.0']
   await writeFile(resolve(fixtureRoot, 'version.json'), JSON.stringify({ version: 'v1.5.9' }))
   const legacy = await checkForUpdates(fixtureRoot)
   assert.equal(legacy.latest, null)
+  assert.equal(legacy.releaseStatus, 'ahead')
   assert.equal(legacy.updateAvailable, false)
   assert.equal(await canApplyUpdate('v1.0.0', fixtureRoot), false)
   assert.equal(await canApplyUpdate('v1.5.9', fixtureRoot), false)
 
+  process.env.INCUDAL_CONTAINER_DEPLOYMENT = 'true'
+  let calls = 0
+  globalThis.fetch = (async input => {
+    calls++
+    assert.ok(String(input).endsWith('/releases?per_page=30'))
+    return Response.json([
+      { tag_name: 'v1.9.0', body: '- Stable', published_at: '2026-12-01T10:00:00Z' },
+      { tag_name: 'v1.20.0', draft: true },
+      { tag_name: 'v2.0.0', prerelease: true }
+    ])
+  }) as typeof fetch
+  const compose = await checkForUpdates(fixtureRoot)
+  assert.equal(compose.updateMode, 'compose')
+  assert.equal(compose.releaseStatus, 'newer')
+  assert.equal(compose.latest?.version, 'v1.9.0')
+  assert.deepEqual(compose.latest?.changelog, ['Stable'])
+  assert.equal(compose.latest?.date, '2026-12-01T10:00:00Z')
+  assert.equal(calls, 1, 'Compose release checks must not probe unrelated native OTA archives')
   globalThis.fetch = (async () => new Response('{}', { status: 404 })) as typeof fetch
-  assert.equal((await checkForUpdates(fixtureRoot)).repositoryAvailable, false)
+  assert.equal((await checkForUpdates(fixtureRoot)).releaseStatus, 'failed')
+  delete process.env.INCUDAL_CONTAINER_DEPLOYMENT
+  const failed = await checkForUpdates(fixtureRoot)
+  assert.equal(failed.repositoryAvailable, false)
+  assert.equal(failed.releaseStatus, 'failed')
   assert.equal(await canApplyUpdate('v9.0.0', repoRoot), false)
   process.env.SYSTEM_UPDATE_APPLY_MODE = 'artifact'
   assert.equal(await canApplyUpdate('v9.0.0', repoRoot), false)
   process.env.SYSTEM_UPDATE_APPLY_MODE = 'git'
+  assert.equal((await checkForUpdates(fixtureRoot)).releaseStatus, 'failed')
   assert.equal(await canApplyUpdate('v1.0.0', fixtureRoot), false)
   assert.equal(await canApplyUpdate('v9.0.0', fixtureRoot), false)
 } finally {

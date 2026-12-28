@@ -135,6 +135,12 @@ jobs:
         run: pnpm --filter server exec prisma migrate deploy
       - run: pnpm --filter server test:registration-ssh-key-guards
       - run: pnpm --filter server test:ssh-key-route-id-guards
+      - name: Test scoped task filters, review access and update controls
+        run: |
+          pnpm --filter server exec node --import tsx scripts/test-operation-task-filters.ts
+          pnpm --filter server exec node --import tsx scripts/test-durable-provisioning-recovery-guards.ts
+          pnpm --filter server exec node --import tsx scripts/test-provisioning-error-contract-guards.ts
+          pnpm --filter server exec node --import tsx scripts/test-system-update-routes.ts
       - run: pnpm test:core
       - run: pnpm --filter server test:storage-pool-update
       - run: pnpm --filter client test:host-install-ui-guards

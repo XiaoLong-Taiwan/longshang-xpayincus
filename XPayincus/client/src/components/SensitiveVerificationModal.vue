@@ -36,13 +36,13 @@ let countdownTimer: ReturnType<typeof setInterval> | null = null
 
 // 操作类型显示名称
 const operationName = computed(() => {
+  if (props.operationType === 'backup_panel') return t('panelBackup.createEncrypted')
   const names: Record<string, string> = {
     delete_instance: t('sensitiveVerification.operationTypes.delete_instance'),
     reinstall_instance: t('sensitiveVerification.operationTypes.reinstall_instance'),
     transfer_instance: t('sensitiveVerification.operationTypes.transfer_instance'),
     delete_snapshot: t('sensitiveVerification.operationTypes.delete_snapshot'),
     delete_backup: t('sensitiveVerification.operationTypes.delete_backup'),
-    backup_panel: '建立面板加密備份',
     change_password: t('sensitiveVerification.operationTypes.change_password'),
     disable_2fa: t('sensitiveVerification.operationTypes.disable_2fa'),
     change_email: t('sensitiveVerification.operationTypes.change_email'),

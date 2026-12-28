@@ -126,6 +126,14 @@ class OfflineBackupTests(unittest.TestCase):
         self.file = symlink
         self.execute('verify', success=False)
 
+    def test_tar_end_markers_split_across_records(self):
+        files = {name: data for name, data in self.files.items() if not name.startswith('certs/')}
+        files['database.dump'] = b'PGDMP' + bytes(3000)
+        archive = self.tar(files)
+        self.assertEqual(len(archive), 2 * tarfile.RECORDSIZE)
+        self.file.write_bytes(self.seal(gzip.compress(archive)))
+        self.execute('verify')
+
     def test_tag_required_before_decompressing_and_no_partial_outputs(self):
         payload = self.seal(b'not even gzip')
         for data in [payload[:-16], payload[:-1] + bytes([payload[-1] ^ 1]), payload + b'\0',

@@ -1,3 +1,4 @@
+import type { OperationTask, OperationTaskQuery } from './operation-tasks'
 import axios, { type AxiosInstance } from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import { buildApiUrl } from '@/utils/api-url'
@@ -597,22 +598,7 @@ http.interceptors.response.use(
 )
 
 // API 模块
-export interface OperationTask {
-  canRetry: boolean
-  id: string
-  kind: string
-  instanceId: number | null
-  name: string
-  status: string
-  progress: number | string | null
-  error: string | null
-  errorCode: string | null
-  errorDetail: string | null
-  errorRequestId: string | null
-  errorRetryable: boolean | null
-  createdAt: string
-  updatedAt: string
-}
+export type { OperationTask } from './operation-tasks'
 
 export interface RenewalForecast {
   days: number
@@ -629,7 +615,7 @@ const api = {
       http.get('/host-status')
   },
   operations: {
-    tasks: (params: { page: number; pageSize: number }): Promise<{ items: OperationTask[]; total: number }> =>
+    tasks: (params: OperationTaskQuery): Promise<{ items: OperationTask[]; total: number }> =>
       http.get('/operations/tasks', { params }),
     renewalForecast: (days: 7 | 30): Promise<RenewalForecast> =>
       http.get('/operations/renewal-forecast', { params: { days } })

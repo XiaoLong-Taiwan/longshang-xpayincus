@@ -64,12 +64,21 @@ export async function getSystemUpdateTask(id: number) {
   })
 }
 
-export async function listSystemUpdateTasks(limit = 20) {
-  return prisma.systemUpdateTask.findMany({
-    orderBy: { createdAt: 'desc' },
-    take: limit,
-    include: { startedBy: { select: { username: true } } }
-  })
+export async function listSystemUpdateTasks(page: number, pageSize: number) {
+  const [tasks, total, running] = await Promise.all([
+    prisma.systemUpdateTask.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: { startedBy: { select: { username: true } } }
+    }),
+    prisma.systemUpdateTask.count(),
+    prisma.systemUpdateTask.findFirst({
+      where: { status: { in: ['pending', 'running'] } },
+      select: { id: true }
+    })
+  ])
+  return { tasks, total, activeTaskId: running?.id ?? null }
 }
 
 export async function hasRunningSystemUpdateTask(): Promise<boolean> {

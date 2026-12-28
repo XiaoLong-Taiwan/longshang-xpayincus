@@ -112,7 +112,7 @@ async function requireUpdateManager(request: FastifyRequest, reply: FastifyReply
 
 function getContainerUpdateError(): string | null {
   return process.env.INCUDAL_CONTAINER_DEPLOYMENT === 'true'
-    ? 'Container deployments do not support host system OTA updates or rollback. Back up the database and rebuild with deploy/compose/panel.sh up.'
+    ? 'Container deployments do not support host system OTA updates or rollback. Back up the database and run bash panel.sh update in the deployment directory on the host.'
     : null
 }
 
@@ -145,10 +145,24 @@ export default async function systemUpdateRoutes(fastify: FastifyInstance) {
   })
 
   fastify.get('/tasks', {
-    onRequest: [fastify.authenticateAdmin]
-  }, async (_request: FastifyRequest) => {
-    const tasks = await listSystemUpdateTasks(30)
-    return { tasks: tasks.map(serializeSystemUpdateTask) }
+    onRequest: [fastify.authenticateAdmin],
+    schema: {
+      querystring: {
+        type: 'object',
+        properties: {
+          page: { type: 'integer', minimum: 1, maximum: 1000000, default: 1 },
+          pageSize: { type: 'integer', minimum: 1, maximum: 100, default: 30 }
+        }
+      }
+    }
+  }, async (request: FastifyRequest) => {
+    const { page, pageSize } = request.query as { page: number; pageSize: number }
+    const { tasks, total, activeTaskId } = await listSystemUpdateTasks(page, pageSize)
+    return {
+      tasks: tasks.map(serializeSystemUpdateTask), total, activeTaskId, page, pageSize,
+      canManageUpdates: await canManageSystemUpdates(getRequestUser(request)),
+      containerDeployment: getContainerUpdateError() !== null
+    }
   })
 
   fastify.get<{ Params: TaskParams }>('/tasks/:id', {

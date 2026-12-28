@@ -636,6 +636,13 @@ assert.ok(
     appSource.includes('<PublicSiteLayout v-else-if="showPublicSiteLayout">'),
   'App shell must wrap public portal, market, and help routes with the public site header/footer layout'
 )
+for (const [shell, names] of [
+  [appSource, ['WalletView', 'OrdersView', 'GiftCardsView', 'TasksView']],
+  [adminAppSource, ['BillingView', 'OrdersView', 'GiftCardsView', 'TasksView', 'PanelBackupsView', 'SystemUpdateView']]
+] as const) {
+  const excluded = shell.match(/<KeepAlive :exclude="([^"]+)"/)?.[1]
+  for (const name of names) assert.ok(excluded?.includes(`'${name}'`), `${name} must release dialogs and timers on navigation`)
+}
 const authenticatedAppShell = sectionBetween(
   appSource,
   '<AppLayout v-if="showLayout">',

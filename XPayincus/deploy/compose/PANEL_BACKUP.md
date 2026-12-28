@@ -12,6 +12,8 @@ API 僅接觸已指定的 secrets file、唯讀 `.env` 單檔掛載、面板 cer
 
 面板建立與下載備份。驗證、解包與還原演練都在可信的離線 Linux 主機執行，不需將備份或 passphrase 上傳至任何網站。請使用專用的非 root 帳號、加密磁碟及不含正式憑證的隔離環境。PostgreSQL 還原會執行 dump 內的 SQL，請只演練來源可信的備份。
 
+舊版建立的小型備份可能只包含加密後的空壓縮串流。請先驗證既有備份，特別是檔案大小異常小的封存。若密碼正確但封裝驗證失敗，請保留其他副本，在更新後重新建立備份並演練。空封存沒有可還原的資料。
+
 1. 取得同版本 GitHub Release 的 `xpb.py` 與 `SHA256SUMS`，或使用已驗證 Dashboard 來源包內的 `XPayincus/deploy/compose/xpb.py`。最小 Compose 安裝包保持舊版更新相容性，工具另行交付。
 2. 準備 Python 3.9 以上及 `cryptography`（Debian／Ubuntu 套件 `python3-cryptography`）。演練另需 PostgreSQL 16 以上的本機伺服器與用戶端執行檔，建議與來源資料庫同一主版本。無須啟動既有 PostgreSQL 服務。工具優先使用 PATH 中的 `postgres` 所在目錄，另可自動尋找 `/usr/lib/postgresql/<版本>/bin`。
 3. 在有足夠空間的加密磁碟執行。驗證會暫存解密後的壓縮封存。解包另需容納全部檔案，演練另需 dump、全新資料庫與 WAL。可設定 `TMPDIR` 指向現有且可寫的私有目錄。解包暫存於目的地的上層目錄。
