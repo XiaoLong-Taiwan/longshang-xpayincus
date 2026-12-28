@@ -133,10 +133,19 @@ function toggleGroup(label?: string): void {
   collapsedGroupLabels.value = next
 }
 
+// Select the most specific visible route, keeping detail pages under their list.
+const activePath = computed(() => {
+  let match = ''
+  for (const { path } of menuItems.value) {
+    if (path && path.length > match.length && (route.path === path || route.path.startsWith(path + '/'))) match = path
+  }
+  return match
+})
+
 function isActive(item: MenuItem): boolean {
   if (item.name === 'dashboard') return route.path === navDashboardPath
   if (!item.path) return false
-  return route.path.startsWith(item.path)
+  return activePath.value === item.path
 }
 
 function handleLinkClick() {

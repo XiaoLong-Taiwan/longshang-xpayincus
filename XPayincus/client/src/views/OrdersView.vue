@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import api from '@/api'
+import { billingTypes, rechargeStatuses, statusClass } from '@/utils/orderStatus'
 import ListPagination from '@/components/ListPagination.vue'
 import ManualPaymentModal from '@/components/ManualPaymentModal.vue'
 import RechargeOrderActions from '@/components/RechargeOrderActions.vue'
@@ -84,8 +85,6 @@ const filters = computed(() => ({
   createdTo: toDate.value ? new Date(`${toDate.value}T23:59:59.999`).toISOString() : undefined
 }))
 
-const billingTypes = ['newPurchase', 'renew', 'upgrade', 'downgrade', 'refund', 'transfer_fee']
-const rechargeStatuses = ['pending', 'paid', 'completed', 'failed', 'cancelled', 'refunded']
 const statusOptions = computed(() => type.value === 'instance_billing'
   ? billingTypes.map(value => ({ value, label: t(`orderCenter.${value}`) }))
   : rechargeStatuses.map(value => ({ value, label: payment.statusLabel(value) })))
@@ -105,14 +104,6 @@ function statusLabel(order: OrderItem) {
 function orderTitle(order: OrderItem) {
   return order.sourceType === 'instance_billing' && billingTypes.includes(order.rawStatus)
     ? t(`orderCenter.${order.rawStatus}`) : sourceLabel(order.sourceType)
-}
-
-function statusClass(statusValue: string): string {
-  if (statusValue === 'completed') return 'bg-green-50 text-green-700 border-green-200'
-  if (statusValue === 'pending') return 'bg-yellow-50 text-yellow-700 border-yellow-200'
-  if (statusValue === 'refunded') return 'bg-gray-50 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
-  if (statusValue === 'failed' || statusValue === 'cancelled') return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/20'
-  return 'bg-gray-50 text-gray-700 border-gray-200'
 }
 
 function sourceLabel(sourceType: OrderSourceType): string {

@@ -2625,11 +2625,11 @@ function copyToClipboard(text: string) {
 
     <!-- 操作弹窗 -->
     <Teleport to="body">
-      <div v-if="showActionModal" class="modal-overlay" @click.self="showActionModal = false">
-        <div class="modal-content max-w-md">
+      <div v-if="showActionModal" class="modal-overlay" @click.self="!actionLoading && (showActionModal = false)">
+        <div v-dialog-focus aria-labelledby="dialog-Action" @keydown.esc.stop="!actionLoading && (showActionModal = false)" class="modal-content max-w-md">
           <div class="modal-header">
-            <h3 class="modal-title">{{ $t(`admin.billing.${actionType}Title`) }}</h3>
-            <button class="btn btn-ghost btn-sm" @click="showActionModal = false">
+            <h3 id="dialog-Action" class="modal-title">{{ $t(`admin.billing.${actionType}Title`) }}</h3>
+            <button :aria-label="t('common.close')" :disabled="actionLoading" class="btn btn-ghost btn-sm" @click="showActionModal = false">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -2711,7 +2711,7 @@ function copyToClipboard(text: string) {
           </div>
           
           <div class="modal-footer">
-            <button class="btn btn-ghost" @click="showActionModal = false">{{ $t('common.cancel') }}</button>
+            <button class="btn btn-ghost" :disabled="actionLoading" @click="showActionModal = false">{{ $t('common.cancel') }}</button>
             <!-- 删除并退款模式下显示仅数据库删除按钮 -->
             <button
               v-if="actionType === 'deleteRefund'"
@@ -2736,11 +2736,11 @@ function copyToClipboard(text: string) {
 
     <!-- 批量修改价格弹窗 -->
     <Teleport to="body">
-      <div v-if="showBatchPriceModal" class="modal-overlay" @click.self="showBatchPriceModal = false">
-        <div class="modal-content max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
+      <div v-if="showBatchPriceModal" class="modal-overlay" @click.self="!batchPriceLoading && (showBatchPriceModal = false)">
+        <div v-dialog-focus aria-labelledby="dialog-BatchPrice" @keydown.esc.stop="!batchPriceLoading && (showBatchPriceModal = false)" class="modal-content max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
           <div class="modal-header">
-            <h3 class="modal-title">{{ $t('admin.billing.batchUpdatePrice') }}</h3>
-            <button class="btn btn-ghost btn-sm" @click="showBatchPriceModal = false">
+            <h3 id="dialog-BatchPrice" class="modal-title">{{ $t('admin.billing.batchUpdatePrice') }}</h3>
+            <button :aria-label="t('common.close')" :disabled="batchPriceLoading" class="btn btn-ghost btn-sm" @click="showBatchPriceModal = false">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -2944,11 +2944,11 @@ function copyToClipboard(text: string) {
 
     <!-- 修改价格弹窗 -->
     <Teleport to="body">
-      <div v-if="showPriceModal" class="modal-overlay" @click.self="showPriceModal = false">
-        <div class="modal-content max-w-md">
+      <div v-if="showPriceModal" class="modal-overlay" @click.self="!priceLoading && (showPriceModal = false)">
+        <div v-dialog-focus aria-labelledby="dialog-Price" @keydown.esc.stop="!priceLoading && (showPriceModal = false)" class="modal-content max-w-md">
           <div class="modal-header">
-            <h3 class="modal-title">{{ $t('admin.billing.updatePrice') }}</h3>
-            <button class="btn btn-ghost btn-sm" @click="showPriceModal = false">
+            <h3 id="dialog-Price" class="modal-title">{{ $t('admin.billing.updatePrice') }}</h3>
+            <button :aria-label="t('common.close')" :disabled="priceLoading" class="btn btn-ghost btn-sm" @click="showPriceModal = false">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -3068,7 +3068,7 @@ function copyToClipboard(text: string) {
           </div>
           
           <div class="modal-footer">
-            <button class="btn btn-ghost" @click="showPriceModal = false">{{ $t('common.cancel') }}</button>
+            <button class="btn btn-ghost" :disabled="priceLoading" @click="showPriceModal = false">{{ $t('common.cancel') }}</button>
             <button
               class="btn btn-primary"
               :disabled="priceLoading || pricePreviewLoading || !isValidPriceInput(priceForm.newPrice) || (priceForm.settleBalance && priceDiff > 0 && priceDiff > (pricePreview?.userBalance || priceTarget?.user?.balance || 0))"
@@ -3083,11 +3083,11 @@ function copyToClipboard(text: string) {
 
     <!-- 切换方案弹窗 -->
     <Teleport to="body">
-      <div v-if="showUpgradeModal" class="modal-overlay" @click.self="showUpgradeModal = false">
-        <div class="modal-content max-w-lg">
+      <div v-if="showUpgradeModal" class="modal-overlay" @click.self="!upgradeSubmitting && (showUpgradeModal = false)">
+        <div v-dialog-focus aria-labelledby="dialog-Upgrade" @keydown.esc.stop="!upgradeSubmitting && (showUpgradeModal = false)" class="modal-content max-w-lg">
           <div class="modal-header">
-            <h3 class="modal-title">{{ $t('admin.billing.upgradePlanTitle') }}</h3>
-            <button class="btn btn-ghost btn-sm" @click="showUpgradeModal = false">
+            <h3 id="dialog-Upgrade" class="modal-title">{{ $t('admin.billing.upgradePlanTitle') }}</h3>
+            <button :aria-label="t('common.close')" :disabled="upgradeSubmitting" class="btn btn-ghost btn-sm" @click="showUpgradeModal = false">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -3181,7 +3181,7 @@ function copyToClipboard(text: string) {
           </div>
           
           <div class="modal-footer">
-            <button class="btn btn-ghost" @click="showUpgradeModal = false">{{ $t('common.cancel') }}</button>
+            <button class="btn btn-ghost" :disabled="upgradeSubmitting" @click="showUpgradeModal = false">{{ $t('common.cancel') }}</button>
             <button
               class="btn btn-primary"
               :disabled="upgradeSubmitting || !selectedPlanId || selectedUpgradePlanBlocked || upgradeData.availablePlans.length === 0"

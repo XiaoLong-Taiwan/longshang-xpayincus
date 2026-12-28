@@ -72,6 +72,9 @@ onMounted(() => {
         
         <!-- Modal -->
         <div
+          v-dialog-focus
+          :aria-label="t('auth.tos.title')"
+          @keydown.esc.stop="emit('close')"
           class="modal-content relative w-full max-w-3xl md:max-w-4xl lg:max-w-5xl max-h-[85vh] rounded-xl shadow-2xl overflow-hidden flex flex-col"
           :class="themeStore.isDark ? 'bg-[#141414] border border-gray-800' : 'bg-white'"
         >
@@ -87,6 +90,7 @@ onMounted(() => {
               {{ $t('auth.tos.title') }}
             </h2>
             <button
+              :aria-label="t('common.close')"
               class="p-1.5 rounded-lg transition-colors"
               :class="themeStore.isDark 
                 ? 'text-gray-400 hover:text-gray-200 hover:bg-gray-800' 

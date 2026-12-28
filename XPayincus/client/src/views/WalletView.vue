@@ -2,6 +2,7 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
+import { statusClass } from '@/utils/orderStatus'
 import ListPagination from '@/components/ListPagination.vue'
 import ManualPaymentModal from '@/components/ManualPaymentModal.vue'
 import RechargeOrderActions from '@/components/RechargeOrderActions.vue'
@@ -511,19 +512,6 @@ function getLogTypeTagClass(type: string): string {
   }
 
   return getTagClass(map[type] || 'slate')
-}
-
-function getStatusTagClass(status: string): string {
-  const map: Record<string, MetricTone> = {
-    pending: 'amber',
-    paid: 'blue',
-    completed: 'emerald',
-    failed: 'rose',
-    cancelled: 'slate',
-    refunded: 'violet'
-  }
-
-  return getTagClass(map[status] || 'slate')
 }
 
 function getAffLogTypeTagClass(type: string): string {
@@ -1253,7 +1241,7 @@ function formatAmount() {
                 <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted lg:hidden">
                   {{ $t('wallet.statusLabel') }}
                 </div>
-                <span :class="['inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium', getStatusTagClass(rec.status)]">
+                <span :class="['inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium', statusClass(rec.status)]">
                   {{ payment.statusLabel(rec.status) }}
                 </span>
                 <div v-if="getRechargeGatewayStatusText(rec)" class="mt-1 text-xs text-themed-muted">
@@ -1934,11 +1922,11 @@ function formatAmount() {
 
     <!-- 创建优惠码弹窗 -->
     <Teleport to="body">
-      <div v-if="showCreateCodeModal" class="modal-overlay" @click.self="showCreateCodeModal = false">
-        <div class="modal-content max-w-md">
+      <div v-if="showCreateCodeModal" class="modal-overlay" @click.self="!createCodeLoading && (showCreateCodeModal = false)">
+        <div v-dialog-focus aria-labelledby="dialog-CreateCode" @keydown.esc.stop="!createCodeLoading && (showCreateCodeModal = false)" class="modal-content max-w-md">
           <div class="modal-header">
-            <h3 class="modal-title">{{ $t('aff.createCode') }}</h3>
-            <button class="btn btn-ghost btn-sm rounded-full" @click="showCreateCodeModal = false">
+            <h3 id="dialog-CreateCode" class="modal-title">{{ $t('aff.createCode') }}</h3>
+            <button :aria-label="t('common.close')" :disabled="createCodeLoading" class="btn btn-ghost btn-sm rounded-full" @click="showCreateCodeModal = false">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -2038,7 +2026,7 @@ function formatAmount() {
           </div>
           
           <div class="modal-footer">
-            <button class="btn btn-ghost" @click="showCreateCodeModal = false">{{ $t('common.cancel') }}</button>
+            <button class="btn btn-ghost" :disabled="createCodeLoading" @click="showCreateCodeModal = false">{{ $t('common.cancel') }}</button>
             <button
               class="btn btn-primary"
               :disabled="createCodeLoading || selectedPlanId === null"
@@ -2053,11 +2041,11 @@ function formatAmount() {
 
     <!-- 转化申请弹窗 -->
     <Teleport to="body">
-      <div v-if="showConvertModal" class="modal-overlay" @click.self="showConvertModal = false">
-        <div class="modal-content max-w-md">
+      <div v-if="showConvertModal" class="modal-overlay" @click.self="!convertLoading && (showConvertModal = false)">
+        <div v-dialog-focus aria-labelledby="dialog-Convert" @keydown.esc.stop="!convertLoading && (showConvertModal = false)" class="modal-content max-w-md">
           <div class="modal-header">
-            <h3 class="modal-title">{{ $t('aff.convertModal.title') }}</h3>
-            <button class="btn btn-ghost btn-sm rounded-full" @click="showConvertModal = false">
+            <h3 id="dialog-Convert" class="modal-title">{{ $t('aff.convertModal.title') }}</h3>
+            <button :aria-label="t('common.close')" :disabled="convertLoading" class="btn btn-ghost btn-sm rounded-full" @click="showConvertModal = false">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -2097,7 +2085,7 @@ function formatAmount() {
           </div>
           
           <div class="modal-footer">
-            <button class="btn btn-ghost" @click="showConvertModal = false">{{ $t('common.cancel') }}</button>
+            <button class="btn btn-ghost" :disabled="convertLoading" @click="showConvertModal = false">{{ $t('common.cancel') }}</button>
             <button
               class="btn btn-primary"
               :disabled="convertLoading || convertAmount < 0.1 || convertAmount > (affStatus?.currentBalance || 0)"
@@ -2113,12 +2101,12 @@ function formatAmount() {
     <!-- AFF 榜单弹窗 -->
     <Teleport to="body">
       <div v-if="showLeaderboardModal" class="modal-overlay" @click.self="showLeaderboardModal = false">
-        <div class="modal-content max-w-md">
+        <div v-dialog-focus aria-labelledby="dialog-Leaderboard" @keydown.esc.stop="showLeaderboardModal = false" class="modal-content max-w-md">
           <div class="modal-header">
             <div class="flex items-center gap-2">
-              <h3 class="modal-title">{{ $t('aff.leaderboard.title') }}</h3>
+              <h3 id="dialog-Leaderboard" class="modal-title">{{ $t('aff.leaderboard.title') }}</h3>
             </div>
-            <button class="btn btn-ghost btn-sm rounded-full" @click="showLeaderboardModal = false">
+            <button :aria-label="t('common.close')" class="btn btn-ghost btn-sm rounded-full" @click="showLeaderboardModal = false">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/api/admin'
 import { useI18n } from 'vue-i18n'
+import { billingTypes, rechargeStatuses, statusClass, orderStatusLabel } from '@/utils/orderStatus'
 import ListPagination from '@/components/ListPagination.vue'
 import { formatDate, formatMoney as formatAmount } from '@/utils/formatters'
 
@@ -147,19 +148,11 @@ const typeOptions = computed(() => [
   { value: 'instance_billing', label: t('orderCenter.billing') }
 ])
 
-const billingTypes = ['newPurchase', 'renew', 'upgrade', 'downgrade', 'refund', 'transfer_fee']
 const statusOptions = computed(() => [
   { value: '', label: t('orderCenter.allStatuses') },
   ...(type.value === 'instance_billing'
     ? billingTypes.map(value => ({ value, label: t(`orderCenter.${value}`) }))
-    : [
-        { value: 'pending', label: t('orderCenter.pending') },
-        { value: 'paid', label: t('orderCenter.paid') },
-        { value: 'completed', label: t('adminOrders.completed') },
-        { value: 'failed', label: t('adminOrders.failed') },
-        { value: 'cancelled', label: t('adminOrders.cancelled') },
-        { value: 'refunded', label: t('adminOrders.refunded') }
-      ])
+    : rechargeStatuses.map(value => ({ value, label: orderStatusLabel(value, t) })))
 ])
 
 const requestStatusOptions = computed(() => [
@@ -186,15 +179,7 @@ function formatTime(value: string | null | undefined): string {
 
 function statusLabel(order: AdminOrderItem): string {
   const statusValue = order.sourceType === 'recharge' ? order.rawStatus : order.status
-  const labels: Record<string, string> = {
-    completed: t('adminOrders.completed'),
-    pending: t('orderCenter.pending'),
-    paid: t('orderCenter.paid'),
-    failed: t('adminOrders.failed'),
-    cancelled: t('adminOrders.cancelled'),
-    refunded: t('adminOrders.refunded')
-  }
-  return labels[statusValue] || order.rawStatus
+  return orderStatusLabel(statusValue, t)
 }
 
 function orderTitle(order: AdminOrderItem) {
@@ -207,14 +192,6 @@ function balanceChange(request: BalanceAdjustmentRequest) {
   // Approval reclaims the credited balance for recharge refunds.
   return request.requestType === 'refund' && request.sourceType === 'recharge'
     ? -Math.abs(request.amount) : request.amount
-}
-
-function statusClass(statusValue: string): string {
-  if (statusValue === 'completed') return 'bg-green-50 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-800'
-  if (statusValue === 'pending') return 'bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-300 dark:border-yellow-800'
-  if (statusValue === 'refunded') return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
-  if (statusValue === 'failed' || statusValue === 'cancelled') return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/20'
-  return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
 }
 
 function operationStatusLabel(statusValue: string | null | undefined): string {
@@ -291,7 +268,7 @@ const hasPendingRefundRequest = computed(() => {
   return request?.requestType === 'refund' && request.status === 'pending'
 })
 
-async function loadOrders() {
+async function loadOrders(): Promise<void> {
   const sequence = ++orderSequence
   loading.value = true
   error.value = ''
@@ -317,6 +294,10 @@ async function loadOrders() {
     if (sequence !== orderSequence) return
     orders.value = res.orders as AdminOrderItem[]
     total.value = res.total
+    if (page.value > totalPages.value) {
+      page.value = totalPages.value
+      await loadOrders()
+    }
   } catch (err: any) {
     if (sequence === orderSequence) error.value = err?.message || t('orderCenter.loadFailed')
   } finally {
@@ -498,14 +479,16 @@ async function adjustBalance() {
 }
 
 async function saveOperationCase() {
-  if (!selectedOrder.value) return
+  if (!selectedOrder.value || actionLoading.value) return
   const reason = operationReason.value.trim()
   const result = operationResult.value.trim()
   if (!reason) {
     actionError.value = t('adminOrders.reasonRequired')
     return
   }
-  const refundAmount = parseOptionalPositiveAmount(operationRefundAmount.value)
+  const refundAmount = operationCreateRefundRequest.value
+    ? parseOptionalPositiveAmount(operationRefundAmount.value)
+    : selectedOrder.value.operationCase?.refundAmount ?? undefined
   if (operationCreateRefundRequest.value && refundAmount === undefined) {
     actionError.value = t('adminOrders.refundRequired')
     return

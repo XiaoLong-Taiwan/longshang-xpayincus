@@ -68,6 +68,8 @@ assert.ok(!userApi.includes('/admin/orders') && !userApi.includes('recordOperati
 assert.ok(adminOrdersView.includes("t('adminOrders.caseTitle')") && zhCN.caseTitle === '订单运营处理', 'admin order detail must render operation panel')
 assert.ok(adminOrdersView.includes("t('adminOrders.requestRefund')") && zhCN.requestRefund === '同时登记退款审批', 'admin UI must expose refund registration')
 assert.ok(adminOrdersView.includes("t('adminOrders.caseHint')") && zhCN.caseHint.includes('不会直接修改余额') && zhTW.caseHint.includes('不會直接修改餘額') && en.caseHint.includes('only after approval'), 'admin UI must make approval-only refund behavior explicit')
+assert.ok(adminOrdersView.includes(': selectedOrder.value.operationCase?.refundAmount ?? undefined'), 'A disabled refund field must preserve the registered amount, ignoring unsaved input')
+assert.ok(adminOrdersView.includes('if (page.value > totalPages.value)'), 'If the filtered page disappears, reload the last valid page')
 assert.ok(adminOrdersView.includes('hasPendingRefundRequest'), 'admin UI must block duplicate pending refund registration')
 assert.ok(adminOrdersView.includes('keyword') && adminOrdersView.includes('createdFrom') && adminOrdersView.includes('createdTo'), 'admin order list must expose search and date filters')
 assert.ok(adminOrdersView.includes('api.orders.recordOperation'), 'admin UI must call order operation API')

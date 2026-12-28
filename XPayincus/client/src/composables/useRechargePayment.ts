@@ -1,6 +1,7 @@
 import { onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
+import { orderStatusLabel } from '@/utils/orderStatus'
 import { useToast } from '@/stores/toast'
 
 type PaymentResult = Awaited<ReturnType<typeof api.billing.repayRechargeOrder>>
@@ -29,12 +30,7 @@ export function useRechargePayment(refresh: (orderNo: string) => Promise<void>) 
   onUnmounted(() => { active = false })
 
   function statusLabel(status: string) {
-    const labels: Record<string, string> = {
-      pending: t('orderCenter.pending'), paid: t('orderCenter.paid'),
-      completed: t('wallet.status.completed'), failed: t('wallet.status.failed'),
-      cancelled: t('wallet.status.cancelled'), refunded: t('wallet.status.refunded')
-    }
-    return labels[status] || status
+    return orderStatusLabel(status, t)
   }
 
   function presentPayment(res: PaymentResult, providerName?: string) {
