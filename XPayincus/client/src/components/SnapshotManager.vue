@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
 import { useThemeStore } from '@/stores/theme'
-import { formatDate } from '@/utils/formatters'
+import { formatDate, formatBytes } from '@/utils/formatters'
+import RecoveryPoint from './instances/RecoveryPoint.vue'
 import type { Snapshot, SnapshotPolicy, CreateSnapshotRequest, UpdateSnapshotPolicyRequest } from '@/types/api'
 
 const { t } = useI18n()
@@ -34,6 +35,12 @@ const themeStore = useThemeStore()
 // 快照列表
 const snapshots = ref<Snapshot[]>([])
 const loading = ref<boolean>(true)
+const loadFailed = ref(false)
+const selected = ref<number>()
+const restoring = ref(false)
+const restored = ref(false)
+const emit = defineEmits<{ verify: [] }>()
+const policyLabel = computed(() => policy.value?.enabled ? getIntervalLabel(policy.value.interval_minutes) : t('snapshot.manual'))
 
 // 创建快照弹窗
 const showCreateModal = ref<boolean>(false)
@@ -67,8 +74,10 @@ async function loadSnapshots(): Promise<void> {
   loading.value = true
   try {
     const res = await api.instances.getSnapshots(instanceIdNum.value)
+    loadFailed.value = false
     snapshots.value = Array.isArray(res) ? res : []
   } catch (err) {
+    loadFailed.value = true
     console.error('Failed to load snapshots:', err)
   } finally {
     loading.value = false
@@ -126,18 +135,32 @@ async function deleteSnapshot(snapshot: Snapshot): Promise<void> {
 
 
 async function restoreSnapshot(snapshot: Snapshot): Promise<void> {
+  if (restoring.value) return
+  selected.value = snapshot.id
+  restored.value = false
   if (!canRestore.value) {
     toast.warning(t('snapshot.messages.stopInstanceFirst'))
     return
   }
 
-  if (!confirm(t('snapshot.messages.restoreConfirm', { name: snapshot.name }))) return
+  if (!confirm([
+    t('snapshot.messages.restoreConfirm', { name: snapshot.name }),
+    t('instanceUX.source') + ' · ' + snapshot.name + ' #' + snapshot.id,
+    formatDate(snapshot.created_at) + ' · ' + (snapshot.size == null ? '—' : formatBytes(Number(snapshot.size))),
+    t('instanceUX.target') + ' · ' + props.instanceName + ' #' + instanceIdNum.value,
+    t('instanceUX.retention') + ' · ' + policyLabel.value,
+    t('instanceUX.restoreWarning')
+  ].join('\n'))) return
+  restoring.value = true
 
   try {
     await api.instances.restoreSnapshot(instanceIdNum.value, snapshot.id)
+    restored.value = true
     toast.success(t('snapshot.messages.restoreSuccess'))
   } catch (err: any) {
     toast.error(t('snapshot.messages.restoreFailed') + ': ' + (err?.message || String(err)))
+  } finally {
+    restoring.value = false
   }
 }
 
@@ -184,7 +207,7 @@ function getIntervalLabel(minutes: number): string {
 <template>
   <div class="card">
     <div
-      class="flex items-center justify-between p-4 border-b"
+      class="flex flex-wrap items-center justify-between gap-2 p-4 border-b"
       :class="themeStore.isDark ? 'border-gray-800' : 'border-gray-200'"
     >
       <div>
@@ -201,7 +224,7 @@ function getIntervalLabel(minutes: number): string {
           {{ policy?.enabled ? t('snapshot.autoPolicy') : t('snapshot.manual') }}
         </p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <span v-if="hasQuota" class="text-xs text-themed-muted">
           {{ quotaUsed }}/{{ snapshotLimit }}
         </span>
@@ -265,7 +288,12 @@ function getIntervalLabel(minutes: number): string {
       </button>
     </div>
 
-    <div v-if="loading" class="p-4 animate-pulse">
+    <p v-if="restored" role="status" class="p-4 text-sm">
+      {{ t('instanceUX.verifyRestore') }}
+      <button class="btn btn-secondary" @click="emit('verify')">{{ t('instanceUX.verify') }}</button>
+    </p>
+    <div v-if="loadFailed" role="alert" class="p-4">{{ t('common.loadFailed') }} <button class="btn btn-secondary" @click="loadSnapshots">{{ t('common.retry') }}</button></div>
+    <div v-else-if="loading" class="p-4 animate-pulse">
       <div v-for="i in 2" :key="i" class="flex items-center gap-3 py-3">
         <div
           class="w-8 h-8 rounded"
@@ -312,37 +340,18 @@ function getIntervalLabel(minutes: number): string {
       <div
         v-for="snapshot in snapshots"
         :key="snapshot.id"
-        class="flex items-center justify-between p-4 transition-colors"
+        class="flex flex-wrap items-center justify-between gap-3 p-4 transition-colors"
+        :data-selected="selected === snapshot.id"
         :class="themeStore.isDark ? 'hover:bg-gray-900/50' : 'hover:bg-gray-50'"
       >
-        <div class="flex items-center gap-3">
-          <div
-            class="w-8 h-8 rounded-lg flex items-center justify-center"
-            :class="themeStore.isDark ? 'bg-gray-800' : 'bg-gray-100'"
-          >
-            <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-          </div>
-          <div>
-            <div
-              class="text-sm"
-              :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'"
-            >
-              {{ snapshot.name }}
-            </div>
-            <div
-              class="text-xs"
-              :class="themeStore.isDark ? 'text-gray-600' : 'text-gray-500'"
-            >
-              {{ formatDate(snapshot.created_at) }}
-              <span v-if="snapshot.stateful" class="ml-2 text-yellow-500">{{ t('snapshot.statefulSnapshot') }}</span>
-            </div>
-          </div>
+        <div class="min-w-0">
+          <RecoveryPoint :instance-id="instanceIdNum" :instance-name="instanceName" :source="snapshot" :policy="policyLabel"
+            :status="canRestore ? t('snapshot.restore') : t('snapshot.stopInstanceFirst')" />
+          <span v-if="snapshot.stateful" class="text-sm text-amber-600">{{ t('snapshot.statefulSnapshot') }}</span>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
-            :disabled="!canRestore"
+            :disabled="!canRestore || restoring"
             :class="['btn-ghost btn-sm', !canRestore && 'opacity-50 cursor-not-allowed']"
             :title="canRestore ? t('snapshot.restore') : t('snapshot.stopInstanceFirst')"
             @click="restoreSnapshot(snapshot)"
@@ -351,7 +360,7 @@ function getIntervalLabel(minutes: number): string {
           </button>
           <button
             class="btn-ghost btn-sm text-error"
-            :title="t('snapshot.delete')"
+            :disabled="restoring" :title="t('snapshot.delete')"
             @click="deleteSnapshot(snapshot)"
           >
             {{ t('snapshot.delete') }}
@@ -447,3 +456,7 @@ function getIntervalLabel(minutes: number): string {
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+[data-selected="true"] { box-shadow: inset 3px 0 currentColor; }
+</style>

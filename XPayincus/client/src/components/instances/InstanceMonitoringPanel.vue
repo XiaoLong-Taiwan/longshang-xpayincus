@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MonitoringReading from './MonitoringReading.vue'
+import { metricAverage, monitoringValue } from '@/utils/monitoringReadings'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { instanceMetrics, type InstanceHistory, type InstanceMetric, type MonitoringCounterStats } from '@/api/agent-monitoring'
@@ -11,6 +13,7 @@ const props = defineProps<{
   historyError: { message: string; code?: string | null; status?: number | null } | null
   monitoringStatus: 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'error'
   sampledAt?: string
+  metrics?: Record<string, number | undefined>
 }>()
 
 const metricLabels: Record<InstanceMetric, string> = {
@@ -26,10 +29,7 @@ const counters = [
   { key: 'rxBytes', label: 'instance.monitoring.rxBytes' },
   { key: 'txBytes', label: 'instance.monitoring.txBytes' }
 ] as const
-const numberFormat = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }))
-const timeFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }))
-const byteUnits = ['B', 'KB', 'MB', 'GB', 'TB']
-
+const timeFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'medium' }))
 const liveStatusLabels = {
   connecting: 'instance.monitoring.connecting',
   connected: 'instance.monitoring.historyFresh',
@@ -45,20 +45,12 @@ const liveStatusClasses = {
   error: 'text-red-600 dark:text-red-400'
 } as const
 
-function formatBytes(value: number | undefined, perSecond = false): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
-  let unit = 0
-  while (value >= 1024 && unit < byteUnits.length - 1) {
-    value /= 1024
-    unit++
-  }
-  return `${numberFormat.value.format(value)} ${byteUnits[unit]}${perSecond ? '/s' : ''}`
+function formatBytes(value: number | undefined): string {
+  return monitoringValue(value, 'bytes', locale.value)
 }
 
-function formatMetric(value: number | undefined, metric: InstanceMetric): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
-  if (metric === 'cpuUsagePercent') return `${numberFormat.value.format(value)}%`
-  return formatBytes(value, metric !== 'memoryUsedBytes')
+function formatMetric(value: number | undefined, metric: InstanceMetric) {
+  return monitoringValue(value, metric, locale.value)
 }
 
 function formatCounterDelta(counter: MonitoringCounterStats | undefined): string {
@@ -72,7 +64,7 @@ const charts = computed(() => {
   const duration = Math.max(1, Date.parse(trend.to) - from)
   return instanceMetrics.flatMap(key => {
     const points = trend.buckets.flatMap(bucket => {
-      const avg = bucket.metrics[key]?.avg
+      const avg = metricAverage(bucket, key)
       if (typeof avg !== 'number' || !Number.isFinite(avg)) return []
       return [{ from: Date.parse(bucket.from), to: Date.parse(bucket.to), avg }]
     })
@@ -107,6 +99,12 @@ const charts = computed(() => {
       </p>
     </header>
 
+    <dl v-if="monitoringStatus === 'connected' && metrics" class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 xl:grid-cols-4">
+      <div v-for="metric in instanceMetrics" :key="metric">
+        <dt class="text-themed-muted">{{ t(metricLabels[metric]) }}</dt>
+        <dd class="font-medium tabular-nums">{{ formatMetric(metrics[metric], metric) }}</dd>
+      </div>
+    </dl>
     <div :aria-busy="historyLoading" class="space-y-3">
       <p v-if="historyLoading" role="status" class="text-sm text-themed-muted">{{ t('instance.monitoring.loading') }}</p>
       <p v-else-if="historyError" role="alert" class="text-sm text-red-600 dark:text-red-400">
@@ -119,6 +117,7 @@ const charts = computed(() => {
             –
             <time :datetime="trend.to">{{ timeFormat.format(new Date(trend.to)) }}</time>
           </p>
+          <p>{{ t('instanceUX.resolution', { sec: trend.resolutionSeconds }) }}</p>
           <p v-if="trend.incomplete || trend.capacityTruncated || trend.bucketsTruncated" class="text-amber-600 dark:text-amber-400">
             {{ t('instance.monitoring.incomplete') }}
           </p>
@@ -141,6 +140,7 @@ const charts = computed(() => {
                 <path :d="chart.path" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
               </svg>
             </div>
+            <MonitoringReading :trend="trend" :metric="chart.key" :label="t(metricLabels[chart.key])" />
           </figure>
         </div>
         <p v-else class="text-sm text-themed-muted">{{ t('instance.monitoring.empty') }}</p>

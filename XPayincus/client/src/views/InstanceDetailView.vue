@@ -22,11 +22,12 @@ import InstanceNetworkTab from '@/components/instance/InstanceNetworkTab.vue'
 import InstanceQuotaTab from '@/components/instance/InstanceQuotaTab.vue'
 import InstanceConfigTab from '@/components/instance/InstanceConfigTab.vue'
 import InstanceLogsTab from '@/components/instance/InstanceLogsTab.vue'
+import BackupManager from '@/components/BackupManager.vue'
 import SnapshotManager from '@/components/SnapshotManager.vue'
 import TrafficStats from '@/components/instance/TrafficStats.vue'
 import AddPortModal from '@/components/instance/modals/AddPortModal.vue'
 import PortConflictModal from '@/components/instance/modals/PortConflictModal.vue'
-import { hostDetailPath, instancesPath, isAdminEntry } from '@/utils/app-paths'
+import { hostDetailPath, instancesPath, isAdminEntry, transfersPath, ticketsPath } from '@/utils/app-paths'
 import RebuildModal from '@/components/instance/modals/RebuildModal.vue'
 import RecreateModal from '@/components/instance/modals/RecreateModal.vue'
 import TransferModal from '@/components/instance/modals/TransferModal.vue'
@@ -39,7 +40,7 @@ import TerminalModal from '@/components/instance/TerminalModal.vue'
 import InstanceDisplayIcon from '@/components/InstanceDisplayIcon.vue'
 import InstanceBadgeModal from '@/components/instance/InstanceBadgeModal.vue'
 import AnnouncementIcon from '@/components/icons/AnnouncementIcon.vue'
-import { getStatusInfo } from '@/utils/formatters'
+import { instancePowerStatus, publicIPv4, publicIPv6 } from '@/utils/instanceUX'
 import { translateError } from '@/utils/errorHandler'
 import { freeSiteCopy, getFreeSiteBillingCycleLabel, getFreeSiteBillingCycleShort } from '@/utils/freeSiteFun'
 import type { Instance, InstanceWithDetails, Snapshot, UserQuota, UpdateInstanceRequest, Package, CloudInitState, CloudInitStatusResponse } from '@/types/api'
@@ -100,6 +101,7 @@ interface CustomerSelfServiceApi {
   transfers: {
     list: (type: 'sent' | 'received', params?: { status?: string; page?: number; pageSize?: number }) => Promise<{
       transfers: Array<{ instanceId: number }>
+      totalPages: number
     }>
   }
 }
@@ -122,8 +124,25 @@ function getReturnPath(): string {
 }
 
 // 标签页状态
-type TabType = 'info' | 'monitoring' | 'network' | 'traffic' | 'snapshots' | 'quota' | 'config' | 'logs'
+type TabType = 'info' | 'monitoring' | 'network' | 'traffic' | 'snapshots' | 'backups' | 'quota' | 'config' | 'logs'
 const activeTab = ref<TabType>('info')
+const maskAddresses = ref(true)
+const lastChecked = ref<Date>()
+const waitingForPower = ref(false)
+const taskQueryFailed = ref(false)
+let instanceGeneration = 0
+let detailRequest = 0
+let trafficRequest = 0
+let taskGeneration = 0
+let transferRequest = 0
+
+function currentInstance() {
+  const generation = instanceGeneration
+  const id = Number(route.params.id)
+  return () => generation === instanceGeneration && isComponentMounted.value && isInstanceDetailRouteName(route.name)
+    && Number(route.params.id) === id && instance.value?.id === id
+}
+
 const instanceDetailRouteNames = new Set(['instance-detail', 'admin-instance-detail'])
 
 function isInstanceDetailRouteName(name: unknown): boolean {
@@ -132,6 +151,10 @@ function isInstanceDetailRouteName(name: unknown): boolean {
 
 // 实例数据
 const instance = ref<InstanceWithDetails | null>(null)
+const addresses = computed(() => {
+  if (!instance.value) return []
+  return [publicIPv4(instance.value), publicIPv6(instance.value)].filter((ip): ip is string => !!ip)
+})
 const loading = ref<boolean>(true)
 const loadError = ref<string>('')
 const actionLoading = ref<string>('')
@@ -394,20 +417,29 @@ async function changeRootPassword(): Promise<void> {
   }
 }
 
-onMounted(async (): Promise<void> => {
+function refreshDetail() {
+  if (isComponentMounted.value && !document.hidden && !loading.value) void loadInstance()
+}
+
+function handleDetailVisibility() {
+  if (document.hidden) return
+  refreshDetail()
+  if (!isAdminEntry && instance.value) void checkPendingTransfer()
+}
+
+onMounted(async () => {
   isComponentMounted.value = true
-  if (route.query.tab === 'network') activeTab.value = 'network'
+  const generation = instanceGeneration
+  document.addEventListener('visibilitychange', handleDetailVisibility)
   await configStore.loadPublicConfig()
+  if (!isComponentMounted.value || generation !== instanceGeneration) return
+  refreshInterval = setInterval(refreshDetail, 5000)
   await loadInstance()
-  // 注意：loadInstance() 内部已经处理了 loadStats() 和 loadTrafficData() 的调用
-  // 不需要在这里重复调用
-  if (isComponentMounted.value) {
-    refreshInterval = setInterval(loadInstance, 5000)
-    connectInstanceMonitoring()
-  }
 })
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleDetailVisibility)
+  instanceGeneration++
   clearInstancePassword()
   isComponentMounted.value = false
   if (refreshInterval) {
@@ -528,6 +560,15 @@ const instanceHostName = computed<string>(() => {
 // 监听路由参数变化，重新加载实例数据
 watch(() => route.params.id, async (newId, oldId) => {
   if (newId !== oldId) {
+    instanceGeneration++
+    detailRequest++
+    stopTaskPolling()
+    taskQueryFailed.value = false
+    waitingForPower.value = false
+    lastChecked.value = undefined
+    powerAction.value = ''
+    maskAddresses.value = true
+    trafficLoading.value = statsLoading.value = false
     showTerminalModal.value = false
     terminalConnected.value = false
     terminalSessionActive.value = false
@@ -605,22 +646,23 @@ watch(() => route.params.id, async (newId, oldId) => {
       showSuspendModal.value = false
       showConfigEditModal.value = false
 
-      // 加载新实例数据
+      refreshInterval = setInterval(refreshDetail, 5000)
       await loadInstance()
-
-      connectInstanceMonitoring()
-
-      // 重新启动定时刷新
-      if (isComponentMounted.value) {
-        refreshInterval = setInterval(loadInstance, 5000)
-      }
     }
   }
 })
 
-watch(() => route.query.tab, (tab) => {
-  if (tab === 'network') activeTab.value = 'network'
-})
+function setDetailTab(tab: TabType) {
+  if (!visibleTabs.value.some(item => item.key === tab)) return
+  activeTab.value = tab
+  if (tab !== route.query.tab) void router.replace({ query: { ...route.query, tab }, hash: route.hash })
+}
+
+function readDetailTab() {
+  if (!instance.value) return
+  activeTab.value = visibleTabs.value.find(item => item.key === route.query.tab)?.key ?? 'info'
+}
+watch(() => route.query.tab, readDetailTab)
 
 // 監控狀態由 SSE composable 管理
 // 注意：必须在 isRunning 定义之后
@@ -653,9 +695,11 @@ async function checkCloudInitStatus(): Promise<void> {
   if (!instance.value?.id || !isComponentMounted.value) return
   if (cloudInitChecking.value) return
 
+  const current = currentInstance()
   cloudInitChecking.value = true
   try {
     const result = await api.instances.checkCloudInitStatus(instance.value.id) as CloudInitStatusResponse
+    if (!current()) return
     cloudInitReady.value = result.ready
     cloudInitState.value = result.state
 
@@ -679,12 +723,13 @@ async function checkCloudInitStatus(): Promise<void> {
       }, CLOUD_INIT_AUTO_RETRY_DELAY_MS)
     }
   } catch (err) {
+    if (!current()) return
     // 检查失败时显示未知状态，允许用户选择重试或手动结束检测
     console.error('Failed to check cloud-init status:', err)
     cloudInitReady.value = false
     cloudInitState.value = 'unknown'
   } finally {
-    cloudInitChecking.value = false
+    if (current()) cloudInitChecking.value = false
   }
 }
 
@@ -782,6 +827,7 @@ const allTabs: DetailTab[] = [
   { key: 'traffic', labelKey: 'instance.detail.tabs.traffic', icon: 'M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z' },
   { key: 'quota', labelKey: 'instance.detail.tabs.quota', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
   { key: 'snapshots', labelKey: 'instance.detail.tabs.snapshots', icon: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z' },
+  { key: 'backups', labelKey: 'backup.title', icon: 'M4 5h16v14H4z M4 10h16 M10 14h4' },
   { key: 'logs', labelKey: 'instance.detail.tabs.logs', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
   { key: 'config', labelKey: 'instance.detail.tabs.config', icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z' }
 ]
@@ -804,8 +850,16 @@ function getInstanceQuotaLimit(type: 'snapshot'): number | null {
 
 const hasSnapshotQuota = computed<boolean>(() => getInstanceQuotaLimit('snapshot') !== 0)
 
+const backupLimit = computed(() => instance.value?.effective_quota_limit?.backup ?? instance.value?.backup_limit ?? 0)
+const canViewBackups = computed(() => !isAdminEntry && instance.value?.isInstanceOwner === true && backupLimit.value > 0)
+function verifyRecovery() {
+  setDetailTab('info')
+  void loadInstance()
+}
+
 const visibleTabs = computed(() => {
   const tabs = allTabs.filter(tab => {
+    if (tab.key === 'backups') return canViewBackups.value
     if (tab.key === 'snapshots') return hasSnapshotQuota.value
     return true
   })
@@ -832,7 +886,8 @@ async function loadInstance(): Promise<void> {
 
   if (actionLoading.value) return
 
-  loadError.value = ''
+  const sequence = ++detailRequest
+  const current = () => isComponentMounted.value && sequence === detailRequest && isInstanceDetailRouteName(route.name)
 
   try {
     // 检查当前路由是否仍然是实例详情页面
@@ -865,16 +920,21 @@ async function loadInstance(): Promise<void> {
     if (!instance.value) loading.value = true
 
     const response = await api.instances.get(instanceId)
-    if (!isComponentMounted.value || !isInstanceDetailRouteName(route.name) || Number(route.params.id) !== instanceId) return
+    if (!current() || Number(route.params.id) !== instanceId) return
+    loadError.value = ''
     instance.value = (response as { instance?: Instance }).instance || null
     if (instance.value) {
+      lastChecked.value = new Date()
+      if (!taskPollingInterval && !actionLoading.value) waitingForPower.value = false
       connectInstanceMonitoring()
       // 如果实例绑定了套餐，加载套餐信息以检查删除权限
       if (instance.value.package_id && instance.value.package_id > 0) {
         try {
           const pkgResponse = await api.packages.get(instance.value.package_id) as any
+          if (!current()) return
           instancePackage.value = pkgResponse.package || pkgResponse
         } catch (err) {
+          if (!current()) return
           console.error('Failed to load package:', err)
           instancePackage.value = null
         }
@@ -888,6 +948,7 @@ async function loadInstance(): Promise<void> {
       }
       // 计算剩余额度（使用后端返回的实时数据）
       await calculateRemainingQuota()
+      if (!current()) return
       // 检查是否有待处理的转移（只在首次加载时检查，避免频繁请求）
       // 转移状态变化不频繁，不需要每5秒检查一次
       if (loading.value) {
@@ -897,6 +958,7 @@ async function loadInstance(): Promise<void> {
           checkActiveTask()
         ])
         // 实例加载成功后，并行加载统计信息和流量数据
+        if (!current()) return
         if (instance.value.id && isComponentMounted.value) {
           const loadPromises: Promise<void>[] = []
           if (isRunning.value) {
@@ -904,6 +966,7 @@ async function loadInstance(): Promise<void> {
           }
           loadPromises.push(loadTrafficData())
           await Promise.all(loadPromises)
+          if (current()) readDetailTab()
 
         }
       } else {
@@ -918,6 +981,7 @@ async function loadInstance(): Promise<void> {
       router.replace(getReturnPath())
     }
   } catch (error: any) {
+    if (!current()) return
     console.error('Failed to load instance:', error)
     // 处理 404 或其他错误，跳转到实例列表
     const errorMsg = error?.message || t('instance.detail.loadFailed')
@@ -928,7 +992,7 @@ async function loadInstance(): Promise<void> {
       loadError.value = errorMsg
     }
   } finally {
-    loading.value = false
+    if (current()) loading.value = false
   }
 }
 
@@ -960,7 +1024,9 @@ async function loadStats(): Promise<void> {
   }
 
   try {
+    const sequence = detailRequest
     const response = await api.instances.getStats(instanceId)
+    if (sequence !== detailRequest || waitingForPower.value) return
     if (!isComponentMounted.value || instance.value?.id !== instanceId || Number(route.params.id) !== instanceId) return
     const newStats = (response as { stats?: ResourceStats; status?: string }).stats
     const newStatus = (response as { stats?: ResourceStats; status?: string }).status
@@ -1015,6 +1081,8 @@ async function loadTrafficData(): Promise<void> {
   }
 
   // 只在首次加载时显示 loading 状态，后续静默刷新避免闪烁
+  const sequence = ++trafficRequest
+  const current = currentInstance()
   const isInitialLoad = !trafficData.value
   if (isInitialLoad) {
     trafficLoading.value = true
@@ -1022,12 +1090,12 @@ async function loadTrafficData(): Promise<void> {
 
   try {
     const data = await api.traffic.getInstanceTraffic(instanceId)
-    trafficData.value = data
+    if (current() && sequence === trafficRequest) trafficData.value = data
   } catch (error) {
     console.error('Failed to load traffic data:', error)
     // 失败时保持上一次的值，不重置为 null，避免闪烁
   } finally {
-    if (isInitialLoad) {
+    if (current() && isInitialLoad) {
       trafficLoading.value = false
     }
   }
@@ -1042,7 +1110,9 @@ async function loadSnapshotsForQuota(): Promise<void> {
     if (!instanceId || instanceId <= 0) {
       return
     }
+    const current = currentInstance()
     const response = await api.instances.getSnapshots(instanceId)
+    if (!current()) return
     snapshots.value = Array.isArray(response) ? response : []
   } catch (error) {
     console.error('Failed to load snapshots:', error)
@@ -1323,7 +1393,7 @@ const isOperationDisabled = computed<boolean>(() => {
   if (isSuspended.value && !isHostOwner) {
     return true
   }
-  return !!actionLoading.value || !!activeTask.value || hasPendingTransfer.value
+  return !!actionLoading.value || !!activeTask.value || hasPendingTransfer.value || waitingForPower.value || !!loadError.value
 })
 
 // 操作
@@ -1335,7 +1405,7 @@ const canUsePowerOperations = computed(() => Boolean(
   isAdminEntry || instance.value?.isInstanceOwner === true || instance.value?.isHostOwner === true
 ))
 
-const powerStatus = computed(() => getStatusInfo(instance.value?.status ?? '', t))
+const powerStatus = computed(() => instancePowerStatus(instance.value?.status, t, waitingForPower.value || !!activeTask.value))
 
 async function handlePowerAction(): Promise<void> {
   const action = powerAction.value
@@ -1350,84 +1420,81 @@ async function handlePowerAction(): Promise<void> {
         action: t(action === 'forceStop' ? 'instance.detail.actions.forceStop' : 'instance.detail.actions.forceRestart'),
         name: instance.value.name
       }))) {
-        if (action === 'stop' || action === 'forceStop') {
-          const response = await api.instances.stop(instance.value.id, force)
-          toast.success(t('instance.detail.actions.taskQueued'))
-          startTaskPolling(response.taskId)
-          return
-        }
-        const response = await api.instances.restart(instance.value.id, force)
-        toast.success(t('instance.detail.actions.taskQueued'))
-        startTaskPolling(response.taskId)
+        await handleAction(action === 'stop' || action === 'forceStop' ? 'stop' : 'restart', force)
       }
     }
   }
 }
 
-// 开始任务轮询
-// 注：_taskId 参数保留用于未来扩展（如按 taskId 指定轮询）
-function startTaskPolling(_taskId: number): void {
-  // 清除旧的轮询
-  if (taskPollingInterval) {
-    clearInterval(taskPollingInterval)
-  }
-
-  const pollTask = async (): Promise<void> => {
-    if (!instance.value || !isComponentMounted.value) {
-      stopTaskPolling()
-      return
-    }
-
+// Poll the queued task by ID. A missing or delayed response never confirms shutdown.
+function startTaskPolling(taskId: number): void {
+  if (!instance.value || !taskId) return
+  if (taskPollingInterval) clearInterval(taskPollingInterval)
+  const generation = ++taskGeneration
+  const current = currentInstance()
+  waitingForPower.value = true
+  let fetching = false
+  const pollTask = async () => {
+    if (fetching || document.hidden || !current() || generation !== taskGeneration) return
+    fetching = true
     try {
-      const response = await api.instances.getActiveTask(instance.value.id)
-      activeTask.value = response.task
-
-      // 如果任务已完成或失败，停止轮询并刷新实例
-      if (!response.task || response.task.status === 'COMPLETED' || response.task.status === 'FAILED') {
-        stopTaskPolling()
-        if (response.task?.status === 'FAILED' && response.task.error) {
-          toast.error(`${t('instance.detail.actions.actionFailed')}: ${response.task.error}`)
-        }
-        await loadInstance()
+      const { task } = await api.instances.getTaskById(taskId)
+      if (!current() || generation !== taskGeneration) return
+      if (task.id !== taskId || task.instanceId !== instance.value?.id) {
+        taskQueryFailed.value = true
+        return
       }
-    } catch (err) {
-      console.error('Failed to poll task status:', err)
-      // 出错时也停止轮询
-      stopTaskPolling()
+      taskQueryFailed.value = false
+      if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(task.status)) {
+        stopTaskPolling()
+        if (task.status === 'FAILED') toast.error(t('instance.detail.actions.actionFailed'))
+        await loadInstance()
+      } else {
+        activeTask.value = task
+      }
+    } catch {
+      if (current() && generation === taskGeneration) taskQueryFailed.value = true
+    } finally {
+      fetching = false
     }
   }
-
-  // 立即执行一次
-  pollTask()
-  // 每2秒轮询一次
   taskPollingInterval = setInterval(pollTask, 2000)
+  void pollTask()
 }
 
 function stopTaskPolling(): void {
-  if (taskPollingInterval) {
-    clearInterval(taskPollingInterval)
-    taskPollingInterval = null
-  }
+  taskGeneration++
+  if (taskPollingInterval) clearInterval(taskPollingInterval)
+  taskPollingInterval = null
   activeTask.value = null
 }
 
-async function handleAction(action: InstanceAction): Promise<void> {
-  if (!instance.value) return
+async function handleAction(action: InstanceAction, force = true): Promise<void> {
+  if (!instance.value || actionLoading.value) return
+  const current = currentInstance()
+  const power = action === 'start' || action === 'stop' || action === 'restart'
+  if (power) {
+    detailRequest++
+    waitingForPower.value = true
+  }
   actionLoading.value = action
   try {
     if (action === 'start') {
       const response = await api.instances.start(instance.value.id)
+      if (!current()) return
       toast.success(t('instance.detail.actions.taskQueued'))
       // 开始轮询任务状态
       startTaskPolling(response.taskId)
     }
     else if (action === 'stop') {
-      const response = await api.instances.stop(instance.value.id)
+      const response = await api.instances.stop(instance.value.id, force)
+      if (!current()) return
       toast.success(t('instance.detail.actions.taskQueued'))
       startTaskPolling(response.taskId)
     }
     else if (action === 'restart') {
-      const response = await api.instances.restart(instance.value.id)
+      const response = await api.instances.restart(instance.value.id, force)
+      if (!current()) return
       toast.success(t('instance.detail.actions.taskQueued'))
       startTaskPolling(response.taskId)
     }
@@ -1438,6 +1505,7 @@ async function handleAction(action: InstanceAction): Promise<void> {
       }
 
       await api.instances.delete(instance.value.id)
+      if (!current()) return
       toast.success(t('instance.detail.actions.deleted'))
       router.push(getReturnPath())
       return
@@ -1449,6 +1517,7 @@ async function handleAction(action: InstanceAction): Promise<void> {
       return
     }
   } catch (error: any) {
+    if (!current()) return
     // 检查是否有活跃任务
     if (error?.code === 'TASK_IN_PROGRESS') {
       toast.warning(t('instance.detail.actions.taskInProgress'))
@@ -1460,7 +1529,10 @@ async function handleAction(action: InstanceAction): Promise<void> {
     }
     toast.error(`${t('instance.detail.actions.actionFailed')}: ${translateError(error)}`)
   } finally {
-    actionLoading.value = ''
+    if (current()) {
+      actionLoading.value = ''
+      if (power && !taskPollingInterval) void loadInstance()
+    }
   }
 }
 
@@ -1495,6 +1567,7 @@ async function doRebuild(data: { image: string; sshKeyId?: number; customInitCom
     toast.error(t('instance.detail.actions.selectImage'))
     return
   }
+  const current = currentInstance()
   rebuildLoading.value = true
   try {
     const response = await api.instances.rebuild(instance.value.id, {
@@ -1502,6 +1575,7 @@ async function doRebuild(data: { image: string; sshKeyId?: number; customInitCom
       ...(data.sshKeyId ? { sshKeyId: data.sshKeyId } : {}),
       customInitCommandIds: data.customInitCommandIds
     })
+    if (!current()) return
     toast.success(t('instance.detail.actions.taskQueued'))
     showRebuildModal.value = false
     startTaskPolling(response.taskId)
@@ -1517,6 +1591,7 @@ async function doRecreate(data: { image: string; sshKeyId: number; customInitCom
     toast.error(t('instance.detail.actions.selectImageAndKey'))
     return
   }
+  const current = currentInstance()
   recreateLoading.value = true
   try {
     const response = await api.instances.recreate(instance.value.id, {
@@ -1524,6 +1599,7 @@ async function doRecreate(data: { image: string; sshKeyId: number; customInitCom
       sshKeyId: data.sshKeyId,
       customInitCommandIds: data.customInitCommandIds
     })
+    if (!current()) return
     toast.success(t('instance.detail.actions.taskQueued'))
     showRecreateModal.value = false
     startTaskPolling(response.taskId)
@@ -1748,27 +1824,38 @@ async function loadUserQuota(): Promise<void> {
 // 检查是否有待处理的转移
 // 注意：转移状态变化不频繁，不需要频繁检查
 // 只在页面首次加载时检查，或在用户执行相关操作时检查
-async function checkPendingTransfer(): Promise<void> {
-  if (isAdminEntry) {
-    hasPendingTransfer.value = false
-    return
-  }
-  if (!instance.value) return
-
+async function checkPendingTransfer(): Promise<boolean> {
+  if (isAdminEntry || !instance.value) return false
+  const current = currentInstance()
+  const sequence = ++transferRequest
+  const id = instance.value.id
   try {
-    // 检查发送的转移
-    const sentResponse = await customerSelfServiceApi.transfers.list('sent', { status: 'pending', pageSize: 100 })
-    const hasSentPending = sentResponse.transfers.some(t => t.instanceId === instance.value?.id)
-
-    // 检查接收的转移
-    const receivedResponse = await customerSelfServiceApi.transfers.list('received', { status: 'pending', pageSize: 100 })
-    const hasReceivedPending = receivedResponse.transfers.some(t => t.instanceId === instance.value?.id)
-
-    hasPendingTransfer.value = hasSentPending || hasReceivedPending
-  } catch (err) {
-    console.error('Failed to check pending transfer:', err)
+    for (const type of ['sent', 'received'] as const) {
+      let page = 1
+      while (current() && sequence === transferRequest) {
+        const response = await customerSelfServiceApi.transfers.list(type, { status: 'pending', page, pageSize: 100 })
+        if (!current() || sequence !== transferRequest) return false
+        if (response.transfers.some(item => item.instanceId === id)) {
+          hasPendingTransfer.value = true
+          return false
+        }
+        if (page >= (response.totalPages || 1) || !response.transfers.length) break
+        page++
+      }
+    }
+    if (!current() || sequence !== transferRequest) return false
     hasPendingTransfer.value = false
+    return true
+  } catch {
+    if (current() && sequence === transferRequest) toast.error(t('instanceUX.transferError'))
+    return false
   }
+}
+
+function openTransferRecord(transferId: number) {
+  if (isAdminEntry) return
+  hasPendingTransfer.value = true
+  void router.push({ path: transfersPath(), query: { transferId: String(transferId) } })
 }
 
 // 检查是否有活跃的实例操作任务
@@ -1776,7 +1863,9 @@ async function checkActiveTask(): Promise<void> {
   if (!instance.value) return
 
   try {
+    const current = currentInstance()
     const response = await api.instances.getActiveTask(instance.value.id)
+    if (!current() || waitingForPower.value) return
     if (response.task && (response.task.status === 'PENDING' || response.task.status === 'PROCESSING')) {
       activeTask.value = response.task
       // 开始轮询
@@ -1801,8 +1890,7 @@ function handleTransferBtnClick(): void {
 async function handleTransferClick(): Promise<void> {
   if (isAdminEntry) return
   // 在执行转移操作前，先检查是否有待处理的转移
-  await checkPendingTransfer()
-  if (!hasPendingTransfer.value) {
+  if (await checkPendingTransfer() && !isOperationDisabled.value) {
     showTransferModal.value = true
   }
 }
@@ -2394,7 +2482,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
       <div class="page-header flex-col lg:flex-row gap-4 lg:gap-0">
         <div class="flex items-center gap-3 sm:gap-4 min-w-0 max-w-full">
           <RouterLink
-            :to="getReturnPath()"
+            :to="getReturnPath()" :aria-label="t('common.back')"
             class="nimbus-back flex h-11 w-11 sm:h-12 sm:w-12 flex-shrink-0 items-center justify-center rounded-xl border border-themed bg-themed-surface text-themed-muted shadow-sm transition-all duration-200 hover:text-themed hover:bg-themed-hover"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2439,7 +2527,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
           <div class="min-w-0">
             <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
-              <h1 class="page-title max-w-full truncate">{{ instance.name }}</h1>
+              <h1 class="page-title max-w-full break-all">{{ instance.name }}</h1>
               <span
                 class="nimbus-status-pill inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-xs font-medium"
                 :data-tone="powerStatus.class"
@@ -2470,6 +2558,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
             </svg>
             <span class="hidden sm:inline">{{ $t(`instance.detail.task.${activeTask.taskType}`) }}</span>
           </div>
+          <span v-if="taskQueryFailed || loadError" role="status" class="text-sm text-amber-700 dark:text-amber-300">{{ t('instanceUX.stale') }}</span>
           <!-- Transfer Lock Warning -->
           <div
             v-if="!isAdminEntry && hasPendingTransfer"
@@ -2544,7 +2633,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
             v-if="isRunning || isStopped"
             type="button"
             class="btn-secondary btn-sm sm:btn gap-1.5"
-            :disabled="!isRunning"
+            :disabled="!isRunning || waitingForPower || !!loadError"
             :title="isRunning ? $t('terminal.title') : $t('terminal.requiresRunning')"
             @click="openTerminal"
           >
@@ -2566,8 +2655,10 @@ function formatShortDate(dateStr: string | null | undefined): string {
               <option value="start" :disabled="!isStopped">{{ $t('instance.actions.start') }}</option>
               <option v-if="canUsePowerOperations" value="stop" :disabled="!isRunning">{{ $t('instance.actions.stop') }}</option>
               <option v-if="canUsePowerOperations" value="restart" :disabled="!isRunning">{{ $t('instance.actions.restart') }}</option>
+              <optgroup v-if="canUsePowerOperations" :label="t('instanceUX.powerForced')">
               <option v-if="canUsePowerOperations" value="forceStop" :disabled="!isRunning">{{ $t('instance.detail.actions.forceStop') }}</option>
               <option v-if="canUsePowerOperations" value="forceRestart" :disabled="!isRunning">{{ $t('instance.detail.actions.forceRestart') }}</option>
+              </optgroup>
             </select>
             <ChevronDown v-if="!isAdminEntry" class="instance-power-chevron hidden" aria-hidden="true" />
           </div>
@@ -2599,6 +2690,8 @@ function formatShortDate(dateStr: string | null | undefined): string {
               :class="{ 'is-open': showInstanceActions }"
               @click="showInstanceActions && closeInstanceActions(true)"
             >
+          <RouterLink v-if="!isAdminEntry && configStore.ticketEnabled && instance.isInstanceOwner" class="btn-secondary btn-sm sm:btn"
+            :to="{ path: ticketsPath(), query: { compose: '1', instanceId: String(instance.id) } }">{{ t('nav.tickets') }}</RouterLink>
           <button
             :disabled="isOperationDisabled"
             class="btn-secondary btn-sm sm:btn"
@@ -2725,9 +2818,23 @@ function formatShortDate(dateStr: string | null | undefined): string {
         </div>
       </div>
 
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-themed px-3 py-2 text-sm">
+        <span class="font-mono">#{{ instance.id }}</span>
+        <time v-if="lastChecked" :datetime="lastChecked.toISOString()">{{ t('instanceUX.lastChecked') }} · {{ lastChecked.toLocaleTimeString() }}</time>
+        <span v-if="instance.expires_at">{{ t('instance.expireAt') }} · {{ new Date(instance.expires_at).toLocaleString() }}</span>
+        <button v-if="addresses.length" type="button" class="min-h-11" :aria-pressed="!maskAddresses" @click="maskAddresses = !maskAddresses">
+          {{ t(maskAddresses ? 'instanceUX.showIP' : 'instanceUX.hideIP') }}
+        </button>
+        <button v-for="(ip, index) in addresses" :key="index" type="button" class="min-h-11 max-w-full break-all text-left"
+          @click="copyToClipboard(ip)">{{ t('common.copy') }} {{ ip.includes(':') ? 'IPv6' : 'IPv4' }} · {{ maskAddresses ? '••••' : ip }}</button>
+      </div>
+      <select class="input min-h-11 w-full lg:hidden" :aria-label="t('instanceUX.sections')" :value="activeTab"
+        @change="setDetailTab(($event.target as HTMLSelectElement).value as TabType)">
+        <option v-for="tab in visibleTabs" :key="tab.key" :value="tab.key">{{ t(tab.labelKey) }}</option>
+      </select>
       <!-- Tab Navigation -->
       <div
-        class="nimbus-tabs -mt-1 overflow-x-auto border-b border-themed"
+        class="nimbus-tabs hidden lg:block -mt-1 overflow-x-auto border-b border-themed"
         :class="{ 'instance-user-tabs': !isAdminEntry }"
       >
         <div class="flex min-w-max gap-1 sm:gap-2">
@@ -2741,7 +2848,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
                 : 'border-transparent text-themed-muted hover:text-themed'
             ]"
             :aria-pressed="activeTab === tab.key"
-            @click="activeTab = tab.key"
+            @click="setDetailTab(tab.key)"
           >
             <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" :d="tab.icon" />
@@ -3080,6 +3187,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
             <!-- Original Info Tab Content -->
             <InstanceInfoTab
+              :mask-addresses="maskAddresses"
               :instance="instance"
               :stats="stats"
               :stats-loading="statsLoading"
@@ -3102,6 +3210,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <InstanceMonitoringPanel
             v-if="activeTab === 'monitoring' && instance"
             :trend="instanceMonitoring.trend.value"
+            :metrics="instanceMonitoring.sample.value?.metrics"
             :history-loading="instanceMonitoring.historyLoading.value"
             :history-error="instanceMonitoring.historyError.value"
             :monitoring-status="instanceMonitoring.status.value"
@@ -3136,11 +3245,22 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <!-- Snapshots Tab -->
           <SnapshotManager
             v-if="activeTab === 'snapshots' && instance"
+            :key="instance.id" @verify="verifyRecovery"
             :instance-id="instance.id"
 	            :instance-name="instance.name"
 	            :instance-status="instance.status"
 	            :snapshot-limit="(instance as any).snapshot_limit"
 	          />
+
+          <BackupManager
+            v-if="activeTab === 'backups' && instance && canViewBackups"
+            :key="instance.id"
+            :instance-id="instance.id"
+            :instance-name="instance.name"
+            :backup-limit="backupLimit"
+            :can-manage-backups="canViewBackups"
+            @verify="verifyRecovery"
+          />
 
           <!-- Quota Tab -->
           <InstanceQuotaTab
@@ -3240,10 +3360,10 @@ function formatShortDate(dateStr: string | null | undefined): string {
     <!-- Transfer Modal -->
     <TransferModal
       v-if="!isAdminEntry && instance"
-      :show="showTransferModal"
-      :instance="{ id: instance.id, name: instance.name, cpu: instance.cpu, memory: instance.memory, disk: instance.disk }"
+      :key="instance.id" :show="showTransferModal"
+      :instance="{ id: instance.id, name: instance.name, cpu: instance.cpu, memory: instance.memory, disk: instance.disk, expiresAt: instance.expires_at, status: instance.status }"
       @close="showTransferModal = false"
-      @success="loadInstance"
+      @success="openTransferRecord"
     />
 
     <!-- Config Edit Modal -->

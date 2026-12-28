@@ -14,6 +14,9 @@ import { useTerminalStore } from '@/stores/terminal'
 import type { CloudInitState, CloudInitStatusResponse } from '@/types/api'
 import TerminalSavedCommandsSidebar from '@/components/terminal/TerminalSavedCommandsSidebar.vue'
 import TerminalContextMenu from './TerminalContextMenu.vue'
+import { useResizeObserver } from '@vueuse/core'
+import { useTerminalLayout } from '@/composables/useTerminalLayout'
+import TerminalSessionBar from '@/components/terminal/TerminalSessionBar.vue'
 import TerminalAccessoryBar from './TerminalAccessoryBar.vue'
 import {
     buildTerminalWebSocketUrl,
@@ -88,7 +91,7 @@ const searchText = ref('')
 
 // 全屏状态
 const isFullscreen = ref(false)
-const viewportWidth = ref(window.innerWidth)
+const terminalAreaRef = ref<HTMLElement | null>(null)
 const viewportHeight = ref<number>()
 const visualWidth = ref<number>()
 const viewportTop = ref(0)
@@ -139,28 +142,15 @@ const touchState = reactive({
     isZooming: false
 })
 
-// 移动端检测（用于禁用 WebGL 和显示快捷工具栏）
-// 综合检测：UA + 触摸能力 + 屏幕宽度
-const isMobileDevice = computed(() => {
-    const ua = navigator.userAgent
-    // 传统移动端 UA 检测
-    if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
-        return true
-    }
-    // iPadOS 桌面模式检测：UA 显示为 Mac，但支持触摸
-    if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) {
-        return true
-    }
-    // 小屏幕 + 触摸能力 = 移动设备（覆盖 Windows 平板等情况）
-    if (navigator.maxTouchPoints > 0 && viewportWidth.value <= 1024) {
-        return true
-    }
-    // 纯小屏幕检测（如开发者工具模拟移动端）
-    if (viewportWidth.value < 768) {
-        return true
-    }
-    return false
-})
+const { compact: isMobileDevice, touch, showAccessory, toggleAccessory } = useTerminalLayout(terminalAreaRef)
+const sessionBar = ref<InstanceType<typeof TerminalSessionBar>>()
+const accessoryBar = ref<InstanceType<typeof TerminalAccessoryBar>>()
+useResizeObserver(terminalAreaRef, scheduleTerminalFit)
+
+function pasteIntoTab(event: ClipboardEvent, id: string) {
+    if (id !== activeTabId.value) return
+    void sessionBar.value?.paste(event.clipboardData?.getData('text/plain') ?? '')
+}
 
 // Cloud-init 状态检查
 const cloudInitStatus = ref<'idle' | 'checking' | 'not_ready' | 'ready' | 'skipped'>('idle')
@@ -394,7 +384,7 @@ function initTabTerminal(tabId: string) {
         fontSize: fontSize.value,
         fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
         theme: terminalStore.currentTheme,
-        isMobileDevice: isMobileDevice.value,
+        isMobileDevice: touch.value,
         enableWebgl: false,
         onBell: () => terminalStore.playBell(),
         onSelectionCopy: (selection) => {
@@ -746,7 +736,6 @@ function toggleFullscreen() {
 
 // 处理窗口大小变化
 function handleResize() {
-    viewportWidth.value = window.innerWidth
     handleViewportResize()
 }
 
@@ -824,50 +813,19 @@ function closeContextMenu() {
     contextMenu.visible = false
 }
 
-// 复制粘贴
-async function handleCopy() {
-    const tab = activeTab.value
-    if (!tab?.terminal) return
-    
-    const selection = tab.terminal.getSelection()
-    if (!selection) return
-    
-    try {
-        await navigator.clipboard.writeText(selection)
-    } catch {
-        // 回退方案
-        const textarea = document.createElement('textarea')
-        textarea.value = selection
-        textarea.style.position = 'fixed'
-        textarea.style.opacity = '0'
-        document.body.appendChild(textarea)
-        textarea.select()
-        document.execCommand('copy')
-        document.body.removeChild(textarea)
-    }
+function handleCopy() {
+    closeContextMenu()
+    void sessionBar.value?.copy()
 }
 
-async function handlePaste() {
-    const tab = activeTab.value
-    if (!tab?.ws || tab.ws.readyState !== WebSocket.OPEN) return
-    
-    try {
-        const text = await navigator.clipboard.readText()
-        if (text) {
-            try {
-                tab.ws.send(text)
-            } catch {
-                // WebSocket may be closed during send, ignore
-            }
-        }
-    } catch {
-        // Clipboard API may not be available, ignore
-    }
+function handlePaste() {
+    closeContextMenu()
+    void sessionBar.value?.paste()
 }
 
 function sendToActiveTerminal(data: string): boolean {
     const tab = activeTab.value
-    if (!tab?.ws || tab.ws.readyState !== WebSocket.OPEN) return false
+    if (tab?.status !== 'connected' || !tab.ws || tab.ws.readyState !== WebSocket.OPEN) return false
 
     try {
         tab.ws.send(data)
@@ -883,10 +841,7 @@ function handleAccessorySend(data: string) {
 }
 
 function executeSavedCommand(command: string) {
-    const payload = command.endsWith('\n') || command.endsWith('\r')
-        ? command
-        : `${command}\r`
-    sendToActiveTerminal(payload)
+    void sessionBar.value?.paste(command, true)
 }
 
 // 移动端快捷工具栏 - 收起键盘
@@ -993,7 +948,7 @@ function getTouchDistance(touches: TouchList): number {
 
 // 键盘快捷键
 function handleKeydown(e: KeyboardEvent) {
-    if (!props.visible) return
+    if (!props.visible || e.defaultPrevented) return
     
     // Ctrl+Shift+F 打开搜索
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'f') {
@@ -1124,6 +1079,10 @@ watch(() => props.visible && isMobileDevice.value, (active, _, onCleanup) => {
 }, { immediate: true })
 
 watch(showTerminalActions, scheduleTerminalFit)
+watch([isMobileDevice, showAccessory], () => {
+    showTerminalActions.value = false
+    handleViewportResize()
+}, { flush: 'post' })
 
 // 监听连接状态变化
 watch(() => hasConnectedTab.value, (connected) => {
@@ -1449,20 +1408,23 @@ function cancelTerminalFit() {
           </button>
         </div>
 
+        <TerminalSessionBar v-if="visible && activeTab" ref="sessionBar" :tab="activeTab"
+          :target="`${instanceName || '—'} #${instanceId} · ${activeTab.label}`" :status-text="statusText"
+          :accessory="showAccessory" @toggle="toggleAccessory" />
         <!-- 终端区域 -->
-        <div class="terminal-body group/terminal-workspace flex min-h-0 flex-1 overflow-hidden">
+        <div ref="terminalAreaRef" class="terminal-body group/terminal-workspace flex min-h-0 flex-1 overflow-hidden">
           <div class="relative min-w-0 flex-1 overflow-hidden">
             <!-- 搜索框 -->
             <Transition name="fade">
               <div
                 v-if="showSearch"
-                class="absolute top-3 right-3 z-10 flex items-center gap-1.5 px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-lg shadow-xl"
+                class="absolute top-3 right-3 max-w-[94%] z-10 flex items-center gap-1.5 px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-lg shadow-xl"
               >
                 <input
                   ref="searchInputRef"
                   v-model="searchText"
                   type="text"
-                  class="w-44 px-2 py-1 text-sm bg-neutral-800 border border-neutral-600 rounded text-white placeholder-neutral-500 focus:border-neutral-400 focus:outline-none"
+                  class="w-44 min-w-0 px-2 py-1 text-sm bg-neutral-800 border border-neutral-600 rounded text-white placeholder-neutral-500 focus:border-neutral-400 focus:outline-none"
                   :placeholder="t('terminal.searchPlaceholder')"
                   @keydown.enter.exact="handleSearch"
                   @keydown.shift.enter.exact="handleSearchPrevious"
@@ -1487,6 +1449,8 @@ function cancelTerminalFit() {
               :ref="(el) => setContainerRef(tab.id, el as HTMLElement)"
               class="terminal-container"
               :class="activeTabId === tab.id ? 'visible' : 'invisible absolute'"
+              @paste.capture.stop.prevent="pasteIntoTab($event, tab.id)"
+              @keydown.capture="accessoryBar?.handleKeyPress($event)"
               @contextmenu="handleContextMenu"
               @touchstart="handleTouchStart"
               @touchmove="handleTouchMove"
@@ -1607,7 +1571,7 @@ function cancelTerminalFit() {
 
         <!-- 移动端快捷工具栏 -->
         <TerminalAccessoryBar
-          v-if="isMobileDevice && tabs.length > 0"
+          v-if="showAccessory && tabs.length > 0" ref="accessoryBar" :key="activeTabId"
           :connected="activeTab?.status === 'connected'"
           @send="handleAccessorySend"
           @paste="handlePaste"

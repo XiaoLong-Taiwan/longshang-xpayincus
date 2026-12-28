@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
 import { useThemeStore } from '@/stores/theme'
 import { useRestoreTask } from '@/stores/restoreTask'
+import RecoveryPoint from './instances/RecoveryPoint.vue'
 import { formatDate, formatDuration } from '@/utils/formatters'
 import type { Backup, BackupPolicy, CreateBackupRequest, UpdateBackupPolicyRequest } from '@/types/api'
 import { profilePath } from '@/utils/app-paths'
@@ -26,7 +27,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 // 配额状态
 const hasQuota = computed<boolean>(() => props.backupLimit !== null && props.backupLimit !== undefined)
-const quotaUsed = computed<number>(() => backups.value.filter(b => b.status !== 'deleted').length)
+const quotaUsed = computed<number>(() => backups.value.filter(b => b.status === 'creating' || b.status === 'ready').length)
 const quotaRemaining = computed<number>(() => hasQuota.value ? Math.max(0, (props.backupLimit || 0) - quotaUsed.value) : 0)
 const isQuotaFull = computed<boolean>(() => hasQuota.value && quotaRemaining.value <= 0)
 
@@ -37,6 +38,16 @@ const restoreTask = useRestoreTask()
 // 备份列表
 const backups = ref<Backup[]>([])
 const loading = ref<boolean>(true)
+const loadFailed = ref(false)
+const restoring = ref(false)
+const emit = defineEmits<{ verify: [] }>()
+const policyLabel = computed(() => policy.value?.enabled ? getIntervalLabel(policy.value.interval_minutes) : t('backup.manual'))
+let disposed = false
+let uploadTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => {
+  disposed = true
+  clearTimeout(uploadTimer)
+})
 
 // 创建备份弹窗
 const showCreateModal = ref<boolean>(false)
@@ -78,8 +89,10 @@ async function loadBackups(): Promise<void> {
   loading.value = true
   try {
     const res = await api.instances.getBackups(instanceIdNum.value)
+    loadFailed.value = false
     backups.value = Array.isArray(res) ? res : []
   } catch (err) {
+    loadFailed.value = true
     console.error('Failed to load backups:', err)
   } finally {
     loading.value = false
@@ -173,14 +186,6 @@ function getIntervalLabel(minutes: number): string {
     4320: t('backup.policyModal.intervalOptions.day3')
   }
   return intervalMap[minutes] || `${minutes} ${t('backup.minutes')}`
-}
-
-function formatSize(bytes: number | null | undefined): string {
-  if (!bytes) return '-'
-  if (bytes < 1024) return bytes + ' B'
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-  if (bytes < 1024 * 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB'
-  return (bytes / 1024 / 1024 / 1024).toFixed(2) + ' GB'
 }
 
 function getStatusInfo(status: string): { label: string; class: string } {
@@ -300,14 +305,19 @@ function showRestoreConfirmDialog(backup: Backup): void {
 
 // 确认恢复
 async function confirmRestore(): Promise<void> {
-  if (!restoreTargetBackup.value) return
-  
-  const backup = restoreTargetBackup.value
-  
-  showRestoreConfirm.value = false
-
-  // 使用全局 store 启动恢复任务
-  await restoreTask.startRestore(instanceIdNum.value, backup.id, backup.name, t)
+  if (restoring.value || !restoreTargetBackup.value) return
+  const backup = backups.value.find(item => item.id === restoreTargetBackup.value?.id)
+  if (!backup || !canRestore(backup)) {
+    toast.error(t('instanceUX.restoreUnavailable'))
+    return
+  }
+  restoring.value = true
+  try {
+    const accepted = await restoreTask.startRestore(instanceIdNum.value, backup.id, backup.name, t)
+    if (accepted) showRestoreConfirm.value = false
+  } finally {
+    restoring.value = false
+  }
 }
 
 // 回滚恢复
@@ -319,7 +329,8 @@ async function rollbackRestore(): Promise<void> {
 function canRestore(backup: Backup): boolean {
   const exportState = getExportState(backup.id)
   // 检查备份状态和是否有正在进行的恢复任务
-  return backup.status === 'ready' && 
+  return !restoring.value && backup.status === 'ready' &&
+         (!backup.expires_at || new Date(backup.expires_at).getTime() > Date.now()) &&
          !restoreTask.isBackupRestoring(instanceIdNum.value, backup.id) &&
          !['preparing', 'downloading'].includes(exportState.status)
 }
@@ -409,7 +420,7 @@ async function startUpload() {
 
 // 轮询上传状态
 async function pollUploadStatus() {
-  if (!uploadTaskId.value || isPolling) return
+  if (disposed || !uploadTaskId.value || isPolling) return
   
   isPolling = true
   
@@ -422,6 +433,7 @@ async function pollUploadStatus() {
     
     try {
       const status = await api.instances.getUploadTaskStatus(instanceIdNum.value, uploadTaskId.value!)
+      if (disposed) return
       uploadStatus.value = status.status
       uploadQueuePosition.value = status.queuePosition || 0
       uploadDuration.value = status.duration || null
@@ -444,7 +456,7 @@ async function pollUploadStatus() {
         isPolling = false
       } else {
         // 继续轮询
-        setTimeout(poll, 3000)
+        uploadTimer = setTimeout(poll, 3000)
       }
     } catch (err) {
       console.error('Failed to poll upload status:', err)
@@ -491,7 +503,10 @@ function isUploading(backup: Backup): boolean {
 }
 
 // 计算属性：获取当前恢复任务（解包 ref）
-const currentRestoreTask = computed(() => restoreTask.activeTask.value)
+const currentRestoreTask = computed(() => restoreTask.getTaskForInstance(instanceIdNum.value))
+watch(() => currentRestoreTask.value?.status, status => {
+  if (status === 'completed') void loadBackups()
+})
 
 // 获取恢复任务信息
 function getRestoreTaskInfo(_backup: Backup): string {
@@ -518,7 +533,7 @@ function getUploadTaskInfo(): string {
 <template>
   <div class="card">
     <div 
-      class="flex items-center justify-between p-4 border-b"
+      class="flex flex-wrap items-center justify-between gap-2 p-4 border-b"
       :class="themeStore.isDark ? 'border-gray-800' : 'border-gray-200'"
     >
       <div>
@@ -535,7 +550,7 @@ function getUploadTaskInfo(): string {
           {{ policy?.enabled ? t('backup.autoPolicy') : t('backup.manual') }}
         </p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <span v-if="hasQuota" class="text-xs text-themed-muted">
           {{ quotaUsed }}/{{ backupLimit }}
         </span>
@@ -595,7 +610,15 @@ function getUploadTaskInfo(): string {
       </button>
     </div>
 
-    <div v-if="loading" class="p-4 animate-pulse">
+    <p v-if="currentRestoreTask?.status === 'completed'" role="status" class="p-4 text-sm">
+      {{ t('instanceUX.verifyRestore') }}
+      <button class="btn btn-secondary" @click="emit('verify')">{{ t('instanceUX.verify') }}</button>
+    </p>
+    <p v-if="currentRestoreTask?.status === 'failed'" role="alert" class="p-4 text-sm text-rose-600">
+      {{ t('backup.messages.restoreFailed') }} · {{ currentRestoreTask.backupName }} #{{ currentRestoreTask.backupId }}
+    </p>
+    <div v-if="loadFailed" role="alert" class="p-4">{{ t('common.loadFailed') }} <button class="btn btn-secondary" @click="loadBackups">{{ t('common.retry') }}</button></div>
+    <div v-else-if="loading" class="p-4 animate-pulse">
       <div v-for="i in 2" :key="i" class="flex items-center gap-3 py-3">
         <div 
           class="w-8 h-8 rounded"
@@ -639,38 +662,13 @@ function getUploadTaskInfo(): string {
       <div 
         v-for="backup in backups" 
         :key="backup.id"
-        class="flex items-center justify-between p-4 transition-colors"
+        class="flex flex-wrap items-center justify-between gap-3 p-4 transition-colors"
+        :data-selected="restoreTargetBackup?.id === backup.id"
         :class="themeStore.isDark ? 'hover:bg-gray-900/50' : 'hover:bg-gray-50'"
       >
-        <div class="flex items-center gap-3">
-          <div 
-            class="w-8 h-8 rounded-lg flex items-center justify-center"
-            :class="themeStore.isDark ? 'bg-gray-800' : 'bg-gray-100'"
-          >
-            <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
-            </svg>
-          </div>
-          <div>
-            <div 
-              class="text-sm flex items-center gap-2"
-              :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'"
-            >
-              {{ backup.name }}
-              <span :class="['text-xs', getStatusInfo(backup.status).class]">
-                {{ getStatusInfo(backup.status).label }}
-              </span>
-            </div>
-            <div 
-              class="text-xs"
-              :class="themeStore.isDark ? 'text-gray-600' : 'text-gray-500'"
-            >
-              {{ formatDate(backup.created_at) }}
-              <span v-if="backup.size" class="ml-2">{{ formatSize(backup.size) }}</span>
-            </div>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
+        <RecoveryPoint :instance-id="instanceIdNum" :instance-name="instanceName" :source="backup" :policy="policyLabel"
+          :status="getStatusInfo(backup.status).label" />
+        <div class="flex flex-wrap items-center gap-2">
           <!-- 恢复按钮 -->
           <button 
             v-if="canRestore(backup)"
@@ -940,18 +938,21 @@ function getUploadTaskInfo(): string {
     <!-- 恢复确认弹窗 -->
     <Teleport to="body">
       <Transition name="modal">
-        <div v-if="showRestoreConfirm" class="modal-overlay">
-          <div class="modal-backdrop" @click="showRestoreConfirm = false"></div>
+        <div v-if="showRestoreConfirm && restoreTargetBackup" class="modal-overlay">
+          <div class="modal-backdrop" @click="!restoring && (showRestoreConfirm = false)"></div>
           <div class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title text-error">{{ t('backup.restoreModal.title') }}</h3>
-              <button class="text-themed-muted hover:text-themed" @click="showRestoreConfirm = false">
+              <button class="text-themed-muted hover:text-themed" @click="!restoring && (showRestoreConfirm = false)">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
             <div class="modal-body space-y-4">
+              <RecoveryPoint :instance-id="instanceIdNum" :instance-name="instanceName" :source="restoreTargetBackup"
+                :status="getStatusInfo(restoreTargetBackup.status).label" :policy="policyLabel" />
+              <p class="text-sm text-rose-600">{{ t('instanceUX.restoreWarning') }}</p>
               <!-- 主警告 -->
               <div class="flex items-start gap-3 p-4 rounded-lg bg-red-500/10 border border-red-500/20">
                 <svg class="w-6 h-6 text-red-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -983,8 +984,8 @@ function getUploadTaskInfo(): string {
               </div>
             </div>
             <div class="modal-footer">
-              <button class="btn-secondary" @click="showRestoreConfirm = false">{{ t('backup.restoreModal.cancel') }}</button>
-              <button class="btn-primary bg-red-600 hover:bg-red-700" @click="confirmRestore">
+              <button class="btn-secondary" @click="!restoring && (showRestoreConfirm = false)">{{ t('backup.restoreModal.cancel') }}</button>
+              <button class="btn-primary bg-red-600 hover:bg-red-700" :disabled="restoring || !canRestore(restoreTargetBackup)" @click="confirmRestore">
                 {{ t('backup.restoreModal.confirm') }}
               </button>
             </div>
@@ -994,3 +995,7 @@ function getUploadTaskInfo(): string {
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+[data-selected="true"] { box-shadow: inset 3px 0 currentColor; }
+</style>

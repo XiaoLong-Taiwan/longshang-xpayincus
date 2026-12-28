@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { publicIPv4, publicIPv6 } from '@/utils/instanceUX'
 import { useI18n } from 'vue-i18n'
 import { formatMemory, formatDisk, formatDate } from '@/utils/formatters'
 import type { Instance } from '@/types/api'
@@ -32,6 +33,7 @@ interface TrafficData {
 
 interface Props {
   instance: Instance
+  maskAddresses?: boolean
   stats: ResourceStats
   statsLoading: boolean
   trafficData?: TrafficData | null
@@ -55,20 +57,8 @@ interface Emits {
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
-const ipv4Address = computed(() => {
-  const instance = props.instance as any
-  const publicAddress = instance.nat_public_ip ?? instance.natPublicIp ?? instance.host?.nat_public_ip
-  const isNat = ['nat', 'nat_ipv6', 'nat_ipv6_nat', 'ipv6_nat', 'ipv6_only'].includes(props.instance.network_mode || '')
-  if (typeof publicAddress === 'string' && publicAddress) return publicAddress
-  return isNat ? null : props.instance.ipv4 || null
-})
-const ipv6Address = computed(() => {
-  const instance = props.instance as any
-  const hostIpv6 = instance.host_ipv6_address ?? instance.hostIpv6Address ?? instance.host_ip_address ?? instance.hostIpAddress ?? instance.host?.ip_address
-  const isSharedIpv6 = ['nat_ipv6_nat', 'ipv6_nat'].includes(props.instance.network_mode || '')
-  const address = isSharedIpv6 && typeof hostIpv6 === 'string' && hostIpv6.includes(':') ? hostIpv6 : props.instance.ipv6
-  return typeof address === 'string' && address.includes(':') ? address : null
-})
+const ipv4Address = computed(() => publicIPv4(props.instance))
+const ipv6Address = computed(() => publicIPv6(props.instance))
 const mappedSshPort = computed(() => {
   const mapping = (props.instance as any).port_mappings?.find((item: any) => item.protocol === 'tcp' && (item.privatePort ?? item.private_port) === 22)
   return mapping?.publicPort ?? mapping?.public_port ?? props.instance.ssh_port ?? null
@@ -302,7 +292,7 @@ function formatBandwidth(bandwidth: string | null | undefined): string {
           <div v-if="ipv4Address" class="flex items-center justify-between gap-3">
             <dt class="text-themed-muted">IPv4</dt>
             <dd class="flex min-w-0 items-center gap-2 text-themed font-medium">
-              <span class="break-all text-right font-mono">{{ ipv4Address }}</span>
+              <span class="break-all text-right font-mono">{{ maskAddresses ? '••••' : ipv4Address }}</span>
               <button type="button" class="shrink-0 text-themed-muted hover:text-themed" :title="t('common.copy')" @click="emit('copy', ipv4Address)">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
               </button>
@@ -311,7 +301,7 @@ function formatBandwidth(bandwidth: string | null | undefined): string {
           <div v-if="ipv6Address" class="flex items-center justify-between gap-3">
             <dt class="text-themed-muted">IPv6</dt>
             <dd class="flex min-w-0 items-center gap-2 text-themed font-medium">
-              <span class="break-all text-right font-mono">{{ ipv6Address }}</span>
+              <span class="break-all text-right font-mono">{{ maskAddresses ? '••••' : ipv6Address }}</span>
               <button type="button" class="shrink-0 text-themed-muted hover:text-themed" :title="t('common.copy')" @click="emit('copy', ipv6Address)">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
               </button>

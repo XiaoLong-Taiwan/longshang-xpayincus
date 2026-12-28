@@ -88,18 +88,23 @@ export function useRestoreTask() {
     function startPolling(t: (key: string, params?: Record<string, unknown>) => string): void {
         stopPolling()
 
+        let checking = false
         pollInterval = setInterval(async () => {
+            if (checking) return
             if (!activeTask.value || !activeTask.value.taskId) {
                 stopPolling()
                 return
             }
 
+            checking = true
+            const task = activeTask.value
             try {
                 const res = await api.instances.getRestoreStatus(
                     activeTask.value.instanceId,
                     activeTask.value.taskId
                 )
 
+                if (activeTask.value !== task || String(res.taskId) !== String(task.taskId)) return
                 // 后端返回大写状态，转为小写
                 const status = res.status.toLowerCase() as RestoreTaskStatus
                 activeTask.value.status = status
@@ -120,10 +125,6 @@ export function useRestoreTask() {
                     }
                     toast.success(t('backup.messages.restoreCompleted'))
                     stopPolling()
-                    // 刷新页面以显示恢复后的实例
-                    setTimeout(() => {
-                        window.location.reload()
-                    }, 1500)
                 } else if (status === 'failed') {
                     if (activeTask.value.notificationId !== null) {
                         toast.remove(activeTask.value.notificationId)
@@ -133,6 +134,8 @@ export function useRestoreTask() {
                 }
             } catch (err) {
                 console.error('Failed to poll restore status:', err)
+            } finally {
+                checking = false
             }
         }, 2000)
     }

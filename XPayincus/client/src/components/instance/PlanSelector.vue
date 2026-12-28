@@ -211,6 +211,9 @@ function handleSelect(plan: PackagePlan): void {
                 ? 'border-gray-800 hover:border-gray-700 hover:bg-gray-800/50'
                 : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50')
         ]"
+        role="button" :aria-disabled="isPlanDisabled(plan)" :aria-pressed="isPlanSelected(plan)"
+        :tabindex="isPlanDisabled(plan) ? -1 : 0"
+        @keydown.enter.prevent="handleSelect(plan)" @keydown.space.prevent="handleSelect(plan)"
         @click="handleSelect(plan)"
       >
         <!-- 选中标识 -->
@@ -240,6 +243,7 @@ function handleSelect(plan: PackagePlan): void {
               >
                 {{ props.soldOutLabel || t('instance.selector.planSoldOut') }}
               </span>
+              <span v-else-if="!plan.isActive" class="text-sm text-amber-700 dark:text-amber-300">{{ t('instanceUX.unavailable') }}</span>
               <!-- SLA 保证标签 -->
               <span
                 v-if="plan.slaGuarantee !== null"

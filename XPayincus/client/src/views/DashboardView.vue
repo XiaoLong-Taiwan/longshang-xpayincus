@@ -209,9 +209,9 @@ async function loadData(force = true): Promise<void> {
   const request = generation
   refreshing.value = true
   const time = () => new Date().toLocaleTimeString(locale.value)
-  async function read<T>(name: string, fetch: () => Promise<T>, apply: (data: T) => void) {
+  async function read<T>(name: string, getData: () => Promise<T>, apply: (data: T) => void) {
     try {
-      const value = await fetch()
+      const value = await getData()
       if (request !== generation) return
       apply(value)
       stale.value = stale.value.filter(key => key !== name)
@@ -245,11 +245,11 @@ async function loadData(force = true): Promise<void> {
     detailRefreshAt = Date.now() + 60000
     jobs.push(
       read('account', () => api.auth.me(), result => {
-        if (result.user && result.user.id === authStore.user?.id) authStore.user = result.user
+        if (authStore.user && result.user?.id === authStore.user.id) authStore.user.username = result.user.username
       }),
       read('member', () => api.vipLevels.getMyOverview(), vip => {
         userVipLevel.value = normalizeVipLevel(vip.userVipLevel)
-        userVipBadgeStyle.value = userVipLevel.value > 0 ? normalizeVipBadgeStyle(vip.userVipBadgeStyle) : null
+        userVipBadgeStyle.value = userVipLevel.value > 0 ? normalizeVipBadgeStyle(vip.userVipBadgeStyle, userVipLevel.value) : null
         userVipProgress.value = vip.userVipProgress || null
         memberAvailable.value = true
       }),

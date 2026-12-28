@@ -2,6 +2,7 @@
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
+import { monitoringValue } from '@/utils/monitoringReadings'
 import FlagIcon from '@/components/FlagIcon.vue'
 
 interface HostStatusPackage {
@@ -31,6 +32,7 @@ const loading = ref(true)
 const error = ref(false)
 const now = ref(Date.now())
 const realtimeFreshnessMs = 15000
+const checkedAt = ref<Date>()
 const countryFilter = ref('')
 const packageFilter = ref('')
 const categoryFilter = ref('')
@@ -111,6 +113,7 @@ async function loadHosts(showLoading = false) {
     const result = await api.hostStatus.list()
     if (!active) return
     hosts.value = result.hosts || []
+    checkedAt.value = new Date()
     error.value = false
   } catch {
     if (active) error.value = true
@@ -127,20 +130,12 @@ async function loadHosts(showLoading = false) {
   }
 }
 
-function formatPercent(value: number | null): string {
-  return value === null || value === undefined ? t('hostStatus.noValue') : `${value.toFixed(1)}%`
+function formatPercent(value: number | null) {
+  return monitoringValue(value, 'usagePercent', locale.value)
 }
 
-function formatRate(value: number | null): string {
-  if (value === null || value === undefined) return t('hostStatus.noValue')
-  const units = ['B/s', 'KB/s', 'MB/s', 'GB/s', 'TB/s']
-  let rate = value
-  let unit = 0
-  while (rate >= 1000 && unit < units.length - 1) {
-    rate /= 1000
-    unit++
-  }
-  return `${rate.toLocaleString(locale.value, { maximumFractionDigits: 1 })} ${units[unit]}`
+function formatRate(value: number | null) {
+  return monitoringValue(value, 'bytesPerSecond', locale.value)
 }
 
 function startSampleClock() {
@@ -185,24 +180,24 @@ onUnmounted(deactivate)
         <h1 class="text-2xl font-semibold text-themed">{{ t('hostStatus.title') }}</h1>
         <p class="mt-1 text-sm text-themed-muted">{{ t('hostStatus.description') }}</p>
       </div>
-      <div class="flex flex-wrap gap-3">
-        <label class="grid gap-1 text-xs text-themed-muted">
+      <div class="flex min-w-0 flex-wrap gap-3">
+        <label class="grid min-w-0 max-w-full gap-1 text-xs text-themed-muted">
           {{ t('hostStatus.country') }}
-          <select v-model="countryFilter" class="min-w-40 rounded-md border-themed bg-themed-surface px-3 py-2 text-sm text-themed">
+          <select v-model="countryFilter" class="max-w-full min-w-40 rounded-md border-themed bg-themed-surface px-3 py-2 text-sm text-themed">
             <option value="">{{ t('hostStatus.allCountries') }}</option>
             <option v-for="country in countries" :key="country" :value="country">{{ country }}</option>
           </select>
         </label>
-        <label class="grid gap-1 text-xs text-themed-muted">
+        <label class="grid min-w-0 max-w-full gap-1 text-xs text-themed-muted">
           {{ t('hostStatus.package') }}
-          <select v-model="packageFilter" class="min-w-44 rounded-md border-themed bg-themed-surface px-3 py-2 text-sm text-themed">
+          <select v-model="packageFilter" class="max-w-full min-w-44 rounded-md border-themed bg-themed-surface px-3 py-2 text-sm text-themed">
             <option value="">{{ t('hostStatus.allPackages') }}</option>
             <option v-for="item in packages" :key="item.id" :value="String(item.id)">{{ item.name }}</option>
           </select>
         </label>
-        <label class="grid gap-1 text-xs text-themed-muted">
+        <label class="grid min-w-0 max-w-full gap-1 text-xs text-themed-muted">
           {{ t('hostStatus.category') }}
-          <select v-model="categoryFilter" class="min-w-40 rounded-md border-themed bg-themed-surface px-3 py-2 text-sm text-themed">
+          <select v-model="categoryFilter" class="max-w-full min-w-40 rounded-md border-themed bg-themed-surface px-3 py-2 text-sm text-themed">
             <option value="">{{ t('hostStatus.allCategories') }}</option>
             <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
           </select>
@@ -211,6 +206,9 @@ onUnmounted(deactivate)
       </div>
     </header>
 
+    <p class="text-sm text-themed-muted">{{ t('instanceUX.statusRefresh') }}
+      <time v-if="checkedAt" :datetime="checkedAt.toISOString()">{{ t('instanceUX.lastChecked') }} · {{ checkedAt.toLocaleString(locale) }}</time>
+    </p>
     <p v-if="error && !loading && hosts.length" role="status" class="rounded-md border border-amber-500/40 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">{{ t('hostStatus.refreshFailed') }} <button class="underline" @click="loadHosts(false)">{{ t('hostStatus.retry') }}</button></p>
     <div v-if="loading" class="py-16 text-center text-sm text-themed-muted">{{ t('hostStatus.loading') }}</div>
     <div v-else-if="error && !hosts.length" class="py-16 text-center">
@@ -219,7 +217,7 @@ onUnmounted(deactivate)
     </div>
     <div v-else-if="!hostCards.length" class="py-16 text-center text-sm text-themed-muted">{{ t('hostStatus.empty') }}</div>
     <section v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      <article v-for="{ host, status, sampledAt, age } in hostCards" :key="host.id" class="rounded-lg border border-themed bg-themed-surface p-4">
+      <article v-for="{ host, status, sampledAt, age } in hostCards" :key="host.id" class="min-w-0 rounded-lg border border-themed bg-themed-surface p-4 [overflow-wrap:anywhere]">
         <div class="flex items-start justify-between gap-3 border-b border-themed pb-3">
           <div class="flex min-w-0 items-center gap-2">
             <FlagIcon v-if="host.countryCode" :code="host.countryCode" class="shrink-0" />

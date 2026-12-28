@@ -118,6 +118,9 @@ function formatTraffic(bytes: string | null | undefined): string {
             ? (themeStore.isDark ? 'border-white bg-gray-900' : 'border-gray-900 bg-gray-50')
             : (themeStore.isDark ? 'border-gray-800 hover:border-gray-700' : 'border-gray-200 hover:border-gray-300')
         ]"
+        role="button" tabindex="0" :aria-pressed="selectedHostId === host.id"
+        @keydown.enter.self.prevent="emit('update:selectedHostId', host.id)"
+        @keydown.space.self.prevent="emit('update:selectedHostId', host.id)"
         @click="emit('update:selectedHostId', host.id)"
       >
         <div class="flex items-center justify-between mb-2">

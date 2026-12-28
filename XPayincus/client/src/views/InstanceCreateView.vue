@@ -15,8 +15,8 @@ defineOptions({
   name: 'InstanceCreateView'
 })
 
-import { ref, onMounted, computed, watch } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { ref, onBeforeUnmount, onMounted, computed, watch } from 'vue'
+import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useAuthStore } from '@/stores/auth'
@@ -142,6 +142,18 @@ const isCreateTurnstileRequired = computed(() => configStore.turnstileEnabled &&
 const createTurnstileSiteKey = computed(() => configStore.turnstileSiteKey || '')
 const createIntentIdempotencyKey = ref<string | null>(null)
 const activeStep = ref(1)
+const summaryExpanded = ref(false)
+const hostsFailed = ref(false)
+const imagesFailed = ref(false)
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
+onBeforeRouteLeave(() => !submitting.value)
+watch(activeStep, () => {
+  summaryExpanded.value = false
+  purchaseReviewed.value = false
+  purchaseState.value = 'idle'
+  if (rightPanelScrollRef.value) rightPanelScrollRef.value.scrollTop = 0
+}, { flush: 'post' })
 const purchaseState = ref<'idle' | 'creating' | 'success' | 'failure'>('idle')
 const submissionErrorDetails = ref<{ code?: string; requestId?: string; taskId?: string | number; detail?: string; retryable?: boolean }>({})
 
@@ -198,7 +210,7 @@ watch([form, packageSource], () => {
 watch(() => [form.value.packageId, form.value.planId, form.value.promoCode, packageSource.value], () => {
   purchaseReviewReady.value = false
 }, { flush: 'sync' })
-async function reviewPurchase() {
+async function reviewPurchase(refresh = true) {
   if (purchaseReviewLoading.value) return
   purchaseReviewed.value = false
   purchaseReviewReady.value = false
@@ -208,20 +220,23 @@ async function reviewPurchase() {
   const requestedIntent = intent()
   try {
     const [catalog, balance, vipBenefits] = await Promise.all([
-      packages.value.length ? Promise.resolve(null) : api.packages.list(toPackageSourceRequest(packageSource.value)),
+      !refresh && packages.value.length ? Promise.resolve(null) : api.packages.list(toPackageSourceRequest(packageSource.value)),
       api.billing.getUserBalance(),
       api.vipBenefits.getMyOverview()
     ])
     if (requestedIntent !== intent()) return
-    if (catalog) packages.value = ((catalog as { packages?: Package[] }).packages || []).filter(p => p.active === 1)
-    if (form.value.packageId && plansLoadedPackageId.value !== form.value.packageId) await loadPackagePlans(form.value.packageId, true)
+    if (catalog) {
+      packages.value = ((catalog as { packages?: Package[] }).packages || []).filter(p => p.active === 1)
+        .map(pkg => pkg.id === form.value.packageId ? { ...selectedPackage.value, ...pkg } : pkg)
+    }
+    if (form.value.packageId && (refresh || plansLoadedPackageId.value !== form.value.packageId)) await loadPackagePlans(form.value.packageId, true)
     if (requestedIntent !== intent()) return
     if (selectedPlan.value) {
       form.value.cpu = selectedPlan.value.cpu
       form.value.memory = selectedPlan.value.memory
       form.value.disk = selectedPlan.value.disk
     }
-    if (!hostsLoadedIntent.value || hostsLoadedIntent.value !== hostIntent()) await loadAvailableHosts()
+    if (refresh || !hostsLoadedIntent.value || hostsLoadedIntent.value !== hostIntent()) await loadAvailableHosts()
     if (requestedIntent !== intent()) return
     purchaseBalance.value = balance.balance.balance
     vipOrderDiscountPercent.value = vipBenefits.orderDiscountPercent
@@ -455,6 +470,9 @@ const resourceLimitCheck = computed<QuotaCheckResult>(() => {
 
 const canSubmit = computed<boolean>(() => {
   // 售罄套餐不允许创建
+  if (disposed || purchaseState.value === 'success' || sourceLoading.value || !selectedPackage.value || !selectedHost.value ||
+    hostsLoading.value || imagesLoading.value || hostsLoadedIntent.value !== hostIntent() ||
+    !availableImages.value.some(img => img.value === form.value.image)) return false
   if (loading.value || plansLoading.value || plansLoadedPackageId.value !== form.value.packageId || purchaseReviewLoading.value || (form.value.planId !== null && !purchaseReviewReady.value)) return false
   if (selectedPackage.value?.soldOut) {
     return false
@@ -483,20 +501,48 @@ const canSubmit = computed<boolean>(() => {
   return baseChecks
 })
 
-const canContinuePurchase = computed<boolean>(() => {
-  if (activeStep.value === 1) return !!selectedPackage.value && !selectedPackage.value.soldOut && !prerequisiteMissing.value
-  if (activeStep.value === 2) {
-    return !!selectedPackage.value && !hostsLoading.value && form.value.hostId !== null && !!form.value.image
+const purchaseBlocker = computed(() => {
+  if (sourceLoading.value || plansLoading.value || purchaseReviewLoading.value || promoCodeVerifying.value) return t('common.loading')
+  if (!selectedPackage.value) return getCreatePageText('selectPackage')
+  if (plansLoadedPackageId.value !== form.value.packageId) return t('instanceUX.retryPlan')
+  if (selectedPackage.value.soldOut || selectedPlan.value?.isSoldOut) return getCreatePageText('planSoldOut')
+  if (prerequisiteMissing.value) return prerequisiteMessage.value
+  if (isOwnPaidPackage.value) return t('instance.createPage.ownPaidPackageWarning')
+  if (!resourceLimitCheck.value.valid) return resourceLimitCheck.value.errors.join(' · ')
+  if (!selectedPackage.value.host_ids?.length) return t('instance.createPage.packageNoHosts')
+  if (activeStep.value === 1) return ''
+  if (isPaidPackage.value && !selectedPlan.value?.isActive) return getCreatePageText('selectPlan')
+  if (hostsLoading.value || imagesLoading.value) return t('common.loading')
+  if (hostsFailed.value) return t('instance.createPage.loadHostsFailed')
+  if (!selectedHost.value) return getCreatePageText('selectHost')
+  if (imagesFailed.value) return t('instance.createPage.loadImagesFailed')
+  if (!form.value.image) return getCreatePageText('selectSystem')
+  if (rootPasswordError.value) return rootPasswordError.value
+  if (activeStep.value > 2 && form.value.name.trim()) {
+    const validation = validateInstanceName(form.value.name)
+    if (!validation.valid) return validation.message
   }
-  if (activeStep.value === 3) return !!form.value.name.trim() || !!form.value.hostId
-  return canSubmit.value
+  if (activeStep.value === 4 && isPaidPackage.value) {
+    if (purchaseReviewReady.value && purchaseShortfall.value > 0) return t('instanceUX.balanceLow')
+    if (!purchaseReviewReady.value || !purchaseReviewed.value) return promoCodeError.value || t('instanceUX.checkPrice')
+  }
+  return ''
 })
+const canContinuePurchase = computed(() => !submitting.value && !purchaseBlocker.value)
+const summaryPrice = computed(() => {
+  if (!selectedPackage.value || plansLoadedPackageId.value !== form.value.packageId || purchaseReviewLoading.value) return '—'
+  if (!isPaidPackage.value && !form.value.planId) return t('instanceUX.noPlanFee')
+  if (!planPriceInfo.value || promoCodeVerifying.value) return '—'
+  return `¥${planPriceInfo.value.finalPrice.toFixed(2)}`
+})
+const pricingLabel = computed(() => configStore.freeSiteMode ? freeSiteCopy.finalPrice : t('instanceUX.price'))
 
 function goToNextPurchaseStep(): void {
   if (!canContinuePurchase.value || activeStep.value >= 4) return
   if (activeStep.value === 3 && !form.value.name.trim()) refreshGeneratedInstanceName()
   activeStep.value += 1
   error.value = ''
+  if (activeStep.value === 4 && isPaidPackage.value) void reviewPurchase()
 }
 
 function goToPreviousPurchaseStep(): void {
@@ -768,7 +814,7 @@ onMounted(async (): Promise<void> => {
       form.value.autoRemotePort = saved.autoRemotePort !== false
       draftRestored.value = true
     }
-    await reviewPurchase()
+    await reviewPurchase(false)
     if (restoreDraft && packageSource.value === restoreDraft.source &&
       (Object.keys(form.value) as Array<keyof InstanceForm>).every(key =>
         JSON.stringify(form.value[key]) === JSON.stringify(restoreDraft.form[key]))) {
@@ -788,7 +834,7 @@ onMounted(async (): Promise<void> => {
  */
 async function switchPackageSource(source: PackageSource): Promise<void> {
   if (!isPackageSourceSelectable(source)) return
-  if (source === packageSource.value || sourceLoading.value) return
+  if (submitting.value || source === packageSource.value || sourceLoading.value) return
   
   sourceLoading.value = true
   packageSource.value = source
@@ -841,6 +887,7 @@ const isSwitchingPackage = ref(false)
  * 选择地区
  */
 function selectRegion(regionCode: string | null): void {
+  if (regionCode === selectedRegion.value || sourceLoading.value) return
   selectedRegion.value = regionCode
   // 重置套餐选择
   form.value.packageId = null
@@ -858,6 +905,7 @@ function selectRegion(regionCode: string | null): void {
 }
 
 async function selectPackage(pkg: Package, preferredPlanId?: number | null): Promise<void> {
+  if (submitting.value || (pkg.id === form.value.packageId && plansLoadedPackageId.value === pkg.id && !preferredPlanId)) return
   isSwitchingPackage.value = true  // 开始切换套餐
   
   form.value.packageId = pkg.id
@@ -871,6 +919,11 @@ async function selectPackage(pkg: Package, preferredPlanId?: number | null): Pro
   
   // 先加载套餐方案（这样才能正确判断是否是付费套餐）
   await loadPackagePlans(pkg.id)
+  if (form.value.packageId !== pkg.id || plansLoading.value) return
+  if (plansLoadedPackageId.value !== pkg.id) {
+    isSwitchingPackage.value = false
+    return
+  }
 
   if (packagePlans.value.length > 0 && preferredPlanId) {
     const matchedPlan = packagePlans.value.find(plan => plan.id === preferredPlanId)
@@ -964,7 +1017,7 @@ async function loadPackagePlans(packageId: number, strict = false): Promise<void
  * 选择付费方案
  */
 function selectPlan(plan: PackagePlan): void {
-  if (plan.isSoldOut || !plan.isActive) {
+  if (plan.isSoldOut || !plan.isActive || form.value.planId === plan.id) {
     return
   }
 
@@ -1041,7 +1094,11 @@ async function loadHostOwnerInfo(packageId: number): Promise<void> {
   }
 }
 
+let hostsSequence = 0
 async function loadAvailableHosts(): Promise<void> {
+  const sequence = ++hostsSequence
+  hostsFailed.value = false
+  hostsLoading.value = false
   if (!form.value.packageId) {
     availableHosts.value = []
     form.value.hostId = null
@@ -1069,7 +1126,7 @@ async function loadAvailableHosts(): Promise<void> {
       memory: form.value.memory,
       disk: form.value.disk
     })
-    if (requestedHostIntent !== hostIntent()) return
+    if (sequence !== hostsSequence || requestedHostIntent !== hostIntent()) return
     availableHosts.value = (res as { hosts?: AvailableHost[] }).hosts || []
     hostsLoadedIntent.value = requestedHostIntent
 
@@ -1085,18 +1142,19 @@ async function loadAvailableHosts(): Promise<void> {
       form.value.hostId = availableHosts.value[0].id
     }
   } catch (err: any) {
-    if (requestedHostIntent !== hostIntent()) return
+    if (sequence !== hostsSequence || requestedHostIntent !== hostIntent()) return
+    hostsFailed.value = true
     availableHosts.value = []
     form.value.hostId = null
     availableImages.value = []
     form.value.image = ''
-    
+
     // 如果是套餐没有绑定宿主机的错误，显示友好提示
     if (err?.response?.data?.code === 'PACKAGE_NO_HOSTS' || err?.message?.includes('bind at least one host')) {
       toast.error(t('instance.createPage.packageNoHosts'))
     }
   } finally {
-    hostsLoading.value = false
+    if (sequence === hostsSequence) hostsLoading.value = false
   }
 }
 
@@ -1158,7 +1216,14 @@ watch(() => form.value.memory, (newMemory) => {
   }
 }, { immediate: false })
 
+function reloadImages() {
+  return loadAvailableImages(selectedPackage.value?.instance_type as 'container' | 'vm', form.value.memory, form.value.hostId || undefined)
+}
+let imagesSequence = 0
 async function loadAvailableImages(instanceType?: 'container' | 'vm', memory?: number, hostId?: number): Promise<void> {
+  const sequence = ++imagesSequence
+  imagesFailed.value = false
+  imagesLoading.value = false
   if (!hostId) {
     availableImages.value = []
     form.value.image = ''
@@ -1168,6 +1233,7 @@ async function loadAvailableImages(instanceType?: 'container' | 'vm', memory?: n
   imagesLoading.value = true
   try {
     const res = await api.images.getSystemImages(instanceType, memory, hostId)
+    if (sequence !== imagesSequence || form.value.hostId !== hostId) return
     availableImages.value = (res.images || []).map(img => ({
       value: img.remoteAlias,
       label: img.name,
@@ -1183,16 +1249,18 @@ async function loadAvailableImages(instanceType?: 'container' | 'vm', memory?: n
       form.value.image = ''
     }
   } catch (_err) {
+    if (sequence !== imagesSequence || form.value.hostId !== hostId) return
+    imagesFailed.value = true
     availableImages.value = []
     form.value.image = ''
   } finally {
-    imagesLoading.value = false
+    if (sequence === imagesSequence) imagesLoading.value = false
   }
 }
 
 async function handleSubmit(): Promise<void> {
   if (activeStep.value !== 4) return
-  if (!canSubmit.value) return
+  if (submitting.value || !canSubmit.value || purchaseBlocker.value) return
   if (isPaidPackage.value && (!purchaseReviewed.value || purchaseBalance.value === null || purchaseShortfall.value > 0)) return
   if (selectedPackage.value?.soldOut || selectedPlan.value?.isSoldOut) return
   
@@ -1217,6 +1285,7 @@ async function handleSubmit(): Promise<void> {
 
     const verificationToken = await getCreateTurnstileToken()
     if (verificationToken === null) return
+    if (disposed || activeStep.value !== 4 || purchaseBlocker.value) return
     if (isPaidPackage.value && !createIntentIdempotencyKey.value) {
       createIntentIdempotencyKey.value = crypto.randomUUID?.() || `instance-create-${Date.now()}-${Math.random().toString(36).slice(2)}`
     }
@@ -1275,7 +1344,7 @@ async function handleSubmit(): Promise<void> {
 </script>
 
 <template>
-  <div class="kawaii-page animate-fade-in flex h-full min-w-0 flex-col">
+  <div class="purchase-page kawaii-page animate-fade-in flex h-full min-w-0 flex-col">
     <header class="mb-2 flex shrink-0 items-center justify-between gap-2 border-b border-themed pb-2 sm:mb-4 sm:items-end sm:gap-4 sm:pb-4 lg:mb-3">
       <div class="min-w-0">
         <h1 class="text-xl font-semibold text-themed sm:text-2xl sm:tracking-tight">{{ $t('instance.createPage.title') }}</h1>
@@ -1287,11 +1356,11 @@ async function handleSubmit(): Promise<void> {
       </RouterLink>
     </header>
 
-    <div v-if="!loading" class="mb-4 hidden shrink-0 flex-wrap items-center gap-2 border-b border-themed pb-4 sm:flex lg:mb-3">
+    <div v-if="!loading && activeStep === 1" class="purchase-intro mb-4 hidden shrink-0 flex-wrap items-center gap-2 border-b border-themed pb-4 sm:flex lg:mb-3">
       <span class="text-xs font-semibold uppercase tracking-[0.16em] text-themed-muted">{{ t('instance.createPage.flowLabel') }}</span>
       <span class="text-sm text-themed-muted">{{ t('instance.createPage.flowHint') }}</span>
     </div>
-    <div v-if="!loading" class="mb-2 flex shrink-0 justify-start sm:mb-4 sm:justify-center lg:mb-3">
+    <div v-if="!loading && activeStep === 1" class="mb-2 flex shrink-0 justify-start sm:mb-4 sm:justify-center lg:mb-3">
       <div
         class="nimbus-segmented inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-themed bg-themed-surface p-0.5 scrollbar-hide sm:p-1"
       >
@@ -1352,7 +1421,28 @@ async function handleSubmit(): Promise<void> {
       <div class="card space-y-3 p-5"><div class="h-5 w-36 animate-pulse rounded bg-themed-tertiary"></div><div class="h-12 animate-pulse rounded bg-themed-tertiary"></div><div class="h-12 animate-pulse rounded bg-themed-tertiary"></div></div>
     </div>
 
-    <form v-else ref="rightPanelScrollRef" class="min-h-0 space-y-4 overflow-y-auto flex-1 overscroll-y-contain" @submit.prevent="handleSubmit">
+    <div v-else class="purchase-stage min-h-0 flex-1">
+    <div class="purchase-layout" :class="{ 'summary-open': summaryExpanded }">
+    <button type="button" class="purchase-summary-toggle min-h-11 items-center justify-between gap-2 border-y border-themed px-1 text-left text-sm"
+      :aria-expanded="summaryExpanded" aria-controls="purchase-summary" @click="summaryExpanded = !summaryExpanded">
+      <span class="min-w-0 truncate">{{ summaryExpanded ? t('common.close') : t('instanceUX.summary') }} · {{ selectedPackage?.name || '—' }}</span>
+      <strong class="shrink-0">{{ summaryPrice }} {{ summaryExpanded ? '−' : '+' }}</strong>
+    </button>
+    <aside id="purchase-summary" class="card min-w-0 space-y-3 p-4 text-sm [overflow-wrap:anywhere]" :aria-label="t('instanceUX.summary')">
+      <h2 class="font-semibold text-themed">{{ t('instanceUX.summary') }}</h2>
+      <p>{{ selectedPackage?.name || '—' }} · {{ selectedPlan?.name || '—' }}</p>
+      <p v-if="selectedHost">{{ selectedHost.location || selectedHost.countryCode }} · {{ selectedHost.name }} · {{ selectedHost.architecture }}</p>
+      <p v-if="selectedPackage && (!isPaidPackage || selectedPlan)">CPU {{ form.cpu }}% · {{ t('instance.memory') }} {{ formatMemory(form.memory) }} · {{ t('instance.disk') }} {{ formatDisk(form.disk) }}</p>
+      <p v-if="form.image">{{ form.image }}</p>
+      <p v-if="form.name">{{ form.name }}</p>
+      <div v-if="selectedPlan && planPriceInfo" class="space-y-2 border-t border-themed pt-3">
+        <p>{{ getBillingCycleLabel(selectedPlan.billingCycle) }}</p>
+        <p>{{ t('instanceUX.setupFee') }} · ¥0.00</p>
+        <p>{{ t('instanceUX.renewBase') }} · ¥{{ planPriceInfo.originalPrice.toFixed(2) }}</p>
+      </div>
+      <p class="font-semibold text-themed">{{ pricingLabel }} · {{ summaryPrice }}</p>
+    </aside>
+    <form ref="rightPanelScrollRef" :inert="submitting || sourceLoading" class="min-h-0 space-y-4 overflow-y-auto min-w-0 overscroll-y-contain" @submit.prevent>
       <div class="mx-auto w-full max-w-5xl space-y-5 pb-5">
         <div class="nimbus-pane p-4 sm:space-y-5 sm:p-6" :class="activeStep === 1 ? 'purchase-catalog' : 'space-y-5'">
           <section v-if="activeStep === 1" class="create-step-heading purchase-source-heading">
@@ -1390,6 +1480,8 @@ async function handleSubmit(): Promise<void> {
             @show-owner-info="(packageId) => loadHostOwnerInfo(packageId)"
           />
           <div class="nimbus-pane min-h-0 space-y-6 border-t border-themed pt-5">
+            <button v-if="activeStep === 1 && selectedPackage && !plansLoading && plansLoadedPackageId !== form.packageId" type="button"
+              class="btn btn-secondary" @click="selectPackage(selectedPackage)">{{ t('instanceUX.retryPlan') }}</button>
             <section v-if="activeStep === 2" class="create-step-heading">
               <span class="create-step-number">{{ regions.length > 0 ? 3 : 2 }}</span>
               <div><h2>{{ getCreatePageText('configurationTitle') }}</h2><p>{{ getCreatePageText('configurationHint') }}</p></div>
@@ -1437,7 +1529,7 @@ async function handleSubmit(): Promise<void> {
               :available-hosts="availableHosts"
               :selected-host-id="form.hostId"
               :hosts-loading="hostsLoading"
-              :hosts-insufficient="hostsInsufficient"
+              :hosts-insufficient="hostsInsufficient && !hostsFailed"
               :cpu="form.cpu"
               :memory="form.memory"
               :selected-package="selectedPackage || null"
@@ -1446,9 +1538,13 @@ async function handleSubmit(): Promise<void> {
               :auto-selected-label="getCreatePageText('hostAutoSelected')"
               @update:selected-host-id="form.hostId = $event"
             />
+            <div v-if="activeStep === 2 && (hostsInsufficient || hostsFailed)" class="flex flex-wrap gap-2">
+              <button type="button" class="btn btn-secondary" @click="loadAvailableHosts">{{ t('common.retry') }}</button>
+              <button type="button" class="btn btn-secondary" @click="setPurchaseStep(1)">{{ t('instanceUX.changePackage') }}</button>
+            </div>
             <PurchaseNetworkProbe v-if="activeStep === 2 && isPaidPackage && form.packageId && form.hostId" :key="`${form.packageId}:${form.hostId}`" :package-id="form.packageId" :host-id="form.hostId" />
             <ImageSelector
-              v-if="activeStep === 2"
+              v-if="activeStep === 2 && selectedHost && !imagesFailed"
               :available-images="availableImages"
               :selected-image="form.image"
               :images-loading="imagesLoading"
@@ -1457,6 +1553,10 @@ async function handleSubmit(): Promise<void> {
               :empty-message="getCreatePageText('noImages')"
               @update:selected-image="form.image = $event"
             />
+            <p v-if="activeStep === 2 && selectedHost" class="text-sm text-themed-secondary">
+              {{ t('instanceUX.imageFilter', { arch: selectedHost.architecture || '—' }) }}
+              <button v-if="imagesFailed || (!imagesLoading && !availableImages.length)" type="button" class="btn btn-secondary" @click="reloadImages">{{ t('common.retry') }}</button>
+            </p>
             <div v-if="activeStep === 2 && form.image" class="card p-5">
               <InitCommandSelector v-model="form.customInitCommandIds" :distro="selectedImageDistro" />
             </div>
@@ -1655,7 +1755,8 @@ async function handleSubmit(): Promise<void> {
               <div v-if="isPaidPackage || form.planId !== null || plansLoadedPackageId !== form.packageId" class="space-y-3 rounded-lg border border-themed p-3">
                 <div class="grid gap-2 text-sm sm:grid-cols-2">
                   <span class="text-themed-muted">{{ t('operations.balance') }} <strong class="font-mono text-themed">{{ purchaseBalance === null ? '—' : `¥${purchaseBalance.toFixed(2)}` }}</strong></span>
-                  <span class="text-themed-muted">{{ t('operations.shortfall') }} <strong class="font-mono text-themed">¥{{ purchaseShortfall.toFixed(2) }}</strong></span>
+                  <span>{{ t('operations.shortfall') }} <strong>{{ purchaseBalance === null || !planPriceInfo ? '—' : '¥' + purchaseShortfall.toFixed(2) }}</strong></span>
+                  <span>{{ pricingLabel }} <strong>{{ summaryPrice }}</strong> · {{ selectedPlan && getBillingCycleLabel(selectedPlan.billingCycle) }}</span>
                 </div>
                 <div class="flex flex-wrap gap-2">
                   <button type="button" class="btn btn-secondary" :disabled="purchaseReviewLoading || submitting" @click="reviewPurchase">{{ t('operations.review') }}</button>
@@ -1686,7 +1787,7 @@ async function handleSubmit(): Promise<void> {
                 @error="onTurnstileError"
               />
             </div>
-            <div v-if="error" class="space-y-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300" data-state="failure">
+            <div v-if="error" role="alert" class="space-y-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300" data-state="failure">
               <div>{{ error }}</div>
               <div v-if="submissionErrorDetails.detail || submissionErrorDetails.code || submissionErrorDetails.requestId || submissionErrorDetails.taskId" class="space-y-1 border-t border-rose-500/20 pt-2 text-xs">
                 <div v-if="submissionErrorDetails.detail">{{ submissionErrorDetails.detail }}</div>
@@ -1702,8 +1803,9 @@ async function handleSubmit(): Promise<void> {
       </div>
     </form>
     <InstancePurchaseStepper
-      v-if="!loading"
-      v-model:active-step="activeStep"
+      :active-step="activeStep"
+      :blocker="purchaseBlocker"
+      :paid="isPaidPackage"
       class="mx-auto w-full max-w-5xl shrink-0"
       :can-continue="canContinuePurchase"
       :can-submit="canSubmit"
@@ -1714,6 +1816,8 @@ async function handleSubmit(): Promise<void> {
       @previous="goToPreviousPurchaseStep"
       @submit="handleSubmit"
     />
+    </div>
+    </div>
   </div>
 
   <!-- 托管者信息弹窗 -->
@@ -1815,6 +1919,32 @@ async function handleSubmit(): Promise<void> {
 </template>
 
 <style scoped>
+.purchase-stage { container-type: inline-size; }
+.purchase-layout {
+  height: 100%;
+  display: grid;
+  grid-template: "form" minmax(0, 1fr) "toggle" auto "steps" auto / minmax(0, 1fr);
+}
+.purchase-layout > form { grid-area: form; }
+.purchase-summary-toggle { grid-area: toggle; display: flex; }
+.purchase-layout > .purchase-stepper { grid-area: steps; }
+#purchase-summary { grid-area: form; overflow-y: auto; display: none; }
+@container (min-width: 38rem) {
+  .purchase-layout { grid-template: "toggle" auto "form" minmax(0, 1fr) "steps" auto / minmax(0, 1fr); }
+}
+@container (max-width: 67.99rem) {
+  .summary-open > form { visibility: hidden; }
+  .summary-open #purchase-summary { display: block; }
+}
+@container (min-width: 68rem) {
+  .purchase-layout { grid-template: "form summary" minmax(0, 1fr) "steps summary" auto / minmax(0, 1fr) 17rem; column-gap: 1rem; }
+  .purchase-summary-toggle { display: none; }
+  #purchase-summary { grid-area: summary; display: block; align-self: start; max-height: 100%; }
+}
+@media (max-height: 650px) {
+  .purchase-page > header, .purchase-intro { display: none; }
+}
+
 .nimbus-segmented {
   backdrop-filter: blur(8px);
 }

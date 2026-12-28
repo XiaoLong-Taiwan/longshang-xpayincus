@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useThemeStore } from '@/stores/theme'
@@ -15,12 +15,14 @@ const props = defineProps<{
     cpu: number
     memory: number
     disk: number
+    status: string
+    expiresAt?: string | null
   }
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'success'): void
+  (e: 'success', id: number): void
 }>()
 
 const { t } = useI18n()
@@ -34,6 +36,18 @@ const remark = ref('')
 const searchLoading = ref(false)
 const transferLoading = ref(false)
 const searchError = ref('')
+let lookup = 0
+let disposed = false
+const now = ref(Date.now())
+const unavailable = computed(() => props.instance.status !== 'stopped' ||
+  (!!props.instance.expiresAt && new Date(props.instance.expiresAt).getTime() <= now.value))
+onBeforeUnmount(() => { disposed = true })
+watch(targetUsername, () => {
+  lookup++
+  targetUser.value = null
+  searchError.value = ''
+  searchLoading.value = false
+})
 
 // 用户余额
 const userBalance = ref<number>(0)
@@ -60,12 +74,16 @@ const hasEnoughBalance = computed(() => {
 
 // 用户状态检查（用户存在且未被封禁且余额足够）
 const canTransfer = computed(() => {
-  return targetUser.value !== null && targetUser.value.status === 'active' && hasEnoughBalance.value
+  return !unavailable.value && !loadingBalance.value && targetUser.value !== null && targetUser.value.status === 'active' && hasEnoughBalance.value
 })
 
 // 弹窗打开时加载余额
-watch(() => props.show, async (show) => {
+watch(() => props.show, async (show, _, onCleanup) => {
+  lookup++
   if (show) {
+    now.value = Date.now()
+    const timer = setInterval(() => { now.value = Date.now() }, 1000)
+    onCleanup(() => clearInterval(timer))
     // 加载用户余额
     if (transferFee.value > 0) {
       loadingBalance.value = true
@@ -89,7 +107,8 @@ watch(() => props.show, async (show) => {
 })
 
 async function searchUser() {
-  if (!targetUsername.value.trim()) return
+  if (searchLoading.value || transferLoading.value || !targetUsername.value.trim()) return
+  const request = ++lookup
   
   searchLoading.value = true
   searchError.value = ''
@@ -97,8 +116,9 @@ async function searchUser() {
   
   try {
     const response = await api.transfers.searchUser(targetUsername.value.trim())
-    targetUser.value = response.user
+    if (request === lookup) targetUser.value = response.user
   } catch (error: any) {
+    if (request !== lookup) return
     if (error?.code === 'USER_NOT_FOUND') {
       searchError.value = t('transfer.modal.userNotFound')
     } else if (error?.code === 'TRANSFER_TO_SELF') {
@@ -109,18 +129,20 @@ async function searchUser() {
       searchError.value = error?.message || t('common.error')
     }
   } finally {
-    searchLoading.value = false
+    if (request === lookup) searchLoading.value = false
   }
 }
 
 async function handleTransfer() {
-  if (!targetUser.value || !canTransfer.value) return
+  now.value = Date.now()
+  if (transferLoading.value || !targetUser.value || !canTransfer.value) return
   
   transferLoading.value = true
   try {
-    await api.transfers.create(props.instance.id, targetUser.value.username, remark.value || undefined)
+    const result = await api.transfers.create(props.instance.id, targetUser.value.username, remark.value || undefined)
+    if (disposed) return
     toast.success(t('transfer.messages.transferSuccess'))
-    emit('success')
+    emit('success', result.transfer.id)
     emit('close')
   } catch (error: any) {
     toast.error(translateError(error))
@@ -146,10 +168,10 @@ function formatDisk(mb: number) {
   <div 
     v-if="show"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-    @click.self="emit('close')"
+    @click.self="!transferLoading && emit('close')"
   >
     <div 
-      class="w-full max-w-lg p-6 rounded-lg shadow-xl max-h-[90vh] overflow-y-auto"
+      class="w-full max-w-lg p-4 sm:p-6 rounded-lg shadow-xl max-h-[95dvh] overflow-y-auto [overflow-wrap:anywhere]" role="dialog" aria-modal="true" :aria-label="t('transfer.modal.title')"
       :class="themeStore.isDark ? 'bg-gray-900' : 'bg-white'"
     >
       <h3 class="text-lg font-medium mb-4">{{ $t('transfer.modal.title') }}</h3>
@@ -173,13 +195,13 @@ function formatDisk(mb: number) {
             <input
               v-model="targetUsername"
               type="text"
-              class="input flex-1"
+              class="input min-w-0 flex-1" :disabled="transferLoading"
               :placeholder="$t('transfer.modal.targetUserPlaceholder')"
               @keyup.enter="searchUser"
             />
             <button 
               class="btn-secondary"
-              :disabled="searchLoading || !targetUsername.trim()"
+              :disabled="transferLoading || searchLoading || !targetUsername.trim()"
               @click="searchUser"
             >
               {{ searchLoading ? '...' : $t('transfer.modal.searchUser') }}
@@ -284,9 +306,16 @@ function formatDisk(mb: number) {
           </div>
         </div>
 
+        <p v-if="unavailable" role="alert" class="text-rose-600">{{ t('instanceUX.transferExpired') }}</p>
+        <section v-if="targetUser" class="rounded-lg border border-themed p-3 text-sm space-y-2">
+          <p class="font-medium">{{ instance.name }} #{{ instance.id }} → {{ targetUser.username }} #{{ targetUser.id }}</p>
+          <p>{{ t('transfer.modal.feeLabel') }} · ¥{{ transferFee.toFixed(2) }}</p>
+          <p v-if="instance.expiresAt">{{ t('instance.expireAt') }} · {{ new Date(instance.expiresAt).toLocaleString() }}</p>
+          <p>{{ t('instanceUX.transferNotice') }}</p>
+        </section>
         <!-- Actions -->
         <div class="flex justify-end gap-2 pt-2">
-          <button class="btn-ghost" @click="emit('close')">
+          <button class="btn-ghost" :disabled="transferLoading" @click="emit('close')">
             {{ $t('common.cancel') }}
           </button>
           <button 

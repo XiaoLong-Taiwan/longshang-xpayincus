@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, onActivated, onDeactivated, watch, computed } from 'vue'
+import { createReusableTemplate, useElementSize } from '@vueuse/core'
+import { instancePowerStatus, verifiedPreview } from '@/utils/instanceUX'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
@@ -9,7 +11,7 @@ import { useThemeStore } from '@/stores/theme'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import { useToast } from '@/stores/toast'
 import { getLocalizedCountryName } from '@/utils/countryDisplay'
-import { formatMemory, formatDisk, formatBytes, getStatusInfo } from '@/utils/formatters'
+import { formatMemory, formatDisk, formatBytes } from '@/utils/formatters'
 import { translateError } from '@/utils/errorHandler'
 import type { Instance, UserBalance } from '@/types/api'
 import FlagIcon from '@/components/FlagIcon.vue'
@@ -80,7 +82,29 @@ const pageSizeOptions = [10, 20, 30, 50, 100]
 const countryFilter = ref<string | null>(null)
 const availableCountries = ref<string[]>([])
 const userSelectedLayout = ref<InstanceLayoutMode | null>(null)
-const isDesktopViewport = ref<boolean>(true)
+const listRoot = ref<HTMLElement>()
+const { width: listWidth } = useElementSize(listRoot)
+const isDesktopViewport = computed(() => listWidth.value >= 1040)
+const [DefineActions, RowActions] = createReusableTemplate<{ instance: Instance; compact?: boolean }>({ inheritAttrs: false })
+const lastChecked = ref<Date>()
+const powerTasks = ref<Record<number, number>>({})
+let active = false
+let listSequence = 0
+let filterGeneration = 0
+let previewSequence = 0
+
+function rowStatus(instance: Instance) {
+  return instancePowerStatus(instance.status, t, !!powerTasks.value[instance.id] ||
+    ['start', 'stop', 'restart'].includes(actionLoading.value[instance.id]))
+}
+
+async function queuePower(id: number, action: 'start' | 'stop' | 'restart') {
+  const scope = filterGeneration
+  const response = await api.instances[action](id)
+  if (active && scope === filterGeneration) powerTasks.value[id] = response.taskId
+  return response
+}
+
 
 // 批量选择
 const selectedIds = ref<Set<number>>(new Set())
@@ -92,19 +116,24 @@ const failedBatchIds = computed(() => batchResults.value.filter(item => item.sta
 const billingBatchIds = ref<number[]>([])
 const billingBatchRetry = ref(false)
 async function runItemBatch(ids: number[], action: (id: number) => Promise<unknown>, retry = false, billingKind?: 'renew' | 'destroy') {
+  const scope = filterGeneration
   const targets = [...new Set(ids)]
   if (!retry) batchResults.value = targets.map(id => ({ id, name: selectionCache.value[id]?.name || `#${id}`, status: 'pending' }))
   else batchResults.value = batchResults.value.map(item => targets.includes(item.id) ? { ...item, status: 'pending', error: undefined } : item)
   retryAction.value = async () => {
+    if (!active || scope !== filterGeneration || !failedBatchIds.value.length) return
     if (batchActionLoading.value || batchRenewSubmitting.value || batchDestroySubmitting.value || showBatchRenewModal.value || showBatchDestroyModal.value) return
     if (billingKind === 'renew') { await openBatchRenewModal(true); return }
     if (billingKind === 'destroy') { await openBatchDestroyModal(true); return }
+    if (!confirm(t('instanceUX.retryFailures') + ' · ' + failedBatchIds.value.map(id => '#' + id).join(', '))) return
     batchActionLoading.value = 'retry'
     try { await runItemBatch(failedBatchIds.value, action, true); await loadInstances(true) }
     finally { batchActionLoading.value = '' }
   }
   await runWithConcurrency(targets, SIMPLE_BATCH_CONCURRENCY, async id => {
-    const item = batchResults.value.find(result => result.id === id)!
+    if (!active || scope !== filterGeneration) return
+    const item = batchResults.value.find(result => result.id === id)
+    if (!item) return
     try {
       const result = await action(id) as { failedCount?: number; skippedCount?: number; message?: string; results?: Array<{ id: number; success: boolean; skipped?: boolean; reason?: string }> }
       const detail = result?.results?.find(entry => entry.id === id)
@@ -181,6 +210,8 @@ const filterUserName = ref<string>('')
 
 const isAllSelected = computed(() => instances.value.length > 0 && instances.value.every(instance => selectedIds.value.has(instance.id)))
 const isPartialSelected = computed(() => !isAllSelected.value && instances.value.some(instance => selectedIds.value.has(instance.id)))
+const selectedOnPage = computed(() => instances.value.filter(instance => selectedIds.value.has(instance.id)).length)
+const selectionBusy = computed(() => Boolean(batchActionLoading.value || batchRenewSubmitting.value || batchDestroySubmitting.value))
 const selectedCount = computed(() => selectedIds.value.size)
 const selectedInstances = computed(() => [...selectedIds.value].map(id => selectionCache.value[id]).filter((instance): instance is Instance => !!instance))
 const selectedRunningCount = computed(() => selectedInstances.value.filter(instance => instance.status?.toLowerCase() === 'running').length)
@@ -222,7 +253,7 @@ const batchRenewEligibleItems = computed(() => {
       ...item,
       selectedOption: item.options.find(option => option.months === batchRenewMonths.value) || null
     }))
-    .filter(item => item.selectedOption !== null)
+    .filter(item => item.canRenew && item.selectedOption !== null)
 })
 
 const batchRenewIneligibleItems = computed(() => {
@@ -262,6 +293,8 @@ let orderFeedbackTimer: ReturnType<typeof setTimeout> | null = null
 // 监听搜索变化（防抖）
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(search, () => {
+  clearSelection()
+  listSequence++
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
     page.value = 1
@@ -275,6 +308,13 @@ watch(
   async (newUserId, oldUserId) => {
     if (newUserId === oldUserId) return
     
+    filterGeneration++
+    previewSequence++
+    listSequence++
+    showBatchRenewModal.value = showBatchDestroyModal.value = false
+    instances.value = []
+    powerTasks.value = {}
+    actionLoading.value = {}
     clearSelection()
     selectionCache.value = {}
     batchResults.value = []
@@ -303,11 +343,6 @@ watch(
 
 // 判断是否为管理员
 const isAdmin = computed<boolean>(() => authStore.user?.role === 'admin')
-
-function updateViewportState(): void {
-  if (typeof window === 'undefined') return
-  isDesktopViewport.value = window.innerWidth >= 1024
-}
 
 function loadInstanceLayoutPreference(): void {
   if (typeof window === 'undefined') return
@@ -348,94 +383,48 @@ function clearCreatedInstanceRouteHint(): void {
   void router.replace({ path: route.path, query: nextQuery })
 }
 
-onMounted(async (): Promise<void> => {
-  updateViewportState()
+async function activateList() {
+  if (active) return
+  active = true
   loadInstanceLayoutPreference()
-  if (typeof window !== 'undefined') {
-    window.addEventListener('resize', updateViewportState)
+  filterUserId.value = route.query.userId ? parseInt(String(route.query.userId)) : null
+  const id = filterUserId.value
+  if (id) {
+    void api.users.get(id).then(res => {
+      if (active && filterUserId.value === id) filterUserName.value = (res as { user?: { username?: string } }).user?.username || ''
+    }).catch(() => undefined)
   }
+  document.addEventListener('visibilitychange', refreshVisibility)
+  refreshInterval = setInterval(() => {
+    if (!document.hidden) void loadInstances()
+  }, 15000)
+  await loadInstances(prepareCreatedInstanceRefresh())
+  if (active) clearCreatedInstanceRouteHint()
+}
 
-  // 从 URL 获取 userId 参数（首次加载）
-  if (route.query.userId) {
-    filterUserId.value = parseInt(route.query.userId as string)
-    // 获取用户名
-    try {
-      const res = await api.users.get(filterUserId.value)
-      filterUserName.value = (res as { user?: { username?: string } }).user?.username || ''
-    } catch {
-      // 忽略错误
-    }
-  } else {
-    // 确保没有 userId 时清空筛选
-    filterUserId.value = null
-    filterUserName.value = ''
+function refreshVisibility() {
+  if (document.hidden) {
+    listSequence++
+    return
   }
+  if (active) void loadInstances(true)
+}
 
-  const forceReload = prepareCreatedInstanceRefresh()
-  await loadInstances(forceReload)
-  clearCreatedInstanceRouteHint()
-  // 每 15 秒自动刷新
-  refreshInterval = setInterval(loadInstances, 15000)
-})
-
-onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('resize', updateViewportState)
-  }
+function deactivateList() {
+  active = false
+  listSequence++
+  previewSequence++
+  document.removeEventListener('visibilitychange', refreshVisibility)
   if (refreshInterval) clearInterval(refreshInterval)
-  if (searchTimer) {
-    clearTimeout(searchTimer)
-    searchTimer = null
-  }
+  if (searchTimer) clearTimeout(searchTimer)
+  refreshInterval = searchTimer = null
   clearInstanceOrderFeedback()
-})
+}
 
-// 当组件被 KeepAlive 停用时，暂停定时器
-onDeactivated(() => {
-  if (refreshInterval) {
-    clearInterval(refreshInterval)
-    refreshInterval = null
-  }
-  if (searchTimer) {
-    clearTimeout(searchTimer)
-    searchTimer = null
-  }
-  clearInstanceOrderFeedback()
-})
-
-// 当组件从 KeepAlive 缓存中激活时，重新加载数据
-onActivated(async () => {
-  updateViewportState()
-  // 恢复定时刷新
-  if (!refreshInterval) {
-    refreshInterval = setInterval(loadInstances, 15000)
-  }
-  
-  // 检查路由参数是否与当前筛选一致
-  const currentUserId = route.query.userId ? parseInt(route.query.userId as string) : null
-  
-  if (currentUserId !== filterUserId.value) {
-    // 路由参数已变化，更新筛选并重新加载
-    if (currentUserId) {
-      filterUserId.value = currentUserId
-      try {
-        const res = await api.users.get(filterUserId.value)
-        filterUserName.value = (res as { user?: { username?: string } }).user?.username || ''
-      } catch {
-        filterUserName.value = ''
-      }
-    } else {
-      filterUserId.value = null
-      filterUserName.value = ''
-    }
-    page.value = 1
-  }
-  
-  const forceReload = prepareCreatedInstanceRefresh()
-  // 总是重新加载数据以确保最新
-  await loadInstances(forceReload)
-  clearCreatedInstanceRouteHint()
-})
+onMounted(activateList)
+onActivated(activateList)
+onDeactivated(deactivateList)
+onUnmounted(deactivateList)
 
 async function loadInstances(force = false): Promise<void> {
   // 如果有操作进行中，跳过刷新
@@ -451,8 +440,24 @@ async function loadInstances(force = false): Promise<void> {
     )
   ) return
   
+  if (!active) return
+  const sequence = ++listSequence
+  const isCurrent = () => active && sequence === listSequence
   try {
-    listError.value = ''
+    // Keep the pending label until the task finishes AND a later list has been read.
+    const completed: number[] = []
+    await runWithConcurrency(Object.entries(powerTasks.value), SIMPLE_BATCH_CONCURRENCY, async ([id, taskId]) => {
+      try {
+        const { task } = await api.instances.getTaskById(taskId)
+        if (isCurrent() && task.instanceId === Number(id) && task.id === taskId && ['FAILED', 'COMPLETED', 'CANCELLED'].includes(task.status)) {
+          completed.push(Number(id))
+          if (task.status === 'FAILED') toast.error('#' + id + ' · ' + t('instance.actionFailed'))
+        }
+      } catch {
+        // A failed lookup cannot confirm the power state.
+      }
+    })
+    if (!isCurrent()) return
     const params: { page: number; pageSize: number; search: string; userId?: number } = {
       page: page.value,
       pageSize: pageSize.value,
@@ -468,6 +473,10 @@ async function loadInstances(force = false): Promise<void> {
     }
     
     const response = await api.instances.list(params)
+    if (!isCurrent()) return
+    for (const id of completed) delete powerTasks.value[id]
+    lastChecked.value = new Date()
+    listError.value = ''
     const data = response as { instances?: Instance[]; total?: number; totalPages?: number; availableCountries?: string[] }
     const nextInstances = data.instances || []
     instances.value = nextInstances
@@ -482,14 +491,16 @@ async function loadInstances(force = false): Promise<void> {
 
     for (const instance of nextInstances) selectionCache.value[instance.id] = instance
   } catch (error) {
+    if (!isCurrent()) return
     console.error('Failed to load instances:', error)
     listError.value = translateError(error) || t('common.loadFailed')
   } finally {
-    loading.value = false
+    if (isCurrent()) loading.value = false
   }
 }
 
 function toggleSelectAll(): void {
+  if (selectionBusy.value) return
   const next = new Set(selectedIds.value)
   const remove = isAllSelected.value
   for (const instance of instances.value) {
@@ -501,6 +512,7 @@ function toggleSelectAll(): void {
 }
 
 function toggleSelect(id: number): void {
+  if (selectionBusy.value) return
   const next = new Set(selectedIds.value)
   if (next.has(id)) {
     next.delete(id)
@@ -517,6 +529,7 @@ function clearSelection(): void {
 function setCountryFilter(code: string | null): void {
   if (countryFilter.value === code) return
   countryFilter.value = code
+  loading.value = true
   page.value = 1
   clearSelection()
   void loadInstances()
@@ -535,6 +548,7 @@ function handleCountryStripWheel(event: WheelEvent): void {
 }
 
 function handlePageSizeChange(): void {
+  loading.value = true
   page.value = 1
   clearSelection()
   void loadInstances()
@@ -543,6 +557,7 @@ function handlePageSizeChange(): void {
 function goToPage(nextPage: number): void {
   if (nextPage < 1 || nextPage > totalPages.value || nextPage === page.value) return
   page.value = nextPage
+  loading.value = true
   void loadInstances()
 }
 
@@ -801,6 +816,7 @@ function canDeleteInstance(instance: Instance): boolean {
 }
 
 function getInstanceStatusTextClass(instance: Instance): string {
+  if (powerTasks.value[instance.id] || actionLoading.value[instance.id]) return 'text-amber-600'
   switch (instance.status?.toLowerCase()) {
     case 'running':
       return 'text-green-600'
@@ -1037,35 +1053,20 @@ async function reorderInstance(instance: Instance, action: InstanceOrderAction):
 }
 
 async function handleAction(instance: Instance, action: InstanceAction): Promise<void> {
+  if (actionLoading.value[instance.id] || powerTasks.value[instance.id] || selectionBusy.value) return
+  if ((action === 'stop' || action === 'restart') && !confirm(t('instance.detail.actions.confirmForcePower', {
+    action: t(action === 'stop' ? 'instance.detail.actions.forceStop' : 'instance.detail.actions.forceRestart'),
+    name: instance.name + ' #' + instance.id
+  }))) return
+  const scope = filterGeneration
   actionLoading.value[instance.id] = action
-  
+  listSequence++
   try {
-    if (action === 'start') {
-      await api.instances.start(instance.id)
-      toast.success(t('instance.startingInstance', { name: instance.name }))
-      // 更新本地状态为启动中
-      const idx = instances.value.findIndex(i => i.id === instance.id)
-      if (idx !== -1) {
-        (instances.value[idx] as any).status = 'starting'
-      }
-    }
-    else if (action === 'stop') {
-      await api.instances.stop(instance.id)
-      toast.success(t('instance.stoppedInstance', { name: instance.name }))
-      // 更新本地状态为已停止
-      const idx = instances.value.findIndex(i => i.id === instance.id)
-      if (idx !== -1) {
-        instances.value[idx] = { ...instances.value[idx], status: 'stopped' }
-      }
-    }
-    else if (action === 'restart') {
-      await api.instances.restart(instance.id)
-      toast.success(t('instance.restartingInstance', { name: instance.name }))
-      // 更新本地状态为重启中
-      const idx = instances.value.findIndex(i => i.id === instance.id)
-      if (idx !== -1) {
-        (instances.value[idx] as any).status = 'restarting'
-      }
+    if (action === 'start' || action === 'stop' || action === 'restart') {
+      await queuePower(instance.id, action)
+      if (scope !== filterGeneration || !active) return
+      toast.success(t('instance.detail.actions.taskQueued'))
+      await loadInstances(true)
     }
     else if (action === 'delete') {
       if (!confirm(t('instance.confirmDelete', { name: instance.name }))) {
@@ -1073,12 +1074,15 @@ async function handleAction(instance: Instance, action: InstanceAction): Promise
         return
       }
       await api.instances.delete(instance.id)
+      if (!active || scope !== filterGeneration) return
+      selectedIds.value.delete(instance.id)
       // 立即从本地列表移除，提供即时反馈
       instances.value = instances.value.filter(i => i.id !== instance.id)
       total.value = Math.max(0, total.value - 1)
       toast.success(t('instance.deletedInstance', { name: instance.name }))
     }
   } catch (error: any) {
+    if (!active || scope !== filterGeneration) return
     // 检查是否需要二次验证
     if (error?.code === 'VERIFICATION_REQUIRED' || error?.message?.includes('Sensitive operation requires verification')) {
       toast.error(t('instance.verificationRequiredHint'), 6000)
@@ -1088,7 +1092,7 @@ async function handleAction(instance: Instance, action: InstanceAction): Promise
     // 操作失败时重新加载以恢复正确状态
     await loadInstances(true)
   } finally {
-    delete actionLoading.value[instance.id]
+    if (scope === filterGeneration) delete actionLoading.value[instance.id]
   }
 }
 
@@ -1097,13 +1101,14 @@ function openInstanceDetail(instanceId: number): void {
 }
 
 function getBatchTargets(action: BatchSimpleAction): Instance[] {
+  const available = selectedInstances.value.filter(item => !actionLoading.value[item.id] && !powerTasks.value[item.id])
   if (action === 'start') {
-    return selectedInstances.value.filter(instance => instance.status?.toLowerCase() === 'stopped')
+    return available.filter(instance => instance.status?.toLowerCase() === 'stopped')
   }
   if (action === 'stop' || action === 'restart') {
-    return selectedInstances.value.filter(instance => instance.status?.toLowerCase() === 'running')
+    return available.filter(instance => instance.status?.toLowerCase() === 'running')
   }
-  return selectedInstances.value
+  return available
 }
 
 async function runWithConcurrency<T, R>(
@@ -1188,6 +1193,18 @@ function translateBatchReason(reason?: string): string {
   return reason
 }
 
+function confirmTargets(action: string, ids: number[], warning: string, reason: string) {
+  const excluded = selectedInstances.value.filter(item => !ids.includes(item.id))
+  const items = ids.map(id => '#' + id + ' ' + (selectionCache.value[id]?.name || ''))
+  return confirm([
+    action,
+    t('instanceUX.batchPlan', { selected: selectedCount.value, eligible: ids.length, skipped: excluded.length }),
+    ...items,
+    ...excluded.map(item => '#' + item.id + ' · ' + reason),
+    warning
+  ].join('\n'))
+}
+
 async function handleBatchSimpleAction(action: BatchSimpleAction): Promise<void> {
   if (batchActionLoading.value || batchRenewSubmitting.value || batchDestroySubmitting.value || showBatchRenewModal.value || showBatchDestroyModal.value) return
   const targets = getBatchTargets(action)
@@ -1196,20 +1213,22 @@ async function handleBatchSimpleAction(action: BatchSimpleAction): Promise<void>
     return
   }
 
+  const selected = [...selectedInstances.value]
+  const targetIds = targets.map(item => item.id)
+  if (!confirmTargets(t('instance.batch.' + action), targetIds,
+    action === 'sync' ? t('instanceUX.syncNow') : action === 'start' ? t('instanceUX.queued') : t('instanceUX.powerWarning'),
+    t('instanceUX.notApplicable'))) return
+  const scope = filterGeneration
   batchActionLoading.value = action
   try {
-    await runItemBatch(targets.map(instance => instance.id), async id => {
-      if (action === 'start') return api.instances.start(id)
-      if (action === 'stop') return api.instances.stop(id)
-      if (action === 'restart') return api.instances.restart(id)
-      return api.instances.syncStatus(id)
-    })
-    for (const instance of selectedInstances.value.filter(item => !targets.some(target => target.id === item.id))) {
-      batchResults.value.push({ id: instance.id, name: instance.name, status: 'skipped' })
+    await runItemBatch(targetIds, id => action === 'sync' ? api.instances.syncStatus(id) : queuePower(id, action))
+    if (!active || scope !== filterGeneration) return
+    for (const instance of selected.filter(item => !targetIds.includes(item.id))) {
+      batchResults.value.push({ id: instance.id, name: instance.name, status: 'skipped', error: t('instanceUX.notApplicable') })
     }
     const successCount = batchResults.value.filter(item => item.status === 'succeeded').length
     const failedCount = targets.length - successCount
-    const skippedCount = selectedCount.value - targets.length
+    const skippedCount = selected.length - targets.length
 
     if (failedCount > 0) {
       toast.warning(t('instance.batch.partialResult', { success: successCount, failed: failedCount, skipped: skippedCount }))
@@ -1231,6 +1250,8 @@ async function handleBatchAutoRenew(autoRenew: boolean): Promise<void> {
   const instanceIds = selectedBillingActionIds.value
   if (instanceIds.length === 0 || !canUseCustomerBillingActions.value) return
 
+  if (!confirmTargets(t(autoRenew ? 'instance.batch.autoRenewOn' : 'instance.batch.autoRenewOff'), instanceIds,
+    t('instanceUX.renewWarning'), t('instance.batchReason.freeNoAutoRenew'))) return
   batchActionLoading.value = autoRenew ? 'autoRenewOn' : 'autoRenewOff'
   try {
     await runItemBatch(instanceIds, id => customerBillingApi.billing.setAutoRenewBatch([id], autoRenew))
@@ -1295,8 +1316,9 @@ function openInstanceTransfer(instance: Instance): void {
 
 async function openBatchRenewModal(retry = false): Promise<void> {
   if (batchActionLoading.value || batchRenewSubmitting.value || batchDestroySubmitting.value) return
-  const instanceIds = retry === true ? [...failedBatchIds.value] : [...selectedBillingActionIds.value]
+  const instanceIds = retry === true ? [...failedBatchIds.value] : [...selectedIds.value]
   if (instanceIds.length === 0 || !canUseCustomerBillingActions.value) return
+  const sequence = ++previewSequence
   billingBatchIds.value = instanceIds
   billingBatchRetry.value = retry === true
 
@@ -1310,6 +1332,8 @@ async function openBatchRenewModal(retry = false): Promise<void> {
       customerBillingApi.billing.previewBatchRenew(instanceIds),
       customerBillingApi.billing.getUserBalance()
     ])
+    if (sequence !== previewSequence) return
+    if (!verifiedPreview(instanceIds, previewRes.items)) throw new Error(t('instanceUX.previewMismatch'))
     batchRenewPreview.value = previewRes.items
     batchRenewBalance.value = balanceRes.balance
     batchRenewMonths.value = batchRenewMonthOptions.value.includes(1)
@@ -1317,14 +1341,15 @@ async function openBatchRenewModal(retry = false): Promise<void> {
       : (batchRenewMonthOptions.value[0] || 1)
   } catch (error: any) {
     toast.error(t('instance.batch.previewFailed') + ': ' + translateError(error))
-    showBatchRenewModal.value = false
+    if (sequence === previewSequence) showBatchRenewModal.value = false
   } finally {
-    batchRenewLoading.value = false
+    if (sequence === previewSequence) batchRenewLoading.value = false
   }
 }
 
 function closeBatchRenewModal(force = false): void {
   if (batchRenewSubmitting.value && !force) return
+  previewSequence++
   showBatchRenewModal.value = false
   batchRenewPreview.value = []
   batchRenewMonths.value = 1
@@ -1332,7 +1357,7 @@ function closeBatchRenewModal(force = false): void {
 
 async function confirmBatchRenew(): Promise<void> {
   if (!batchRenewCanSubmit.value || !canUseCustomerBillingActions.value) return
-  const instanceIds = [...billingBatchIds.value]
+  const instanceIds = batchRenewEligibleItems.value.map(item => item.id)
   if (instanceIds.length === 0) return
 
   batchRenewSubmitting.value = true
@@ -1363,6 +1388,7 @@ async function openBatchDestroyModal(retry = false): Promise<void> {
   if (batchActionLoading.value || batchRenewSubmitting.value || batchDestroySubmitting.value) return
   const instanceIds = retry === true ? [...failedBatchIds.value] : [...selectedIds.value]
   if (instanceIds.length === 0 || !canUseCustomerBillingActions.value) return
+  const sequence = ++previewSequence
   billingBatchIds.value = instanceIds
   billingBatchRetry.value = retry === true
 
@@ -1373,17 +1399,20 @@ async function openBatchDestroyModal(retry = false): Promise<void> {
 
   try {
     const result = await customerBillingApi.billing.getBatchDestroyInfo(instanceIds)
+    if (sequence !== previewSequence) return
+    if (!verifiedPreview(instanceIds, result.items)) throw new Error(t('instanceUX.previewMismatch'))
     batchDestroyPreview.value = result.items
   } catch (error: any) {
     toast.error(t('instance.batch.previewFailed') + ': ' + translateError(error))
-    showBatchDestroyModal.value = false
+    if (sequence === previewSequence) showBatchDestroyModal.value = false
   } finally {
-    batchDestroyLoading.value = false
+    if (sequence === previewSequence) batchDestroyLoading.value = false
   }
 }
 
 function closeBatchDestroyModal(force = false): void {
   if (batchDestroySubmitting.value && !force) return
+  previewSequence++
   showBatchDestroyModal.value = false
   batchDestroyConfirm.value = ''
   batchDestroyPreview.value = []
@@ -1394,7 +1423,7 @@ async function confirmBatchDestroy(): Promise<void> {
 
   batchDestroySubmitting.value = true
   try {
-    await runItemBatch([...billingBatchIds.value], id => customerBillingApi.billing.destroyInstancesBatch([id]), billingBatchRetry.value, 'destroy')
+    await runItemBatch(batchDestroyEligibleItems.value.map(item => item.id), id => customerBillingApi.billing.destroyInstancesBatch([id]), billingBatchRetry.value, 'destroy')
     const result = { successCount: batchResults.value.filter(item => item.status === 'succeeded').length, failedCount: batchResults.value.filter(item => item.status === 'failed' || item.status === 'unknown').length, skippedCount: batchResults.value.filter(item => item.status === 'skipped').length }
     if (result.failedCount > 0) {
       toast.warning(t('instance.batch.partialResult', {
@@ -1418,7 +1447,7 @@ async function confirmBatchDestroy(): Promise<void> {
 </script>
 
 <template>
-  <div class="kawaii-page kawaii-instances-page space-y-6 animate-fade-in">
+  <div ref="listRoot" class="kawaii-page kawaii-instances-page space-y-6 animate-fade-in">
     <!-- 页面头部 -->
     <div class="kawaii-dashboard-hero kawaii-instances-command-center rounded-2xl p-5 page-header flex-col sm:flex-row gap-4 sm:gap-0">
       <div>
@@ -1515,7 +1544,7 @@ async function confirmBatchDestroy(): Promise<void> {
       </div>
       <div class="hidden sm:flex flex-wrap items-center gap-3 xl:justify-end">
         <div
-          class="inline-flex items-center rounded-xl border border-themed bg-themed-secondary p-0.5"
+          v-if="isDesktopViewport" class="inline-flex items-center rounded-xl border border-themed bg-themed-secondary p-0.5"
         >
           <button
             type="button"
@@ -1634,9 +1663,19 @@ async function confirmBatchDestroy(): Promise<void> {
       </div>
     </div>
 
+    <div v-if="!loading && instances.length && !listError" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-themed-secondary">
+      <label class="flex min-h-11 cursor-pointer items-center gap-2" v-if="isCardLayout">
+        <input type="checkbox" :checked="isAllSelected" :indeterminate="isPartialSelected"
+          :disabled="selectionBusy" @click="toggleSelectAll" />
+        {{ t('instanceUX.selectPage') }}
+      </label>
+      <span role="status">{{ t('instanceUX.selectionCount', { page: selectedOnPage, count: instances.length, selected: selectedCount, total }) }}</span>
+      <time v-if="lastChecked" :datetime="lastChecked.toISOString()">{{ t('instanceUX.lastChecked') }} · {{ lastChecked.toLocaleTimeString() }}</time>
+    </div>
+
     <!-- 批量操作条 -->
     <div
-      v-if="hasSelectedInstances && !loading && instances.length > 0"
+      v-if="hasSelectedInstances && !loading && !listError"
       class="card p-4 space-y-4"
     >
       <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
@@ -1648,8 +1687,8 @@ async function confirmBatchDestroy(): Promise<void> {
             <span class="inline-flex h-2 w-2 rounded-full bg-current"></span>
             {{ $t('instance.batch.selectedCount', { count: selectedCount }) }}
           </div>
-          <span class="text-sm text-themed-muted">{{ $t('instance.batch.currentPageOnly') }}</span>
-          <button class="btn-ghost btn-sm" @click="clearSelection">
+          <span class="text-sm text-themed-muted">{{ t('instanceUX.batchScope') }}</span>
+          <button class="btn-ghost btn-sm" :disabled="selectionBusy" @click="clearSelection">
             {{ $t('instance.batch.clear') }}
           </button>
         </div>
@@ -1796,31 +1835,58 @@ async function confirmBatchDestroy(): Promise<void> {
 
     <!-- 实例列表 -->
     <template v-else>
+      <DefineActions v-slot="{ instance, compact }">
+        <div class="instance-row-actions flex flex-wrap items-center gap-1" :class="compact ? 'justify-end' : ''" @click.stop>
+          <InstanceOrderMenu v-if="canReorderInstances" :actions="INSTANCE_ORDER_ACTIONS" :labels="instanceOrderLabels"
+            :label="$t('instance.order.label')" :disabled-actions="getInstanceOrderDisabledActions(instance.id)"
+            :loading="orderLoading" :dark="themeStore.isDark" :align="compact ? 'right' : 'left'"
+            @reorder="reorderInstance(instance, $event)" />
+          <button type="button" class="btn-ghost btn-sm" @click="openInstanceDetail(instance.id)">{{ t('instance.card.manage') }}</button>
+          <button v-if="canStartInstance(instance)" class="btn-ghost btn-sm" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
+            @click.stop="handleAction(instance, 'start')">{{ t('instance.actions.start') }}</button>
+          <details class="min-w-0" @click.stop>
+            <summary class="cursor-pointer rounded-md px-2 py-3 text-sm">{{ t('instanceUX.more') }}</summary>
+            <div class="flex flex-wrap items-center gap-1">
+              <template v-if="!isAdminEntry && canUseCustomerBillingActions">
+                <button type="button" class="btn-ghost btn-sm" @click.stop="openInstanceTransfer(instance)">{{ t('instance.card.push') }}</button>
+                <template v-if="canUseInstanceBillingAction(instance)">
+                  <button class="btn-ghost btn-sm" :disabled="!!actionLoading[instance.id] || selectionBusy" @click.stop="openSingleRenewModal(instance)">{{ t('instance.card.renew') }}</button>
+                  <button class="btn-ghost btn-sm" :disabled="!!actionLoading[instance.id] || selectionBusy"
+                    @click.stop="handleSingleAutoRenew(instance, !instance.autoRenew)">{{ t(instance.autoRenew ? 'instance.batch.autoRenewOff' : 'instance.batch.autoRenewOn') }}</button>
+                </template>
+              </template>
+              <button v-if="canResetInstanceTraffic(instance)" class="btn-ghost btn-sm" :disabled="!!actionLoading[instance.id]" @click.stop="openResetTrafficModal(instance)">{{ t('admin.hosts.resetTraffic') }}</button>
+              <template v-if="instance.status?.toLowerCase() === 'running'">
+                <button class="btn-ghost btn-sm text-rose-600" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
+                  @click.stop="handleAction(instance, 'stop')">{{ t('instance.detail.actions.forceStop') }}</button>
+                <button class="btn-ghost btn-sm text-rose-600" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
+                  @click.stop="handleAction(instance, 'restart')">{{ t('instance.detail.actions.forceRestart') }}</button>
+              </template>
+              <button v-if="canDeleteInstance(instance)" class="btn-ghost btn-sm text-rose-600" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
+                @click.stop="handleAction(instance, 'delete')">{{ t('instance.actions.delete') }}</button>
+            </div>
+          </details>
+        </div>
+      </DefineActions>
       <!-- 列表布局 -->
       <div v-if="instanceLayoutMode === 'list'" class="hidden overflow-hidden sm:block card">
         <table class="w-full table-fixed">
           <thead class="border-b border-themed bg-themed-secondary">
             <tr>
-              <th class="px-4 py-3 w-12">
-                <div class="flex items-center justify-center">
-                  <button
-                    type="button"
-                    class="relative flex h-4 w-4 items-center justify-center rounded border border-themed bg-themed-surface text-primary-600 transition-colors dark:text-primary-400"
-                    @click="toggleSelectAll"
-                  >
-                    <span v-if="isAllSelected" class="h-2 w-2 rounded-sm bg-current"></span>
-                    <span v-else-if="isPartialSelected" class="h-0.5 w-2 rounded-full bg-current"></span>
-                  </button>
-                </div>
+              <th class="w-[5%]">
+                <label class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                  <input type="checkbox" :aria-label="t('instanceUX.selectPage')" :indeterminate="isPartialSelected"
+                    :disabled="selectionBusy" :checked="isAllSelected" @click="toggleSelectAll" />
+                </label>
               </th>
-              <th class="w-[22%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-4 py-3">{{ $t('instance.name') }}</th>
+              <th :style="{ width: isAdmin ? '16%' : '19%' }" class="text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-4 py-3">{{ $t('instance.name') }}</th>
               <th class="w-[10%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.statusLabel') }}</th>
-              <th class="w-[15%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.ip') }}</th>
-              <th class="w-[12%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.modeLabel') }}</th>
-              <th class="w-[16%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.config') }}</th>
-              <th class="w-[16%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.quotaLabel') }}</th>
-              <th v-if="isAdmin" class="w-[10%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.user') }}</th>
-              <th class="w-[9%] text-right text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-4 py-3">{{ $t('common.actions') }}</th>
+              <th class="w-[13%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.ip') }}</th>
+              <th class="w-[10%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.modeLabel') }}</th>
+              <th :style="{ width: isAdmin ? '11%' : '13%' }" class="text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.config') }}</th>
+              <th :style="{ width: isAdmin ? '12%' : '14%' }" class="text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.quotaLabel') }}</th>
+              <th v-if="isAdmin" class="w-[8%] text-left text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-3 py-3">{{ $t('instance.user') }}</th>
+              <th :style="{ width: isAdmin ? '15%' : '16%' }" class="text-right text-[11px] font-semibold text-themed-faint uppercase tracking-wider px-4 py-3">{{ $t('common.actions') }}</th>
             </tr>
           </thead>
           <TransitionGroup
@@ -1840,15 +1906,11 @@ async function confirmBatchDestroy(): Promise<void> {
               ]"
               @click="openInstanceDetail(instance.id)"
             >
-              <td class="px-4 py-3" @click.stop>
-                <div class="flex items-center justify-center">
-                  <input
-                    type="checkbox"
-                    class="w-4 h-4 rounded border-gray-300 accent-primary-600 cursor-pointer"
-                    :checked="selectedIds.has(instance.id)"
-                    @change="toggleSelect(instance.id)"
-                  />
-                </div>
+              <td @click.stop>
+                <label class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                  <input type="checkbox" :disabled="selectionBusy" :aria-label="t('instanceUX.select', { name: instance.name })"
+                    :checked="selectedIds.has(instance.id)" @change="toggleSelect(instance.id)" />
+                </label>
               </td>
               <td class="px-4 py-3">
                 <div class="flex items-center gap-2.5">
@@ -1886,9 +1948,9 @@ async function confirmBatchDestroy(): Promise<void> {
 	                </div>
 	              </td>
               <td class="px-3 py-3">
-                <span :class="['inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full font-mono text-[11px] tabular-nums', getStatusInfo(instance.status, t).class]">
-                  <span :class="['w-1.5 h-1.5 rounded-full', getStatusInfo(instance.status, t).dot]"></span>
-                  {{ getStatusInfo(instance.status, t).label }}
+                <span :class="['inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full font-mono text-[11px] tabular-nums', rowStatus(instance).class]">
+                  <span :class="['w-1.5 h-1.5 rounded-full', rowStatus(instance).dot]"></span>
+                  {{ rowStatus(instance).label }}
                 </span>
               </td>
               <td class="pl-4 pr-3 py-3">
@@ -1968,74 +2030,8 @@ async function confirmBatchDestroy(): Promise<void> {
                   :class="'text-themed-muted'"
                 >{{ (instance as any).username || '-' }}</span>
               </td>
-              <td class="px-4 py-3 text-right">
-                <div class="flex items-center justify-end gap-1">
-                  <InstanceOrderMenu
-                    v-if="canReorderInstances"
-                    class="mr-1"
-                    :actions="INSTANCE_ORDER_ACTIONS"
-                    :labels="instanceOrderLabels"
-                    :label="$t('instance.order.label')"
-                    :disabled-actions="getInstanceOrderDisabledActions(instance.id)"
-                    :loading="orderLoading"
-                    :dark="themeStore.isDark"
-                    align="right"
-                    @reorder="reorderInstance(instance, $event)"
-                  />
-                  <button
-                    v-if="canStartInstance(instance)"
-                    :disabled="!!actionLoading[instance.id]"
-                    class="p-1.5 rounded hover:bg-green-50 dark:hover:bg-green-900/20 text-green-500 transition-colors disabled:opacity-50"
-                    :title="$t('instance.actions.start')"
-                    @click.stop="handleAction(instance, 'start')"
-                  >
-                    <svg v-if="actionLoading[instance.id] === 'start'" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    <svg v-else class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M8 5v14l11-7z" />
-                    </svg>
-                  </button>
-                  <button
-                    v-if="instance.status?.toLowerCase() === 'running'"
-                    :disabled="!!actionLoading[instance.id]"
-                    class="p-1.5 rounded hover:bg-amber-50 dark:hover:bg-amber-900/20 text-amber-500 transition-colors disabled:opacity-50"
-                    :title="$t('instance.actions.stop')"
-                    @click.stop="handleAction(instance, 'stop')"
-                  >
-                    <svg v-if="actionLoading[instance.id] === 'stop'" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    <svg v-else class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M6 6h12v12H6z" />
-                    </svg>
-                  </button>
-                  <button
-                    v-if="instance.status?.toLowerCase() === 'running'"
-                    :disabled="!!actionLoading[instance.id]"
-                    class="p-1.5 rounded hover:bg-primary-500/10 text-primary-600 transition-colors disabled:opacity-50 dark:text-primary-400"
-                    :title="$t('instance.actions.restart')"
-                    @click.stop="handleAction(instance, 'restart')"
-                  >
-                    <svg v-if="actionLoading[instance.id] === 'restart'" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                    </svg>
-                  </button>
-                  <span
-                    class="p-1.5 rounded hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-themed-muted transition-colors"
-                    :title="$t('instance.details')"
-                  >
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg>
-                  </span>
-                </div>
+              <td class="px-2 py-3 text-right">
+                <RowActions :instance="instance" :compact="true" />
               </td>
             </tr>
           </TransitionGroup>
@@ -2057,15 +2053,10 @@ async function confirmBatchDestroy(): Promise<void> {
           >
             <div class="block p-4">
               <div class="flex items-start gap-3 mb-3">
-                <div class="pt-1 shrink-0" @click.stop>
-                  <input
-                    type="checkbox"
-                    class="w-5 h-5 rounded border-gray-300 accent-primary-600 cursor-pointer touch-manipulation"
-                    :checked="selectedIds.has(instance.id)"
-                    @click.stop
-                    @change.stop="toggleSelect(instance.id)"
-                  />
-                </div>
+                <label class="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center" @click.stop>
+                  <input type="checkbox" :disabled="selectionBusy" :aria-label="t('instanceUX.select', { name: instance.name })"
+                    :checked="selectedIds.has(instance.id)" @change="toggleSelect(instance.id)" />
+                </label>
                 <div
                   class="w-11 h-11 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden"
                   :class="'bg-themed-secondary'"
@@ -2091,9 +2082,9 @@ async function confirmBatchDestroy(): Promise<void> {
                     >
                       {{ instance.name }}
                     </div>
-                    <span :class="['inline-flex items-center gap-1 flex-shrink-0 rounded-full px-2 py-0.5 font-mono', getStatusInfo(instance.status, t).class]">
-                      <span :class="['w-1 h-1 rounded-full', getStatusInfo(instance.status, t).dot]"></span>
-                      <span class="text-[10px]">{{ getStatusInfo(instance.status, t).label }}</span>
+                    <span :class="['inline-flex items-center gap-1 flex-shrink-0 rounded-full px-2 py-0.5 font-mono', rowStatus(instance).class]">
+                      <span :class="['w-1 h-1 rounded-full', rowStatus(instance).dot]"></span>
+                      <span class="text-[10px]">{{ rowStatus(instance).label }}</span>
                     </span>
                   </div>
                   <div
@@ -2212,75 +2203,8 @@ async function confirmBatchDestroy(): Promise<void> {
               </div>
             </div>
 
-            <div
-              class="grid grid-cols-2 items-stretch gap-2 px-4 py-3 border-t sm:flex sm:items-center sm:justify-center"
-              :class="'border-themed bg-themed-secondary'"
-            >
-              <InstanceOrderMenu
-                v-if="canReorderInstances"
-                :actions="INSTANCE_ORDER_ACTIONS"
-                :labels="instanceOrderLabels"
-                :label="$t('instance.order.label')"
-                :disabled-actions="getInstanceOrderDisabledActions(instance.id)"
-                :loading="orderLoading"
-                :dark="themeStore.isDark"
-                align="left"
-                @reorder="reorderInstance(instance, $event)"
-              />
-              <button
-                v-if="canStartInstance(instance)"
-                :disabled="!!actionLoading[instance.id]"
-                class="btn-ghost btn-sm min-w-0"
-                @click.stop="handleAction(instance, 'start')"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span class="text-xs">{{ actionLoading[instance.id] === 'start' ? '...' : $t('instance.actions.start') }}</span>
-              </button>
-              <button
-                v-if="instance.status?.toLowerCase() === 'running'"
-                :disabled="!!actionLoading[instance.id]"
-                class="btn-ghost btn-sm min-w-0"
-                @click.stop="handleAction(instance, 'stop')"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
-                </svg>
-                <span class="text-xs">{{ actionLoading[instance.id] === 'stop' ? '...' : $t('instance.actions.stop') }}</span>
-              </button>
-              <button
-                v-if="instance.status?.toLowerCase() === 'running'"
-                :disabled="!!actionLoading[instance.id]"
-                class="btn-ghost btn-sm min-w-0"
-                @click.stop="handleAction(instance, 'restart')"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-                <span class="text-xs">{{ actionLoading[instance.id] === 'restart' ? '...' : $t('instance.actions.restart') }}</span>
-              </button>
-              <button
-                v-if="canResetInstanceTraffic(instance)"
-                :disabled="!!actionLoading[instance.id]"
-                class="btn-ghost btn-sm min-w-0"
-                @click.stop="openResetTrafficModal(instance)"
-              >
-                <span class="text-xs">{{ actionLoading[instance.id] === 'resetTraffic' ? '...' : $t('admin.hosts.resetTraffic') }}</span>
-              </button>
-              <button
-                v-if="canDeleteInstance(instance)"
-                :disabled="!!actionLoading[instance.id]"
-                class="btn-ghost btn-sm min-w-0 text-red-500 hover:text-red-400"
-                @click.stop="handleAction(instance, 'delete')"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
-                <span class="text-xs">{{ actionLoading[instance.id] === 'delete' ? '...' : $t('instance.actions.delete') }}</span>
-              </button>
+            <div class="border-t border-themed p-2">
+              <RowActions :instance="instance" />
             </div>
           </div>
         </TransitionGroup>
@@ -2288,7 +2212,7 @@ async function confirmBatchDestroy(): Promise<void> {
         <TransitionGroup
           name="instance-card-order"
           tag="div"
-          class="hidden sm:grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3"
+          class="hidden sm:grid gap-4 instance-card-grid"
         >
           <article
             v-for="instance in instances"
@@ -2310,8 +2234,8 @@ async function confirmBatchDestroy(): Promise<void> {
                   {{ instance.name }}
                 </h2>
                 <div class="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-                  <span :class="['inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px]', getStatusInfo(instance.status, t).class]">
-                    {{ getStatusInfo(instance.status, t).label }}
+                  <span :class="['inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px]', rowStatus(instance).class]">
+                    {{ rowStatus(instance).label }}
                   </span>
                   <span class="inline-flex min-w-0 items-center gap-1.5 text-sm" :class="'text-themed-muted'">
                     <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2335,19 +2259,10 @@ async function confirmBatchDestroy(): Promise<void> {
                 </div>
               </button>
 
-              <button
-                type="button"
-                class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors"
-                :class="selectedIds.has(instance.id)
-                  ? 'border-accent bg-accent text-white dark:text-black'
-                  : 'border-themed bg-themed-surface text-transparent hover:border-primary-500/50'"
-                :aria-pressed="selectedIds.has(instance.id)"
-                @click.stop="toggleSelect(instance.id)"
-              >
-                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
-                </svg>
-              </button>
+              <label class="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+                <input type="checkbox" :disabled="selectionBusy" :aria-label="t('instanceUX.select', { name: instance.name })"
+                  :checked="selectedIds.has(instance.id)" @change="toggleSelect(instance.id)" />
+              </label>
             </div>
 
             <dl class="mt-3 grid grid-cols-[86px_minmax(0,1fr)] gap-y-1.5 text-[14px] leading-6">
@@ -2401,7 +2316,7 @@ async function confirmBatchDestroy(): Promise<void> {
               <dd>
                 <button
                   type="button"
-                  class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  :aria-label="t('instance.card.autoRenew')" class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   :class="(instance as any).autoRenew
                     ? 'bg-primary-600'
                     : (themeStore.isDark ? 'bg-gray-700' : 'bg-gray-300')"
@@ -2417,59 +2332,13 @@ async function confirmBatchDestroy(): Promise<void> {
               </dd>
             </dl>
 
-            <div class="mt-4 flex items-center justify-between gap-3">
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
               <div class="inline-flex min-w-0 items-center gap-2">
-                <span :class="['h-5 w-5 rounded-full border-4 border-themed', getStatusInfo(instance.status, t).dot]"></span>
-                <span class="truncate text-sm font-semibold" :class="getInstanceStatusTextClass(instance)">{{ getStatusInfo(instance.status, t).label }}</span>
+                <span :class="['h-5 w-5 rounded-full border-4 border-themed', rowStatus(instance).dot]"></span>
+                <span class="truncate text-sm font-semibold" :class="getInstanceStatusTextClass(instance)">{{ rowStatus(instance).label }}</span>
               </div>
 
-              <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                <InstanceOrderMenu
-                  v-if="canReorderInstances"
-                  :actions="INSTANCE_ORDER_ACTIONS"
-                  :labels="instanceOrderLabels"
-                  :label="$t('instance.order.label')"
-                  :disabled-actions="getInstanceOrderDisabledActions(instance.id)"
-                  :loading="orderLoading"
-                  :dark="themeStore.isDark"
-                  align="right"
-                  @reorder="reorderInstance(instance, $event)"
-                />
-                <button
-                  type="button"
-                  class="kawaii-action-button inline-flex h-8 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors"
-                  :class="'bg-themed-secondary text-themed'"
-                  @click.stop="openInstanceDetail(instance.id)"
-                >
-                  {{ $t('instance.card.manage') }}
-                </button>
-                <button
-                  type="button"
-                  class="kawaii-action-button inline-flex h-8 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors"
-                  :class="'bg-themed-secondary text-themed'"
-                  @click.stop="openInstanceTransfer(instance)"
-                >
-                  {{ $t('instance.card.push') }}
-                </button>
-                <button
-                  type="button"
-                  class="inline-flex h-8 items-center justify-center rounded-md bg-accent px-4 text-sm font-medium text-white dark:text-black transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:bg-gray-400"
-                  :disabled="!canUseInstanceBillingAction(instance) || !!actionLoading[instance.id]"
-                  @click.stop="openSingleRenewModal(instance)"
-                >
-                  {{ $t('instance.card.renew') }}
-                </button>
-                <button
-                  v-if="canResetInstanceTraffic(instance)"
-                  type="button"
-                  class="kawaii-action-button inline-flex h-8 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors"
-                  :class="'bg-themed-secondary text-themed'"
-                  :disabled="!!actionLoading[instance.id]"
-                  @click.stop="openResetTrafficModal(instance)"
-                >
-                  {{ actionLoading[instance.id] === 'resetTraffic' ? '...' : $t('admin.hosts.resetTraffic') }}
-                </button>
-              </div>
+              <RowActions :instance="instance" />
             </div>
           </article>
         </TransitionGroup>
@@ -2595,8 +2464,8 @@ async function confirmBatchDestroy(): Promise<void> {
             <template v-else>
               <div class="grid gap-3 md:grid-cols-4">
                 <div class="rounded-xl border p-4" :class="'border-themed bg-themed-secondary'">
-                  <div class="text-xs uppercase tracking-wide text-themed-muted">{{ $t('instance.batch.selectedCount', { count: selectedCount }) }}</div>
-                  <div class="mt-2 text-2xl font-semibold font-mono tabular-nums" :class="'text-themed'">{{ selectedCount }}</div>
+                  <div class="text-xs uppercase tracking-wide text-themed-muted">{{ $t('instance.batch.selectedCount', { count: billingBatchIds.length }) }}</div>
+                  <div class="mt-2 text-2xl font-semibold font-mono tabular-nums" :class="'text-themed'">{{ billingBatchIds.length }}</div>
                 </div>
                 <div class="rounded-xl border p-4" :class="'border-themed bg-themed-secondary'">
                   <div class="text-xs uppercase tracking-wide text-themed-muted">{{ $t('instance.batch.eligibleCount') }}</div>
@@ -2662,7 +2531,7 @@ async function confirmBatchDestroy(): Promise<void> {
                   >
                     <div class="flex items-start justify-between gap-3">
                       <div class="min-w-0">
-                        <div class="text-sm font-medium truncate" :class="'text-themed'">{{ item.name }}</div>
+                        <div class="text-sm font-medium break-all" :class="'text-themed'">{{ item.name }} #{{ item.id }}</div>
                         <div class="mt-1 flex flex-wrap gap-2 text-xs">
                           <span class="inline-flex items-center rounded-full px-2 py-0.5" :class="'bg-themed-secondary text-themed'">
                             {{ item.autoRenew ? $t('billing.autoRenewEnabled') : $t('billing.autoRenewDisabled') }}
@@ -2711,8 +2580,8 @@ async function confirmBatchDestroy(): Promise<void> {
             </template>
           </div>
 
-          <div class="flex items-center justify-between gap-3 px-5 py-4 border-t" :class="'border-themed'">
-            <span class="text-xs text-themed-muted">{{ $t('instance.batch.currentPageOnly') }}</span>
+          <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-t" :class="'border-themed'">
+            <span class="text-xs text-themed-muted">{{ t('instanceUX.batchPlan', { selected: billingBatchIds.length, eligible: batchRenewEligibleItems.length, skipped: batchRenewIneligibleItems.length }) }}</span>
             <div class="flex items-center gap-2">
               <button class="btn-ghost btn-sm" :disabled="batchRenewSubmitting" @click="closeBatchRenewModal()">
                 {{ $t('common.cancel') }}
@@ -2777,8 +2646,8 @@ async function confirmBatchDestroy(): Promise<void> {
 
               <div class="grid gap-3 md:grid-cols-4">
                 <div class="rounded-xl border p-4" :class="'border-themed bg-themed-secondary'">
-                  <div class="text-xs uppercase tracking-wide text-themed-muted">{{ $t('instance.batch.selectedCount', { count: selectedCount }) }}</div>
-                  <div class="mt-2 text-2xl font-semibold font-mono tabular-nums" :class="'text-themed'">{{ selectedCount }}</div>
+                  <div class="text-xs uppercase tracking-wide text-themed-muted">{{ $t('instance.batch.selectedCount', { count: billingBatchIds.length }) }}</div>
+                  <div class="mt-2 text-2xl font-semibold font-mono tabular-nums" :class="'text-themed'">{{ billingBatchIds.length }}</div>
                 </div>
                 <div class="rounded-xl border p-4" :class="'border-themed bg-themed-secondary'">
                   <div class="text-xs uppercase tracking-wide text-themed-muted">{{ $t('instance.batch.eligibleCount') }}</div>
@@ -2815,7 +2684,7 @@ async function confirmBatchDestroy(): Promise<void> {
                   >
                     <div class="flex items-start justify-between gap-3">
                       <div class="min-w-0">
-                        <div class="text-sm font-medium truncate" :class="'text-themed'">{{ item.name }}</div>
+                        <div class="text-sm font-medium break-all" :class="'text-themed'">{{ item.name }} #{{ item.id }}</div>
                         <div class="mt-1 text-xs text-themed-muted">
                           {{ item.instance.hostName }} · {{ item.instance.planName || $t('billing.freeInstance') }}
                         </div>
@@ -2886,8 +2755,8 @@ async function confirmBatchDestroy(): Promise<void> {
             </template>
           </div>
 
-          <div class="flex items-center justify-between gap-3 px-5 py-4 border-t" :class="'border-themed'">
-            <span class="text-xs text-themed-muted">{{ $t('instance.batch.currentPageOnly') }}</span>
+          <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-t" :class="'border-themed'">
+            <span class="text-xs text-themed-muted">{{ t('instanceUX.batchPlan', { selected: billingBatchIds.length, eligible: batchDestroyEligibleItems.length, skipped: batchDestroyIneligibleItems.length }) }}</span>
             <div class="flex items-center gap-2">
               <button class="btn-ghost btn-sm" :disabled="batchDestroySubmitting" @click="closeBatchDestroyModal()">
                 {{ $t('common.cancel') }}
@@ -2913,6 +2782,16 @@ async function confirmBatchDestroy(): Promise<void> {
 </template>
 
 <style scoped>
+.instance-card-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
+.instance-row-actions button, .instance-row-actions :deep(.instance-order-trigger) {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.instance-row-actions details[open] { width: 100%; }
+.kawaii-instances-page :is(th, td) { overflow-wrap: anywhere; padding-inline: 0.375rem; }
+
 .instance-table-order-move,
 .instance-stack-order-move,
 .instance-card-order-move {

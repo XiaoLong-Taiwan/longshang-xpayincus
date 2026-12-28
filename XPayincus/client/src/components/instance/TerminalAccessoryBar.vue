@@ -84,6 +84,7 @@ function handleKeyPress(event: KeyboardEvent) {
   const key = event.key.toLowerCase()
   if (CTRL_CODES[key]) {
     event.preventDefault()
+    event.stopPropagation()
     send(String.fromCharCode(CTRL_CODES[key]))
     ctrlActive.value = false
   }
@@ -115,7 +116,8 @@ defineExpose({
 </script>
 
 <template>
-  <div class="terminal-accessory-bar flex items-center h-11 bg-neutral-900/95 border-t border-neutral-800 backdrop-blur-sm">
+  <div class="terminal-accessory-bar flex shrink-0 items-center h-11 bg-neutral-900/95 border-t border-neutral-800 backdrop-blur-sm">
+    <button type="button" class="accessory-btn" :disabled="isDisabled" :title="t('terminal.paste')" @click="handlePaste">{{ t('terminal.paste') }}</button>
     <!-- 固定区域 - 核心控制键 -->
     <div class="flex items-center gap-0.5 px-1.5 border-r border-neutral-700/50">
       <!-- Esc -->
@@ -146,7 +148,7 @@ defineExpose({
           { 'opacity-50': isDisabled }
         ]"
         :disabled="isDisabled"
-        @click="toggleCtrl"
+        :aria-pressed="ctrlActive" @click="toggleCtrl"
       >
         <span class="text-[10px] font-medium">Ctrl</span>
       </button>
@@ -235,19 +237,6 @@ defineExpose({
           <span class="text-[10px] font-medium">⌃D</span>
         </button>
         
-        <!-- 粘贴 -->
-        <button
-          class="accessory-btn"
-          :class="{ 'opacity-50': isDisabled }"
-          :disabled="isDisabled"
-          :title="t('terminal.paste')"
-          @click="handlePaste"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-          </svg>
-        </button>
-
         <!-- 快捷命令 -->
         <button
           class="accessory-btn"
@@ -275,7 +264,7 @@ defineExpose({
 
 <style scoped>
 .accessory-btn {
-  @apply flex items-center justify-center min-w-[40px] h-8 px-2 
+  @apply flex items-center justify-center min-w-11 h-11 px-2
          text-neutral-300 bg-neutral-800 rounded-md
          active:bg-neutral-700 transition-colors
          touch-manipulation select-none;

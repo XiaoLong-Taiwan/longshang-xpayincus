@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
+import MonitoringReading from '@/components/instances/MonitoringReading.vue'
+import { monitoringValue } from '@/utils/monitoringReadings'
 import { agentMonitoringApi, hostStatusMetrics, instanceMetrics, type ComponentEvents, type HostStatusMetric, type InstanceHistory, type InstanceMetric, type InstanceTop, type MonitoringCounterStats, type MonitoringHistory, type MonitoringQuery, type MonitoringStats } from '@/api/agent-monitoring'
 import type { HostAgentStatus } from '@/types/api'
 import { agentMonitoringCopy, type MonitoringCopyKey } from './agent-monitoring-copy'
@@ -52,7 +54,8 @@ function number(value: number): string {
   return value.toLocaleString(locale.value, { maximumFractionDigits: 2 })
 }
 
-function stat(stats: MonitoringStats, key: typeof statsKeys[number]): string {
+function stat(stats: MonitoringStats, key: typeof statsKeys[number], metricKey: string): string {
+  if (key !== 'count' && key !== 'coverage') return monitoringValue(stats[key], metricKey, locale.value)
   return key === 'coverage' ? `${number(stats.coverage * 100)}%` : number(stats[key])
 }
 
@@ -279,13 +282,14 @@ onBeforeUnmount(() => {
           <label class="block text-xs">{{ copy.metric }}
             <select v-model="hostMetric" class="input mt-1 w-full"><option v-for="key in hostMetricKeys" :key="key" :value="key">{{ label(key) }}</option></select>
           </label>
+          <MonitoringReading :trend="history" :metric="hostMetric" :label="label(hostMetric)" show-chart />
           <p v-if="selectedCounter" class="text-xs text-themed-muted">{{ copy.counterHint }}</p>
           <h4 class="text-xs font-semibold">{{ copy.summary }}</h4>
           <dl v-if="selectedCounter" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div v-for="key in counterKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-sm">{{ counterStat(selectedCounter, key) }}</dd></div>
           </dl>
           <dl v-if="selectedSummary" class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-sm">{{ stat(selectedSummary, key) }}</dd></div>
+            <div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-sm">{{ stat(selectedSummary, key, hostMetric) }}</dd></div>
           </dl>
           <p v-if="history.bucketsTruncated" class="text-xs text-amber-600">{{ copy.buckets }}</p>
           <div class="max-h-80 space-y-2 overflow-y-auto">
@@ -295,7 +299,7 @@ onBeforeUnmount(() => {
                 <div v-for="key in counterKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-xs">{{ counterStat(bucket.counters[hostMetric]!, key) }}</dd></div>
               </dl>
               <dl v-else-if="bucket.metrics[hostMetric]" class="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                <div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-xs">{{ stat(bucket.metrics[hostMetric]!, key) }}</dd></div>
+                <div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-xs">{{ stat(bucket.metrics[hostMetric]!, key, hostMetric) }}</dd></div>
               </dl>
               <p v-else class="text-xs text-themed-muted">{{ copy.empty }}</p>
             </article>
@@ -313,7 +317,7 @@ onBeforeUnmount(() => {
         <div class="max-h-80 space-y-2 overflow-y-auto">
           <article v-for="(item, index) in ranking.items" :key="instanceIdentityKey(item)" class="space-y-2 rounded border border-themed p-3">
             <button type="button" class="btn btn-secondary max-w-full break-all text-xs" :aria-pressed="selectedInstanceKey === instanceIdentityKey(item)" @click="selectedInstance = item">#{{ index + 1 }} · {{ item.name }} · {{ copy.select }}</button>
-            <dl class="grid grid-cols-2 gap-2 sm:grid-cols-5"><div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-xs">{{ stat(item, key) }}</dd></div></dl>
+            <dl class="grid grid-cols-2 gap-2 sm:grid-cols-5"><div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-xs">{{ stat(item, key, metric) }}</dd></div></dl>
           </article>
         </div>
       </section>
@@ -324,15 +328,16 @@ onBeforeUnmount(() => {
         <p v-if="instanceLoading" role="status" class="text-sm text-themed-muted">{{ copy.loading }}</p>
         <p v-if="instanceFailed" role="alert" class="text-sm text-red-600">{{ copy.error }}</p>
         <template v-if="instanceHistory">
+          <MonitoringReading :trend="instanceHistory" :metric="metric" :label="label(metric)" show-chart />
           <h4 class="text-xs font-semibold">{{ copy.summary }}</h4>
-          <dl v-if="instanceSummary" class="grid grid-cols-2 gap-2 sm:grid-cols-5"><div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-xs">{{ stat(instanceSummary, key) }}</dd></div></dl>
+          <dl v-if="instanceSummary" class="grid grid-cols-2 gap-2 sm:grid-cols-5"><div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-xs">{{ stat(instanceSummary, key, metric) }}</dd></div></dl>
           <p v-else class="text-sm text-themed-muted">{{ copy.empty }}</p>
           <p v-if="instanceHistory.bucketsTruncated" class="text-xs text-amber-600">{{ copy.buckets }}</p>
         </template>
         <div class="max-h-80 space-y-2 overflow-y-auto">
           <article v-for="row in instanceHistory?.buckets ?? []" :key="row.from" class="rounded border border-themed p-3">
             <p class="mb-2 text-xs text-themed-muted">{{ time(row.from) }} — {{ time(row.to) }}</p>
-            <dl v-if="row.metrics[metric]" class="grid grid-cols-2 gap-2 sm:grid-cols-5"><div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-xs">{{ stat(row.metrics[metric]!, key) }}</dd></div></dl>
+            <dl v-if="row.metrics[metric]" class="grid grid-cols-2 gap-2 sm:grid-cols-5"><div v-for="key in statsKeys" :key="key"><dt class="text-xs text-themed-muted">{{ copy[key] }}</dt><dd class="break-words text-xs">{{ stat(row.metrics[metric]!, key, metric) }}</dd></div></dl>
             <p v-else class="text-xs text-themed-muted">{{ copy.empty }}</p>
           </article>
         </div>

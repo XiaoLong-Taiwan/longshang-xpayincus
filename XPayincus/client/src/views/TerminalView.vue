@@ -14,6 +14,9 @@ import { useThemeStore } from '@/stores/theme'
 import { useTerminalStore } from '@/stores/terminal'
 import TerminalSavedCommandsSidebar from '@/components/terminal/TerminalSavedCommandsSidebar.vue'
 import TerminalContextMenu from '@/components/instance/TerminalContextMenu.vue'
+import { useResizeObserver } from '@vueuse/core'
+import { useTerminalLayout } from '@/composables/useTerminalLayout'
+import TerminalSessionBar from '@/components/terminal/TerminalSessionBar.vue'
 import TerminalAccessoryBar from '@/components/instance/TerminalAccessoryBar.vue'
 import FlagIcon from '@/components/FlagIcon.vue'
 import {
@@ -155,28 +158,15 @@ const touchState = reactive({
     isZooming: false
 })
 
-// 移动端检测（用于禁用 WebGL 和显示快捷工具栏）
-// 综合检测：UA + 触摸能力 + 屏幕宽度
-const isMobileDevice = (() => {
-    const ua = navigator.userAgent
-    // 传统移动端 UA 检测
-    if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
-        return true
-    }
-    // iPadOS 桌面模式检测：UA 显示为 Mac，但支持触摸
-    if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) {
-        return true
-    }
-    // 小屏幕 + 触摸能力 = 移动设备（覆盖 Windows 平板等情况）
-    if (navigator.maxTouchPoints > 0 && window.innerWidth <= 1024) {
-        return true
-    }
-    // 纯小屏幕检测（如开发者工具模拟移动端）
-    if (window.innerWidth <= 768) {
-        return true
-    }
-    return false
-})()
+const { compact: isMobileDevice, touch, showAccessory, toggleAccessory } = useTerminalLayout(terminalAreaRef)
+const sessionBar = ref<InstanceType<typeof TerminalSessionBar>>()
+const accessoryBar = ref<InstanceType<typeof TerminalAccessoryBar>>()
+useResizeObserver(terminalAreaRef, handleResize)
+
+function pasteIntoTab(event: ClipboardEvent, id: string) {
+    if (id !== activeTabId.value) return
+    void sessionBar.value?.paste(event.clipboardData?.getData('text/plain') ?? '')
+}
 
 // 网络延迟检测
 const networkLatency = ref<Map<string, number>>(new Map())
@@ -267,7 +257,7 @@ function printWelcomeBanner(terminal: Terminal, instanceName: string) {
     banner.forEach(line => terminal.writeln(line))
     
     // 移动端提示使用英文键盘
-    if (isMobileDevice) {
+    if (touch.value) {
         terminal.writeln(`\x1b[38;5;214m  ⚠ ${t('terminal.mobileKeyboardHint')}\x1b[0m`)
         terminal.writeln('')
     }
@@ -374,7 +364,7 @@ function initTabTerminal(tabId: string) {
         fontSize: fontSize.value,
         fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
         theme: terminalStore.currentTheme,
-        isMobileDevice,
+        isMobileDevice: touch.value,
         enableWebgl: false,
         onBell: () => terminalStore.playBell(),
         onSelectionCopy: (selection) => {
@@ -754,61 +744,19 @@ function closeContextMenu() {
     contextMenu.visible = false
 }
 
-// 复制粘贴
-async function handleCopy() {
-    const tab = activeTab.value
-    if (!tab?.terminal) {
-        closeContextMenu()
-        return
-    }
-    
-    const selection = tab.terminal.getSelection()
-    if (!selection) {
-        closeContextMenu()
-        return
-    }
-    
-    try {
-        await navigator.clipboard.writeText(selection)
-    } catch {
-        // 回退方案
-        const textarea = document.createElement('textarea')
-        textarea.value = selection
-        textarea.style.position = 'fixed'
-        textarea.style.opacity = '0'
-        document.body.appendChild(textarea)
-        textarea.select()
-        document.execCommand('copy')
-        document.body.removeChild(textarea)
-    }
+function handleCopy() {
     closeContextMenu()
+    void sessionBar.value?.copy()
 }
 
-async function handlePaste() {
-    const tab = activeTab.value
-    if (!tab?.ws || tab.ws.readyState !== WebSocket.OPEN) {
-        closeContextMenu()
-        return
-    }
-    
-    try {
-        const text = await navigator.clipboard.readText()
-        if (text) {
-            try {
-                tab.ws.send(text)
-            } catch {
-                // WebSocket may be closed during send, ignore
-            }
-        }
-    } catch {
-        // Clipboard API may fail due to permissions
-    }
+function handlePaste() {
     closeContextMenu()
+    void sessionBar.value?.paste()
 }
 
 function sendToActiveTerminal(data: string): boolean {
     const tab = activeTab.value
-    if (!tab?.ws || tab.ws.readyState !== WebSocket.OPEN) return false
+    if (tab?.status !== 'connected' || !tab.ws || tab.ws.readyState !== WebSocket.OPEN) return false
 
     try {
         tab.ws.send(data)
@@ -823,30 +771,8 @@ function handleAccessorySend(data: string) {
     sendToActiveTerminal(data)
 }
 
-// 移动端快捷工具栏 - 粘贴（不关闭右键菜单）
-async function handleAccessoryPaste() {
-    const tab = activeTab.value
-    if (!tab?.ws || tab.ws.readyState !== WebSocket.OPEN) return
-    
-    try {
-        const text = await navigator.clipboard.readText()
-        if (text) {
-            try {
-                tab.ws.send(text)
-            } catch {
-                // WebSocket may be closed during send, ignore
-            }
-        }
-    } catch {
-        // Clipboard API may fail due to permissions
-    }
-}
-
 function executeSavedCommand(command: string) {
-    const payload = command.endsWith('\n') || command.endsWith('\r')
-        ? command
-        : `${command}\r`
-    sendToActiveTerminal(payload)
+    void sessionBar.value?.paste(command, true)
 }
 
 // 移动端快捷工具栏 - 收起键盘
@@ -855,10 +781,6 @@ function handleHideKeyboard() {
     if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur()
     }
-    // 重新聚焦终端（但不弹出键盘）
-    setTimeout(() => {
-        activeTab.value?.terminal?.focus()
-    }, 100)
 }
 
 function handleSelectAll() {
@@ -969,6 +891,7 @@ function handleThemeChange(event: Event) {
 
 // 键盘快捷键
 function handleKeydown(event: KeyboardEvent) {
+    if (!viewActive || event.defaultPrevented) return
     // Ctrl+Shift+F 搜索
     if (event.ctrlKey && event.shiftKey && event.key === 'F') {
         event.preventDefault()
@@ -1063,18 +986,17 @@ function handleResize() {
     if (!viewActive || resizeFrame !== undefined) return
     resizeFrame = requestAnimationFrame(async () => {
         resizeFrame = undefined
-        const viewport = isMobileDevice ? window.visualViewport : null
+        const viewport = window.visualViewport
         const area = terminalAreaRef.value
         const wrapper = area?.parentElement
-        const resizedViewport = viewport && viewport.scale === 1 && viewport.height < window.innerHeight
-        if (resizedViewport && area && wrapper && activeTab.value) {
+        if (wrapper && area) {
             const { top, bottom } = area.getBoundingClientRect()
             const spaceBelow = wrapper.getBoundingClientRect().bottom - bottom
-            terminalMaxHeight.value = Math.max(48, Math.floor(viewport.offsetTop + viewport.height - top - spaceBelow))
-        } else {
-            terminalMaxHeight.value = undefined
+            const viewportBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
+            const full = document.fullscreenElement === wrapper
+            const workspaceBottom = full ? viewportBottom : scrollContainer?.getBoundingClientRect().bottom ?? viewportBottom
+            terminalMaxHeight.value = Math.max(48, Math.floor(Math.min(viewportBottom, workspaceBottom) - top - spaceBelow))
         }
-
         await nextTick()
         const tab = activeTab.value
         if (!viewActive || !tab?.container?.isConnected || !tab.container.offsetHeight || !tab.fitAddon || !tab.terminal) return
@@ -1089,9 +1011,23 @@ function cancelResize() {
     resizeFrame = undefined
 }
 
+const documentFullscreenSupported = document.fullscreenEnabled
+const isFullscreen = ref(false)
+function syncFullscreen() {
+    isFullscreen.value = !!document.fullscreenElement
+    handleResize()
+}
+
+async function toggleFullscreen() {
+    const wrapper = terminalAreaRef.value?.parentElement
+    if (!wrapper) return
+    if (document.fullscreenElement === wrapper) await document.exitFullscreen()
+    else await wrapper.requestFullscreen()
+}
+
 function startResize() {
     viewActive = true
-    if (isMobileDevice && !scrollContainer) {
+    if (!scrollContainer) {
         scrollContainer = terminalAreaRef.value?.closest<HTMLElement>('main.kawaii-workspace') ?? null
         scrollContainer?.addEventListener('scroll', handleResize, { passive: true })
     }
@@ -1141,10 +1077,9 @@ onMounted(() => {
     window.addEventListener('keydown', handleKeydown)
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
-    if (isMobileDevice) {
-        window.visualViewport?.addEventListener('resize', handleResize)
-        window.visualViewport?.addEventListener('scroll', handleResize)
-    }
+    window.visualViewport?.addEventListener('resize', handleResize)
+    window.visualViewport?.addEventListener('scroll', handleResize)
+    document.addEventListener('fullscreenchange', syncFullscreen)
     startResize()
 })
 
@@ -1157,17 +1092,16 @@ onUnmounted(() => {
     window.removeEventListener('keydown', handleKeydown)
     document.removeEventListener('visibilitychange', handleVisibilityChange)
 
-    if (isMobileDevice) {
-        window.visualViewport?.removeEventListener('resize', handleResize)
-        window.visualViewport?.removeEventListener('scroll', handleResize)
-    }
+    window.visualViewport?.removeEventListener('resize', handleResize)
+    window.visualViewport?.removeEventListener('scroll', handleResize)
+    document.removeEventListener('fullscreenchange', syncFullscreen)
 
     disconnectAll()
 })
 
 // 页面可见性变化时自动重连
 function handleVisibilityChange() {
-    if (document.visibilityState === 'visible') {
+    if (viewActive && document.visibilityState === 'visible') {
         // 用户回来了，自动重连断开的连接
         tabs.value.forEach(tab => {
             if (tab.status === 'disconnected' || tab.status === 'error') {
@@ -1182,7 +1116,7 @@ function handleVisibilityChange() {
 <template>
   <div class="terminal-page kawaii-page space-y-6 animate-fade-in">
     <!-- 页面头部 -->
-    <header class="flex flex-col gap-4 border-b border-themed pb-5 sm:flex-row sm:items-end sm:justify-between">
+    <header :class="{ 'session-heading': activeTab }" class="flex flex-col gap-4 border-b border-themed pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div class="min-w-0">
         <h1 class="text-2xl font-semibold tracking-tight text-themed">{{ t('nav.terminal') }}</h1>
         <p class="mt-1.5 text-sm text-themed-muted">{{ t('terminalPage.description') }}</p>
@@ -1211,7 +1145,7 @@ function handleVisibilityChange() {
       </div>
     </header>
 
-    <div v-if="sourceInstanceId && activeTab" class="flex items-center justify-between gap-3 rounded-lg border border-themed bg-themed-surface px-3 py-2 text-sm">
+    <div v-if="sourceInstanceId && activeTab" class="terminal-source flex items-center justify-between gap-3 rounded-lg border border-themed bg-themed-surface px-3 py-2 text-sm">
       <span class="truncate text-themed-muted">{{ activeTab.instanceName }}</span>
       <button class="btn-secondary btn-sm shrink-0" @click="router.push(instanceDetailPath(sourceInstanceId))">
         {{ t('common.back', 'Back') }}
@@ -1219,23 +1153,23 @@ function handleVisibilityChange() {
     </div>
 
     <!-- 终端窗口 -->
-    <div class="overflow-hidden rounded-xl border border-themed shadow-sm">
+    <div class="terminal-shell overflow-hidden rounded-xl border border-themed shadow-sm">
       <!-- 工具栏（有标签时才显示） -->
       <div
         v-if="tabs.length > 0"
-        class="flex items-center justify-between gap-2 border-b border-themed bg-themed-surface px-2 py-1.5 sm:px-3"
+        class="terminal-tools flex items-center justify-between gap-2 border-b border-themed bg-themed-surface px-2 py-1.5 sm:px-3"
       >
         <!-- 左侧：标签栏 -->
-        <div class="flex flex-1 flex-wrap items-center gap-1 min-w-0">
-          <button
+        <div class="flex flex-1 items-center gap-1 min-w-0 overflow-x-auto">
+          <div
             v-for="tab in tabs"
             :key="tab.id"
             class="group flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors"
             :class="activeTabId === tab.id
               ? 'bg-themed-hover text-themed shadow-sm'
               : 'text-themed-muted hover:bg-themed-hover hover:text-themed'"
-            @click="switchTab(tab.id)"
           >
+            <button type="button" :aria-pressed="activeTabId === tab.id" class="inline-flex items-center gap-1.5" @click="switchTab(tab.id)">
             <!-- 状态指示点 -->
             <span
               class="h-1.5 w-1.5 flex-shrink-0 rounded-full"
@@ -1247,16 +1181,17 @@ function handleVisibilityChange() {
               }"
             />
             <span class="max-w-[120px] truncate font-mono">{{ tab.label }}</span>
+            </button>
             <!-- 关闭按钮 -->
             <button
-              class="ml-1 rounded p-0.5 text-themed-muted opacity-0 transition-opacity hover:bg-themed-secondary hover:text-themed group-hover:opacity-100"
+              :aria-label="t('common.close') + ' ' + tab.label" class="ml-1 rounded p-1.5 text-themed-muted hover:bg-themed-secondary hover:text-themed"
               @click.stop="closeTab(tab.id)"
             >
               <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
-          </button>
+          </div>
 
           <!-- 新建标签按钮（工具栏内） -->
           <button
@@ -1354,11 +1289,16 @@ function handleVisibilityChange() {
         </div>
       </div>
 
+      <TerminalSessionBar v-if="activeTab" ref="sessionBar" :tab="activeTab"
+        :target="`${activeTab.instanceName} #${activeTab.instanceId}`" :status-text="statusText"
+        :accessory="showAccessory" @toggle="toggleAccessory">
+        <button v-if="documentFullscreenSupported" type="button" class="min-h-11" @click="toggleFullscreen">{{ t(isFullscreen ? 'terminal.exitFullscreen' : 'terminal.fullscreen') }}</button>
+      </TerminalSessionBar>
       <!-- 终端区域 -->
       <div
         ref="terminalAreaRef"
         class="terminal-area group/terminal-workspace relative flex overflow-hidden"
-        :style="terminalMaxHeight === undefined ? undefined : { maxHeight: `${terminalMaxHeight}px`, minHeight: '0' }"
+        :style="terminalMaxHeight === undefined ? undefined : { height: `${terminalMaxHeight}px` }"
       >
         <div class="relative min-w-0 flex-1 overflow-hidden">
           <!-- 空状态 -->
@@ -1395,13 +1335,13 @@ function handleVisibilityChange() {
           <Transition name="fade">
             <div
               v-if="showSearch"
-              class="absolute top-3 right-3 z-10 flex items-center gap-1.5 px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-lg shadow-xl"
+              class="absolute top-3 right-3 max-w-[94%] z-10 flex items-center gap-1.5 px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-lg shadow-xl"
             >
               <input
                 ref="searchInputRef"
                 v-model="searchText"
                 type="text"
-                class="w-44 px-2 py-1 text-sm bg-neutral-800 border border-neutral-600 rounded text-white placeholder-neutral-500 focus:border-neutral-400 focus:outline-none"
+                class="w-44 min-w-0 px-2 py-1 text-sm bg-neutral-800 border border-neutral-600 rounded text-white placeholder-neutral-500 focus:border-neutral-400 focus:outline-none"
                 :placeholder="t('terminal.searchPlaceholder')"
                 @keydown.enter.exact="handleSearch"
                 @keydown.shift.enter.exact="handleSearchPrevious"
@@ -1426,6 +1366,8 @@ function handleVisibilityChange() {
             :ref="(el) => setContainerRef(tab.id, el as HTMLElement)"
             class="terminal-container bg-[#0a0a0a]"
             :class="activeTabId === tab.id ? 'visible' : 'invisible absolute'"
+            @paste.capture.stop.prevent="pasteIntoTab($event, tab.id)"
+            @keydown.capture="accessoryBar?.handleKeyPress($event)"
             @contextmenu="handleContextMenu"
             @touchstart="handleTouchStart"
             @touchmove="handleTouchMove"
@@ -1533,10 +1475,10 @@ function handleVisibilityChange() {
 
       <!-- 移动端快捷工具栏 -->
       <TerminalAccessoryBar
-        v-if="isMobileDevice && tabs.length > 0"
+        v-if="showAccessory && tabs.length > 0" ref="accessoryBar" :key="activeTabId"
         :connected="activeTab?.status === 'connected'"
         @send="handleAccessorySend"
-        @paste="handleAccessoryPaste"
+        @paste="handlePaste"
         @hide-keyboard="handleHideKeyboard"
         @saved-commands="showSavedCommandsMobile = true"
       />
@@ -2024,21 +1966,20 @@ function handleVisibilityChange() {
   }
 }
 
-.terminal-area {
-  background-color: #0a0a0a;
-  /* 移动端使用较小的高度，避免超出可视区域 */
-  height: calc(100vh - 200px);
-  height: calc(100dvh - 200px);
-  min-height: 300px;
+.terminal-area { background-color: #0a0a0a; height: 50dvh; min-height: 0; }
+.terminal-shell { container-type: inline-size; }
+.terminal-shell:fullscreen { width: 100%; height: 100%; border-radius: 0; }
+@container (max-width: 52rem) {
+  .terminal-tools > div:last-child > span, .terminal-tools > div:last-child > select { display: none; }
 }
-
-/* 桌面端使用更大的高度 */
-@media (min-width: 640px) {
-  .terminal-area {
-    height: calc(100vh - 280px);
-    height: calc(100dvh - 280px);
-    min-height: 400px;
-  }
+@media (max-height: 640px), (max-width: 640px) {
+  .terminal-page > .session-heading { display: none; }
+  .terminal-page > .terminal-shell, .terminal-page > .terminal-source { margin-block: 0; }
+  .terminal-page > .terminal-source { padding-block: 0; }
+  .terminal-tools { padding-block: 0; }
+}
+@media (max-height: 500px) {
+  .terminal-page > .terminal-source { display: none; }
 }
 
 .terminal-container {
