@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
 import { useToast } from '@/stores/toast'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import { formatMoney } from '@/utils/formatters'
+import { translateError } from '@/utils/errorHandler'
 
 const props = withDefaults(defineProps<{
   embedded?: boolean
@@ -11,12 +13,16 @@ const props = withDefaults(defineProps<{
   embedded: false
 })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toast = useToast()
 
 // 支付渠道列表
-const providers = ref<any[]>([])
+type Provider = Awaited<ReturnType<typeof api.admin.getPaymentProviders>>['providers'][number]
+const providers = ref<Provider[]>([])
 const loading = ref(true)
+const loadError = ref('')
+const statusLoading = ref(false)
+let loadId = 0
 
 // 编辑/创建弹窗
 const showModal = ref(false)
@@ -82,7 +88,7 @@ function setYipayMethodFeePercent(method: string, value: string | number) {
   }
 }
 
-function getProviderMethodFeePercent(provider: any, method: string): number {
+function getProviderMethodFeePercent(provider: Provider, method: string): number {
   const methodFees = getConfigMethodFees(provider.config || {})
   const feeRate = methodFees[method]?.feeRate !== undefined
     ? Number(methodFees[method]?.feeRate || 0)
@@ -90,7 +96,7 @@ function getProviderMethodFeePercent(provider: any, method: string): number {
   return Number.isFinite(feeRate) ? feeRate * 100 : 0
 }
 
-function getProviderMethodSummary(provider: any): string {
+function getProviderMethodSummary(provider: Provider): string {
   const methods = provider.methods || []
   if (provider.type !== 'yipay' || methods.length === 0) {
     return methods.join(', ') || '-'
@@ -117,23 +123,16 @@ function getSecretHint(key: string, fallback: string): string {
   return `${configuredHint}${fallback}`.trim()
 }
 
-// 支付渠道类型选项
-const providerTypes = computed(() => [
-  { value: 'yipay', label: t('admin.paymentProviders.providerTypes.yipay') },
-  { value: 'heleket', label: t('admin.paymentProviders.providerTypes.heleket') },
-  { value: 'antom', label: t('admin.paymentProviders.providerTypes.antom') },
-  { value: 'stripe', label: t('admin.paymentProviders.providerTypes.stripe') },
-  { value: 'alipay_direct', label: t('admin.paymentProviders.providerTypes.alipayDirect') },
-  { value: 'wechat_direct', label: t('admin.paymentProviders.providerTypes.wechatDirect') },
-  { value: 'manual', label: t('admin.paymentProviders.providerTypes.manual') }
-].map(option => {
-  const implemented = IMPLEMENTED_PROVIDER_TYPES.has(option.value)
-  return {
-    ...option,
-    disabled: !implemented,
-    label: implemented ? option.label : `${option.label} (${t('admin.paymentProviders.notImplemented')})`
-  }
-}))
+// Only implemented types are available for new providers. Preserve labels and
+// the existing configuration form when maintaining a legacy record.
+const providerTypes = computed(() => Array.from(IMPLEMENTED_PROVIDER_TYPES, value => ({
+  value, label: t(`admin.paymentProviders.providerTypes.${value}`)
+})))
+const legacyLabels = computed(() => new Map([
+  ['stripe', t('admin.paymentProviders.providerTypes.stripe')],
+  ['alipay_direct', t('admin.paymentProviders.providerTypes.alipayDirect')],
+  ['wechat_direct', t('admin.paymentProviders.providerTypes.wechatDirect')]
+]))
 
 // 状态选项
 const statusOptions = computed(() => [
@@ -144,7 +143,7 @@ const statusOptions = computed(() => [
 
 // 删除确认弹窗
 const showDeleteModal = ref(false)
-const deleteTarget = ref<any>(null)
+const deleteTarget = ref<Provider | null>(null)
 const deleteLoading = ref(false)
 
 onMounted(() => {
@@ -152,14 +151,16 @@ onMounted(() => {
 })
 
 async function loadProviders() {
+  const current = ++loadId
   loading.value = true
+  loadError.value = ''
   try {
     const res = await api.admin.getPaymentProviders()
-    providers.value = res.providers || []
-  } catch (err: any) {
-    toast.error(t('admin.paymentProviders.loadFailed') + ': ' + err.message)
+    if (current === loadId) providers.value = res.providers || []
+  } catch (err) {
+    if (current === loadId) loadError.value = translateError(err)
   } finally {
-    loading.value = false
+    if (current === loadId) loading.value = false
   }
 }
 
@@ -279,7 +280,7 @@ function openCreateModal() {
   showModal.value = true
 }
 
-function openEditModal(provider: any) {
+function openEditModal(provider: Provider) {
   isEditing.value = true
   // 确保 config 字段有默认值
   const version = provider.config?.version || 'v2'
@@ -291,7 +292,7 @@ function openEditModal(provider: any) {
     name: provider.name,
     type: provider.type,
     config: mergedConfig,
-    methods: provider.methods?.length ? provider.methods : getDefaultMethods(provider.type),
+    methods: provider.methods?.length ? [...provider.methods] : getDefaultMethods(provider.type),
     minAmount: provider.minAmount,
     maxAmount: provider.maxAmount,
     feeRate: provider.feeRate * 100, // 转换为百分比显示
@@ -330,7 +331,20 @@ function buildConfigForSave(productName: string): Record<string, unknown> {
   }
 }
 
+function closeProviderModal() {
+  if (modalLoading.value) return
+  showModal.value = false
+  formData.value.config = {}
+}
+
+function closeDeleteModal() {
+  if (deleteLoading.value) return
+  showDeleteModal.value = false
+  deleteTarget.value = null
+}
+
 async function saveProvider() {
+  if (modalLoading.value || (!isEditing.value && !IMPLEMENTED_PROVIDER_TYPES.has(formData.value.type))) return
   if (!formData.value.name.trim()) {
     toast.error(t('admin.paymentProviders.nameRequired'))
     return
@@ -366,6 +380,7 @@ async function saveProvider() {
     }
     
     showModal.value = false
+    formData.value.config = {}
     await loadProviders()
   } catch (err: any) {
     toast.error((isEditing.value ? t('admin.paymentProviders.updateFailed') : t('admin.paymentProviders.createFailed')) + ': ' + err.message)
@@ -374,17 +389,24 @@ async function saveProvider() {
   }
 }
 
-async function updateStatus(provider: any, newStatus: string) {
+async function updateStatus(provider: Provider, event: Event) {
+  const select = event.target as HTMLSelectElement
+  const newStatus = select.value
+  select.value = provider.status
+  if (statusLoading.value || (newStatus !== 'disabled' && !IMPLEMENTED_PROVIDER_TYPES.has(provider.type))) return
+  statusLoading.value = true
   try {
     await api.admin.updatePaymentProviderStatus(provider.id, newStatus)
     toast.success(t('admin.paymentProviders.statusUpdateSuccess'))
     await loadProviders()
-  } catch (err: any) {
-    toast.error(t('admin.paymentProviders.statusUpdateFailed') + ': ' + err.message)
+  } catch (err) {
+    toast.error(t('admin.paymentProviders.statusUpdateFailed') + ' ' + translateError(err))
+  } finally {
+    statusLoading.value = false
   }
 }
 
-function confirmDelete(provider: any) {
+function confirmDelete(provider: Provider) {
   deleteTarget.value = provider
   showDeleteModal.value = true
 }
@@ -407,7 +429,7 @@ async function deleteProvider() {
 }
 
 function getTypeName(type: string): string {
-  return providerTypes.value.find(t => t.value === type)?.label || type
+  return providerTypes.value.find(option => option.value === type)?.label || legacyLabels.value.get(type) || type
 }
 
 function getStatusInfo(status: string) {
@@ -442,6 +464,10 @@ function togglePaymentMethod(method: string) {
 
     <!-- 加载中 -->
     <SkeletonLoader v-if="loading" :count="3" />
+    <div v-else-if="loadError" class="card flex flex-wrap items-center gap-3 p-4" role="alert">
+      <p class="text-sm text-rose-600 dark:text-rose-400">{{ t('admin.paymentProviders.loadFailed') }} {{ loadError }}</p>
+      <button class="btn btn-secondary btn-sm" @click="loadProviders">{{ t('common.retry') }}</button>
+    </div>
 
     <!-- 支付渠道列表 -->
     <div v-else-if="providers.length > 0" class="space-y-4">
@@ -459,15 +485,16 @@ function togglePaymentMethod(method: string) {
               </span>
               <span class="badge badge-info">{{ getTypeName(provider.type) }}</span>
             </div>
+            <p v-if="!IMPLEMENTED_PROVIDER_TYPES.has(provider.type)" class="mt-2 text-xs text-amber-700 dark:text-amber-400">{{ t('cardCenter.legacyProvider') }}</p>
             
             <div class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-4">
               <div>
                 <div class="text-2xs uppercase tracking-wide text-themed-muted">{{ $t('admin.paymentProviders.minAmount') }}</div>
-                <div class="mt-0.5 text-sm text-themed tabular-nums">¥{{ provider.minAmount }}</div>
+                <div class="mt-0.5 text-sm text-themed tabular-nums">¥{{ formatMoney(provider.minAmount, locale) }}</div>
               </div>
               <div>
                 <div class="text-2xs uppercase tracking-wide text-themed-muted">{{ $t('admin.paymentProviders.maxAmount') }}</div>
-                <div class="mt-0.5 text-sm text-themed tabular-nums">{{ provider.maxAmount ? `¥${provider.maxAmount}` : $t('common.unlimited') }}</div>
+                <div class="mt-0.5 text-sm text-themed tabular-nums">{{ provider.maxAmount ? `¥${formatMoney(provider.maxAmount, locale)}` : $t('common.unlimited') }}</div>
               </div>
               <div>
                 <div class="text-2xs uppercase tracking-wide text-themed-muted">{{ $t('admin.paymentProviders.feeRate') }}</div>
@@ -475,7 +502,7 @@ function togglePaymentMethod(method: string) {
               </div>
               <div>
                 <div class="text-2xs uppercase tracking-wide text-themed-muted">{{ $t('admin.paymentProviders.feeFixed') }}</div>
-                <div class="mt-0.5 text-sm text-themed tabular-nums">¥{{ provider.feeFixed }}</div>
+                <div class="mt-0.5 text-sm text-themed tabular-nums">¥{{ formatMoney(provider.feeFixed, locale) }}</div>
               </div>
             </div>
 
@@ -489,21 +516,26 @@ function togglePaymentMethod(method: string) {
             <!-- 状态切换 -->
             <select
               :value="provider.status"
-              class="input input-sm w-24"
-              @change="(e) => updateStatus(provider, (e.target as HTMLSelectElement).value)"
+              class="input input-sm w-32"
+              :aria-label="provider.name + ' ' + t('admin.paymentProviders.status')"
+              :disabled="statusLoading || (!IMPLEMENTED_PROVIDER_TYPES.has(provider.type) && provider.status === 'disabled')"
+              @change="updateStatus(provider, $event)"
             >
-              <option v-for="opt in statusOptions" :key="opt.value" :value="opt.value">
+              <option v-for="opt in statusOptions" :key="opt.value" :value="opt.value"
+                :disabled="opt.value !== 'disabled' && !IMPLEMENTED_PROVIDER_TYPES.has(provider.type)">
                 {{ opt.label }}
               </option>
             </select>
             
-            <button class="btn btn-sm btn-ghost" @click="openEditModal(provider)">
+            <button class="btn btn-sm btn-ghost" :aria-label="t('admin.paymentProviders.edit') + ' ' + provider.name"
+              :disabled="statusLoading || (!IMPLEMENTED_PROVIDER_TYPES.has(provider.type) && (provider.status === 'active' || !legacyLabels.has(provider.type)))"
+              @click="openEditModal(provider)">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
             </button>
             
-            <button class="btn btn-sm btn-ghost text-rose-600 dark:text-rose-400" @click="confirmDelete(provider)">
+            <button class="btn btn-sm btn-ghost text-rose-600 dark:text-rose-400" :aria-label="t('admin.paymentProviders.delete') + ' ' + provider.name" :disabled="statusLoading" @click="confirmDelete(provider)">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
@@ -528,13 +560,13 @@ function togglePaymentMethod(method: string) {
 
     <!-- 创建/编辑弹窗 -->
     <Teleport to="body">
-      <div v-if="showModal" class="modal-overlay" @click.self="showModal = false">
-        <div class="modal-content max-w-2xl">
+      <div v-if="showModal" class="modal-overlay" @click.self="closeProviderModal">
+        <div v-dialog-focus class="modal-content max-w-2xl" aria-labelledby="provider-title" @keydown.esc.stop="closeProviderModal">
           <div class="modal-header">
-            <h3 class="modal-title">
+            <h3 id="provider-title" class="modal-title">
               {{ isEditing ? $t('admin.paymentProviders.edit') : $t('admin.paymentProviders.add') }}
             </h3>
-            <button class="btn btn-ghost btn-sm" @click="showModal = false">
+            <button class="btn btn-ghost btn-sm" :aria-label="t('common.close')" :disabled="modalLoading" @click="closeProviderModal">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -543,25 +575,27 @@ function togglePaymentMethod(method: string) {
           
           <div class="modal-body space-y-4">
             <div>
-              <label class="label">{{ $t('admin.paymentProviders.name') }} *</label>
-              <input v-model="formData.name" type="text" class="input w-full" :placeholder="$t('admin.paymentProviders.namePlaceholder')" />
+              <label class="label" for="provider-name">{{ $t('admin.paymentProviders.name') }} *</label>
+              <input id="provider-name" autofocus v-model="formData.name" type="text" class="input w-full" :placeholder="$t('admin.paymentProviders.namePlaceholder')" />
             </div>
             
             <div>
-              <label class="label">{{ $t('admin.paymentProviders.type') }}</label>
-              <select v-model="formData.type" class="input w-full" :disabled="isEditing" @change="handleProviderTypeChange(formData.type)">
-                <option v-for="opt in providerTypes" :key="opt.value" :value="opt.value" :disabled="opt.disabled">
+              <label class="label" for="provider-type">{{ $t('admin.paymentProviders.type') }}</label>
+              <select id="provider-type" v-model="formData.type" class="input w-full" :disabled="isEditing" @change="handleProviderTypeChange(formData.type)">
+                <option v-if="isEditing && !IMPLEMENTED_PROVIDER_TYPES.has(formData.type)" :value="formData.type">{{ getTypeName(formData.type) }}</option>
+                <option v-for="opt in providerTypes" :key="opt.value" :value="opt.value">
                   {{ opt.label }}
                 </option>
               </select>
             </div>
             
+            <p v-if="isEditing && !IMPLEMENTED_PROVIDER_TYPES.has(formData.type)" class="text-sm text-amber-700 dark:text-amber-400">{{ t('cardCenter.legacyProvider') }}</p>
             <!-- 易支付配置 -->
             <template v-if="formData.type === 'yipay'">
               <!-- 版本选择 -->
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.sdkVersion') }} *</label>
-                <select 
+                <label class="label" for="provider-version">{{ $t('admin.paymentProviders.config.sdkVersion') }} *</label>
+                <select id="provider-version"
                   v-model="(formData.config as any).version" 
                   class="input w-full"
                   @change="handleYipayVersionChange(($event.target as HTMLSelectElement).value)"
@@ -578,13 +612,13 @@ function togglePaymentMethod(method: string) {
               </div>
 
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.apiurl') }} *</label>
-                <input v-model="(formData.config as any).apiurl" type="text" class="input w-full" :placeholder="$t('admin.paymentProviders.config.yipayApiUrlPlaceholder')" />
+                <label class="label" for="provider-apiurl">{{ $t('admin.paymentProviders.config.apiurl') }} *</label>
+                <input id="provider-apiurl" v-model="(formData.config as any).apiurl" type="text" class="input w-full" :placeholder="$t('admin.paymentProviders.config.yipayApiUrlPlaceholder')" />
                 <p class="text-xs text-themed-muted mt-1">{{ $t('admin.paymentProviders.config.yipayApiUrlHint') }}</p>
               </div>
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.pid') }} *</label>
-                <input v-model="(formData.config as any).pid" type="text" class="input w-full" :placeholder="$t('admin.paymentProviders.config.yipayPidPlaceholder')" />
+                <label class="label" for="provider-pid">{{ $t('admin.paymentProviders.config.pid') }} *</label>
+                <input id="provider-pid" v-model="(formData.config as any).pid" type="text" class="input w-full" :placeholder="$t('admin.paymentProviders.config.yipayPidPlaceholder')" />
               </div>
               <div>
                 <label class="label" for="yipay-product-name">{{ $t('admin.paymentProviders.config.yipayProductName') }}</label>
@@ -602,8 +636,8 @@ function togglePaymentMethod(method: string) {
               <!-- V1 版本: MD5密钥 -->
               <template v-if="(formData.config as any).version === 'v1'">
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.key') }} *</label>
-                  <input v-model="(formData.config as any).key" type="password" class="input w-full font-mono" :placeholder="getSecretPlaceholder('key', $t('admin.paymentProviders.config.yipayKeyPlaceholder'))" />
+                  <label class="label" for="provider-key">{{ $t('admin.paymentProviders.config.key') }} *</label>
+                  <input id="provider-key" v-model="(formData.config as any).key" type="password" class="input w-full font-mono" :placeholder="getSecretPlaceholder('key', $t('admin.paymentProviders.config.yipayKeyPlaceholder'))" />
                   <p class="text-xs text-themed-muted mt-1">{{ getSecretHint('key', $t('admin.paymentProviders.config.yipayKeyHint')) }}</p>
                 </div>
               </template>
@@ -611,13 +645,13 @@ function togglePaymentMethod(method: string) {
               <!-- V2 版本: RSA密钥对 -->
               <template v-else>
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.platformPublicKey') }} *</label>
-                  <textarea v-model="(formData.config as any).platform_public_key" class="input w-full h-24 resize-none font-mono text-xs" :placeholder="$t('admin.paymentProviders.config.platformPublicKeyPlaceholder')"></textarea>
+                  <label class="label" for="provider-platform_public_key">{{ $t('admin.paymentProviders.config.platformPublicKey') }} *</label>
+                  <textarea id="provider-platform_public_key" v-model="(formData.config as any).platform_public_key" class="input w-full h-24 resize-none font-mono text-xs" :placeholder="$t('admin.paymentProviders.config.platformPublicKeyPlaceholder')"></textarea>
                   <p class="text-xs text-themed-muted mt-1">{{ $t('admin.paymentProviders.config.platformPublicKeyHint') }}</p>
                 </div>
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.merchantPrivateKey') }} *</label>
-                  <textarea v-model="(formData.config as any).merchant_private_key" class="input w-full h-24 resize-none font-mono text-xs" :placeholder="getSecretPlaceholder('merchant_private_key', $t('admin.paymentProviders.config.merchantPrivateKeyPlaceholder'))"></textarea>
+                  <label class="label" for="provider-merchant_private_key">{{ $t('admin.paymentProviders.config.merchantPrivateKey') }} *</label>
+                  <textarea id="provider-merchant_private_key" v-model="(formData.config as any).merchant_private_key" class="input w-full h-24 resize-none font-mono text-xs" :placeholder="getSecretPlaceholder('merchant_private_key', $t('admin.paymentProviders.config.merchantPrivateKeyPlaceholder'))"></textarea>
                   <p class="text-xs text-themed-muted mt-1">{{ getSecretHint('merchant_private_key', $t('admin.paymentProviders.config.merchantPrivateKeyHint')) }}</p>
                 </div>
               </template>
@@ -644,6 +678,7 @@ function togglePaymentMethod(method: string) {
                       <div class="flex items-center gap-2 sm:w-44">
                         <span class="whitespace-nowrap text-xs text-themed-muted">{{ $t('admin.paymentProviders.feeRate') }}</span>
                         <input
+                          :aria-label="t('cardCenter.methodRate', { method: t(`wallet.paymentMethods.${method}`) })"
                           :value="getYipayMethodFeePercent(method)"
                           type="number"
                           class="input w-full font-mono tabular-nums"
@@ -666,27 +701,27 @@ function togglePaymentMethod(method: string) {
             <!-- Heleket 配置 -->
             <template v-else-if="formData.type === 'heleket'">
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.apiurl') }} *</label>
-                <input v-model="(formData.config as any).apiurl" type="text" class="input w-full" placeholder="https://api.heleket.com" />
+                <label class="label" for="provider-apiurl">{{ $t('admin.paymentProviders.config.apiurl') }} *</label>
+                <input id="provider-apiurl" v-model="(formData.config as any).apiurl" type="text" class="input w-full" placeholder="https://api.heleket.com" />
                 <p class="text-xs text-themed-muted mt-1">{{ $t('admin.paymentProviders.config.heleketApiUrlHint') }}</p>
               </div>
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.heleketMerchantUuid') }} *</label>
-                <input v-model="(formData.config as any).merchant_uuid" type="text" class="input w-full font-mono" :placeholder="$t('admin.paymentProviders.config.heleketMerchantUuid')" />
+                <label class="label" for="provider-merchant_uuid">{{ $t('admin.paymentProviders.config.heleketMerchantUuid') }} *</label>
+                <input id="provider-merchant_uuid" v-model="(formData.config as any).merchant_uuid" type="text" class="input w-full font-mono" :placeholder="$t('admin.paymentProviders.config.heleketMerchantUuid')" />
               </div>
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.heleketApiKey') }} *</label>
-                <input v-model="(formData.config as any).api_key" type="password" class="input w-full font-mono" :placeholder="getSecretPlaceholder('api_key', $t('admin.paymentProviders.config.heleketApiKey'))" />
+                <label class="label" for="provider-api_key">{{ $t('admin.paymentProviders.config.heleketApiKey') }} *</label>
+                <input id="provider-api_key" v-model="(formData.config as any).api_key" type="password" class="input w-full font-mono" :placeholder="getSecretPlaceholder('api_key', $t('admin.paymentProviders.config.heleketApiKey'))" />
                 <p class="text-xs text-themed-muted mt-1">{{ getSecretHint('api_key', '') }}</p>
               </div>
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.heleketInvoiceCurrency') }}</label>
-                <input v-model="(formData.config as any).currency" type="text" class="input w-full uppercase" placeholder="CNY" />
+                <label class="label" for="provider-currency">{{ $t('admin.paymentProviders.config.heleketInvoiceCurrency') }}</label>
+                <input id="provider-currency" v-model="(formData.config as any).currency" type="text" class="input w-full uppercase" placeholder="CNY" />
                 <p class="text-xs text-themed-muted mt-1">{{ $t('admin.paymentProviders.config.heleketCurrencyHint') }}</p>
               </div>
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.heleketLifetime') }}</label>
-                <input v-model.number="(formData.config as any).lifetime" type="number" class="input w-full" min="300" max="43200" step="1" placeholder="3600" />
+                <label class="label" for="provider-lifetime">{{ $t('admin.paymentProviders.config.heleketLifetime') }}</label>
+                <input id="provider-lifetime" v-model.number="(formData.config as any).lifetime" type="number" class="input w-full" min="300" max="43200" step="1" placeholder="3600" />
                 <p class="text-xs text-themed-muted mt-1">{{ $t('admin.paymentProviders.config.heleketLifetimeHint') }}</p>
               </div>
             </template>
@@ -695,71 +730,71 @@ function togglePaymentMethod(method: string) {
             <template v-else-if="formData.type === 'antom'">
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.antomEnvironment') }} *</label>
-                  <select v-model="(formData.config as any).environment" class="input w-full">
+                  <label class="label" for="provider-environment">{{ $t('admin.paymentProviders.config.antomEnvironment') }} *</label>
+                  <select id="provider-environment" v-model="(formData.config as any).environment" class="input w-full">
                     <option value="sandbox">{{ $t('admin.paymentProviders.config.antomSandbox') }}</option>
                     <option value="production">{{ $t('admin.paymentProviders.config.antomProduction') }}</option>
                   </select>
                 </div>
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.antomEndpoint') }} *</label>
-                  <select v-model="(formData.config as any).apiurl" class="input w-full">
-                    <option value="https://open-sea-global.alipay.com">Asia</option>
-                    <option value="https://open-na-global.alipay.com">North America</option>
-                    <option value="https://open.antglobal-us.com">US Merchant</option>
-                    <option value="https://open-de-global.alipay.com">Europe</option>
+                  <label class="label" for="provider-apiurl">{{ $t('admin.paymentProviders.config.antomEndpoint') }} *</label>
+                  <select id="provider-apiurl" v-model="(formData.config as any).apiurl" class="input w-full">
+                    <option value="https://open-sea-global.alipay.com">{{ t('cardCenter.asia') }}</option>
+                    <option value="https://open-na-global.alipay.com">{{ t('cardCenter.northAmerica') }}</option>
+                    <option value="https://open.antglobal-us.com">{{ t('cardCenter.usMerchant') }}</option>
+                    <option value="https://open-de-global.alipay.com">{{ t('cardCenter.europe') }}</option>
                   </select>
                 </div>
               </div>
               <p class="text-xs text-themed-muted">{{ $t('admin.paymentProviders.config.antomEnvironmentHint') }}</p>
 
               <div>
-                <label class="label">Client ID *</label>
-                <input v-model="(formData.config as any).clientId" type="text" class="input w-full font-mono" placeholder="SANDBOX_..." />
+                <label class="label" for="provider-clientId">{{ t('cardCenter.clientId') }} *</label>
+                <input id="provider-clientId" v-model="(formData.config as any).clientId" type="text" class="input w-full font-mono" placeholder="SANDBOX_..." />
               </div>
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.antomPublicKey') }} *</label>
-                <textarea v-model="(formData.config as any).antom_public_key" class="input h-28 w-full resize-none font-mono text-xs" :placeholder="$t('admin.paymentProviders.config.antomPublicKeyPlaceholder')"></textarea>
+                <label class="label" for="provider-antom_public_key">{{ $t('admin.paymentProviders.config.antomPublicKey') }} *</label>
+                <textarea id="provider-antom_public_key" v-model="(formData.config as any).antom_public_key" class="input h-28 w-full resize-none font-mono text-xs" :placeholder="$t('admin.paymentProviders.config.antomPublicKeyPlaceholder')"></textarea>
                 <p class="mt-1 text-xs text-themed-muted">{{ $t('admin.paymentProviders.config.antomPublicKeyHint') }}</p>
               </div>
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.merchantPrivateKey') }} *</label>
-                <textarea v-model="(formData.config as any).merchant_private_key" class="input h-28 w-full resize-none font-mono text-xs" :placeholder="getSecretPlaceholder('merchant_private_key', $t('admin.paymentProviders.config.merchantPrivateKeyPlaceholder'))"></textarea>
+                <label class="label" for="provider-merchant_private_key">{{ $t('admin.paymentProviders.config.merchantPrivateKey') }} *</label>
+                <textarea id="provider-merchant_private_key" v-model="(formData.config as any).merchant_private_key" class="input h-28 w-full resize-none font-mono text-xs" :placeholder="getSecretPlaceholder('merchant_private_key', $t('admin.paymentProviders.config.merchantPrivateKeyPlaceholder'))"></textarea>
                 <p class="mt-1 text-xs text-themed-muted">{{ getSecretHint('merchant_private_key', $t('admin.paymentProviders.config.antomPrivateKeyHint')) }}</p>
               </div>
 
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.antomCurrency') }} *</label>
-                  <input v-model="(formData.config as any).currency" type="text" class="input w-full uppercase" placeholder="USD" maxlength="3" />
+                  <label class="label" for="provider-currency">{{ $t('admin.paymentProviders.config.antomCurrency') }} *</label>
+                  <input id="provider-currency" v-model="(formData.config as any).currency" type="text" class="input w-full uppercase" placeholder="USD" maxlength="3" />
                 </div>
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.antomCurrencyRate') }} *</label>
-                  <input v-model.number="(formData.config as any).currencyRate" type="number" class="input w-full" min="0.000001" step="0.000001" />
+                  <label class="label" for="provider-currencyRate">{{ $t('admin.paymentProviders.config.antomCurrencyRate') }} *</label>
+                  <input id="provider-currencyRate" v-model.number="(formData.config as any).currencyRate" type="number" class="input w-full" min="0.000001" step="0.000001" />
                 </div>
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.antomCurrencyExponent') }} *</label>
-                  <input v-model.number="(formData.config as any).currencyExponent" type="number" class="input w-full" min="0" max="3" step="1" />
+                  <label class="label" for="provider-currencyExponent">{{ $t('admin.paymentProviders.config.antomCurrencyExponent') }} *</label>
+                  <input id="provider-currencyExponent" v-model.number="(formData.config as any).currencyExponent" type="number" class="input w-full" min="0" max="3" step="1" />
                 </div>
               </div>
               <p class="text-xs text-themed-muted">{{ $t('admin.paymentProviders.config.antomCurrencyHint') }}</p>
 
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.antomMerchantRegion') }}</label>
-                  <input v-model="(formData.config as any).merchantRegion" type="text" class="input w-full uppercase" placeholder="SG" maxlength="2" />
+                  <label class="label" for="provider-merchantRegion">{{ $t('admin.paymentProviders.config.antomMerchantRegion') }}</label>
+                  <input id="provider-merchantRegion" v-model="(formData.config as any).merchantRegion" type="text" class="input w-full uppercase" placeholder="SG" maxlength="2" />
                 </div>
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.antomSettlementCurrency') }}</label>
-                  <input v-model="(formData.config as any).settlementCurrency" type="text" class="input w-full uppercase" placeholder="USD" maxlength="3" />
+                  <label class="label" for="provider-settlementCurrency">{{ $t('admin.paymentProviders.config.antomSettlementCurrency') }}</label>
+                  <input id="provider-settlementCurrency" v-model="(formData.config as any).settlementCurrency" type="text" class="input w-full uppercase" placeholder="USD" maxlength="3" />
                 </div>
                 <div>
-                  <label class="label">Key Version</label>
-                  <input v-model.number="(formData.config as any).keyVersion" type="number" class="input w-full" min="0" max="999" step="1" />
+                  <label class="label" for="provider-keyVersion">{{ t('cardCenter.keyVersion') }}</label>
+                  <input id="provider-keyVersion" v-model.number="(formData.config as any).keyVersion" type="number" class="input w-full" min="0" max="999" step="1" />
                 </div>
                 <div>
-                  <label class="label">{{ $t('admin.paymentProviders.config.antomSessionExpiry') }}</label>
-                  <input v-model.number="(formData.config as any).sessionExpiryMinutes" type="number" class="input w-full" min="5" max="60" step="1" />
+                  <label class="label" for="provider-sessionExpiryMinutes">{{ $t('admin.paymentProviders.config.antomSessionExpiry') }}</label>
+                  <input id="provider-sessionExpiryMinutes" v-model.number="(formData.config as any).sessionExpiryMinutes" type="number" class="input w-full" min="5" max="60" step="1" />
                 </div>
               </div>
               <div class="rounded-lg bg-themed-secondary px-3 py-2 text-xs text-themed-muted">
@@ -770,32 +805,32 @@ function togglePaymentMethod(method: string) {
             <!-- Stripe 配置 -->
             <template v-else-if="formData.type === 'stripe'">
               <div>
-                <label class="label">Publishable Key *</label>
-                <input v-model="(formData.config as any).publishable_key" type="text" class="input w-full" placeholder="pk_live_..." />
+                <label class="label" for="provider-publishable_key">{{ t('cardCenter.publishableKey') }} *</label>
+                <input id="provider-publishable_key" v-model="(formData.config as any).publishable_key" type="text" class="input w-full" placeholder="pk_live_..." />
               </div>
               <div>
-                <label class="label">Secret Key *</label>
-                <input v-model="(formData.config as any).secret_key" type="password" class="input w-full" placeholder="sk_live_..." />
+                <label class="label" for="provider-secret_key">{{ t('cardCenter.secretKey') }} *</label>
+                <input id="provider-secret_key" v-model="(formData.config as any).secret_key" type="password" class="input w-full" :placeholder="getSecretPlaceholder('secret_key', 'sk_live_...')" />
               </div>
               <div>
-                <label class="label">Webhook Secret</label>
-                <input v-model="(formData.config as any).webhook_secret" type="password" class="input w-full" placeholder="whsec_..." />
+                <label class="label" for="provider-webhook_secret">{{ t('cardCenter.webhookSecret') }}</label>
+                <input id="provider-webhook_secret" v-model="(formData.config as any).webhook_secret" type="password" class="input w-full" :placeholder="getSecretPlaceholder('webhook_secret', 'whsec_...')" />
               </div>
             </template>
             
             <!-- 支付宝直连配置 -->
             <template v-else-if="formData.type === 'alipay_direct'">
               <div>
-                <label class="label">App ID *</label>
-                <input v-model="(formData.config as any).app_id" type="text" class="input w-full" />
+                <label class="label" for="provider-app_id">App ID *</label>
+                <input id="provider-app_id" v-model="(formData.config as any).app_id" type="text" class="input w-full" />
               </div>
               <div>
-                <label class="label">应用私钥 *</label>
-                <textarea v-model="(formData.config as any).private_key" class="input w-full h-24 resize-none font-mono text-xs"></textarea>
+                <label class="label" for="provider-private_key">{{ t('cardCenter.privateKey') }} *</label>
+                <textarea id="provider-private_key" v-model="(formData.config as any).private_key" :placeholder="getSecretPlaceholder('private_key', '')" class="input w-full h-24 resize-none font-mono text-xs"></textarea>
               </div>
               <div>
-                <label class="label">支付宝公钥 *</label>
-                <textarea v-model="(formData.config as any).public_key" class="input w-full h-24 resize-none font-mono text-xs"></textarea>
+                <label class="label" for="provider-public_key">{{ t('cardCenter.publicKey') }} *</label>
+                <textarea id="provider-public_key" v-model="(formData.config as any).public_key" class="input w-full h-24 resize-none font-mono text-xs"></textarea>
               </div>
             </template>
             
@@ -803,47 +838,47 @@ function togglePaymentMethod(method: string) {
             <template v-else-if="formData.type === 'wechat_direct'">
               <div class="grid grid-cols-2 gap-4">
                 <div>
-                  <label class="label">App ID *</label>
-                  <input v-model="(formData.config as any).app_id" type="text" class="input w-full" />
+                  <label class="label" for="provider-app_id">App ID *</label>
+                  <input id="provider-app_id" v-model="(formData.config as any).app_id" type="text" class="input w-full" />
                 </div>
                 <div>
-                  <label class="label">商户号 *</label>
-                  <input v-model="(formData.config as any).mch_id" type="text" class="input w-full" />
+                  <label class="label" for="provider-mch_id">{{ t('cardCenter.merchantId') }} *</label>
+                  <input id="provider-mch_id" v-model="(formData.config as any).mch_id" type="text" class="input w-full" />
                 </div>
               </div>
               <div>
-                <label class="label">API 密钥 *</label>
-                <input v-model="(formData.config as any).api_key" type="password" class="input w-full" />
+                <label class="label" for="provider-api_key">{{ t('cardCenter.apiKey') }} *</label>
+                <input id="provider-api_key" v-model="(formData.config as any).api_key" type="password" class="input w-full" :placeholder="getSecretPlaceholder('api_key', '')" />
               </div>
             </template>
             
             <!-- 人工充值配置 -->
             <template v-else-if="formData.type === 'manual'">
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.config.instructions') }}</label>
-                <textarea v-model="(formData.config as any).instructions" class="input w-full h-24 resize-none" :placeholder="$t('admin.paymentProviders.config.instructionsPlaceholder')"></textarea>
+                <label class="label" for="provider-instructions">{{ $t('admin.paymentProviders.config.instructions') }}</label>
+                <textarea id="provider-instructions" v-model="(formData.config as any).instructions" class="input w-full h-24 resize-none" :placeholder="$t('admin.paymentProviders.config.instructionsPlaceholder')"></textarea>
               </div>
             </template>
             
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.minAmount') }}</label>
-                <input v-model.number="formData.minAmount" type="number" class="input w-full font-mono tabular-nums" min="0" step="0.01" />
+                <label class="label" for="provider-minAmount">{{ $t('admin.paymentProviders.minAmount') }}</label>
+                <input id="provider-minAmount" v-model.number="formData.minAmount" type="number" class="input w-full font-mono tabular-nums" min="0" step="0.01" />
               </div>
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.maxAmount') }}</label>
-                <input v-model.number="formData.maxAmount" type="number" class="input w-full font-mono tabular-nums" min="0" step="0.01" :placeholder="$t('common.unlimited')" />
+                <label class="label" for="provider-maxAmount">{{ $t('admin.paymentProviders.maxAmount') }}</label>
+                <input id="provider-maxAmount" v-model.number="formData.maxAmount" type="number" class="input w-full font-mono tabular-nums" min="0" step="0.01" :placeholder="$t('common.unlimited')" />
               </div>
             </div>
             
             <div v-if="formData.type !== 'yipay'" class="grid grid-cols-2 gap-4">
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.feeRate') }} (%)</label>
-                <input v-model.number="formData.feeRate" type="number" class="input w-full font-mono tabular-nums" min="0" max="100" step="0.01" />
+                <label class="label" for="provider-feeRate">{{ $t('admin.paymentProviders.feeRate') }} (%)</label>
+                <input id="provider-feeRate" v-model.number="formData.feeRate" type="number" class="input w-full font-mono tabular-nums" min="0" max="100" step="0.01" />
               </div>
               <div>
-                <label class="label">{{ $t('admin.paymentProviders.feeFixed') }}</label>
-                <input v-model.number="formData.feeFixed" type="number" class="input w-full font-mono tabular-nums" min="0" step="0.01" />
+                <label class="label" for="provider-feeFixed">{{ $t('admin.paymentProviders.feeFixed') }}</label>
+                <input id="provider-feeFixed" v-model.number="formData.feeFixed" type="number" class="input w-full font-mono tabular-nums" min="0" step="0.01" />
               </div>
             </div>
             <div v-else class="rounded-lg bg-themed-secondary px-3 py-2 text-xs text-themed-muted">
@@ -851,13 +886,13 @@ function togglePaymentMethod(method: string) {
             </div>
             
             <div>
-              <label class="label">{{ $t('admin.paymentProviders.sortOrder') }}</label>
-              <input v-model.number="formData.sortOrder" type="number" class="input w-full font-mono tabular-nums" min="0" />
+              <label class="label" for="provider-sortOrder">{{ $t('admin.paymentProviders.sortOrder') }}</label>
+              <input id="provider-sortOrder" v-model.number="formData.sortOrder" type="number" class="input w-full font-mono tabular-nums" min="0" />
             </div>
           </div>
           
           <div class="modal-footer">
-            <button class="btn btn-ghost" @click="showModal = false">{{ $t('common.cancel') }}</button>
+            <button class="btn btn-ghost" :disabled="modalLoading" @click="closeProviderModal">{{ $t('common.cancel') }}</button>
             <button class="btn btn-primary" :disabled="modalLoading" @click="saveProvider">
               {{ modalLoading ? $t('common.saving') : $t('common.save') }}
             </button>
@@ -868,18 +903,18 @@ function togglePaymentMethod(method: string) {
 
     <!-- 删除确认弹窗 -->
     <Teleport to="body">
-      <div v-if="showDeleteModal" class="modal-overlay" @click.self="showDeleteModal = false">
-        <div class="modal-content max-w-sm">
+      <div v-if="showDeleteModal" class="modal-overlay" @click.self="closeDeleteModal">
+        <div v-dialog-focus class="modal-content max-w-sm" aria-labelledby="provider-delete-title" aria-describedby="provider-delete-warning" @keydown.esc.stop="closeDeleteModal">
           <div class="modal-header">
-            <h3 class="modal-title text-rose-600 dark:text-rose-400">{{ $t('admin.paymentProviders.deleteConfirm') }}</h3>
+            <h3 id="provider-delete-title" class="modal-title text-rose-600 dark:text-rose-400">{{ $t('admin.paymentProviders.deleteConfirm') }}</h3>
           </div>
           <div class="modal-body">
-            <p class="text-themed-secondary">
+            <p id="provider-delete-warning" class="text-themed-secondary">
               {{ $t('admin.paymentProviders.deleteWarning', { name: deleteTarget?.name }) }}
             </p>
           </div>
           <div class="modal-footer">
-            <button class="btn btn-ghost" @click="showDeleteModal = false">{{ $t('common.cancel') }}</button>
+            <button class="btn btn-ghost" :disabled="deleteLoading" @click="closeDeleteModal">{{ $t('common.cancel') }}</button>
             <button class="btn btn-error" :disabled="deleteLoading" @click="deleteProvider">
               {{ deleteLoading ? $t('common.deleting') : $t('common.delete') }}
             </button>

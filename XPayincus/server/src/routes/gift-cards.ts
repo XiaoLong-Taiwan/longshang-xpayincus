@@ -56,6 +56,21 @@ function normalizeOptionalString(value: unknown, maxLength: number): string | un
   return trimmed
 }
 
+// Omitted/blank expiry means unlimited. Never silently use the API host's
+// local timezone, or promote a malformed expiry to an unlimited card.
+function parseGiftCardExpiry(value: unknown): Date | null | undefined {
+  if (value === undefined || value === null || value === '') return null
+  const raw = normalizeOptionalString(value, 64)
+  if (!raw || !/^\d{4}-\d\d-\d\dT[0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/.test(raw)) {
+    return undefined
+  }
+  const date = new Date(raw)
+  const day = raw.slice(0, 10)
+  if (!Number.isFinite(date.getTime()) || raw.slice(11, 13) > '23' ||
+      new Date(day).toISOString().slice(0, 10) !== day) return undefined
+  return date
+}
+
 function normalizeGiftCardCode(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
@@ -171,14 +186,9 @@ export default async function giftCardsRoutes(fastify: FastifyInstance) {
       return reply.code(400).send(apiError(ErrorCode.INVALID_PARAMS, 'Balance value cannot exceed face value'))
     }
 
-    const expiresAtRaw = normalizeOptionalString(body.expiresAt, 64)
-    let expiresAt: Date | null = null
-    if (expiresAtRaw) {
-      const d = new Date(expiresAtRaw)
-      if (Number.isNaN(d.getTime())) {
-        return reply.code(400).send(apiError(ErrorCode.INVALID_PARAMS, 'Invalid expiry date'))
-      }
-      expiresAt = d
+    const expiresAt = parseGiftCardExpiry(body.expiresAt)
+    if (expiresAt === undefined) {
+      return reply.code(400).send(apiError(ErrorCode.INVALID_PARAMS, 'Expiry must be an ISO date-time with a time zone'))
     }
 
     const remark = normalizeOptionalString(body.remark, 200)
@@ -246,14 +256,9 @@ export default async function giftCardsRoutes(fastify: FastifyInstance) {
       return reply.code(400).send(apiError(ErrorCode.INVALID_PARAMS, 'Gift card batch total face value is too large'))
     }
 
-    const expiresAtRaw = normalizeOptionalString(body.expiresAt, 64)
-    let expiresAt: Date | null = null
-    if (expiresAtRaw) {
-      const d = new Date(expiresAtRaw)
-      if (Number.isNaN(d.getTime())) {
-        return reply.code(400).send(apiError(ErrorCode.INVALID_PARAMS, 'Invalid expiry date'))
-      }
-      expiresAt = d
+    const expiresAt = parseGiftCardExpiry(body.expiresAt)
+    if (expiresAt === undefined) {
+      return reply.code(400).send(apiError(ErrorCode.INVALID_PARAMS, 'Expiry must be an ISO date-time with a time zone'))
     }
 
     const remark = normalizeOptionalString(body.remark, 200)
@@ -300,7 +305,7 @@ export default async function giftCardsRoutes(fastify: FastifyInstance) {
           page: { type: 'integer', minimum: 1, default: 1 },
           pageSize: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
           status: { type: 'string', enum: ['active', 'used', 'disabled', 'expired'] },
-          batchId: { type: 'string' },
+          batchId: { type: 'string', maxLength: 64, pattern: '^[^\\u0000-\\u001F\\u007F]*$' },
           revealCode: { type: 'boolean', default: false }
         }
       }

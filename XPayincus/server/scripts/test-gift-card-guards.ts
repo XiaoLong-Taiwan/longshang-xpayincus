@@ -262,5 +262,16 @@ assert(
   'gift card routes, client pages, API wrappers, nav entries, and guard script must be wired into the platform'
 )
 
+const list = read('client/src/composables/useGiftCardList.ts')
+assert.ok(
+  [adminView, userView].every(view => view.includes('useGiftCardList(') &&
+    view.includes('<ListPagination') && view.includes('@change="changePage"') &&
+    view.includes("t('common.retry')") && !view.includes('pageSize: 100')) &&
+    list.includes('if (current !== requestId) return') && list.includes('changePage(lastPage)') &&
+    adminView.includes('batchId: batchFilter.value') && adminView.includes('giftCardExpiryIso(form.value.expiresAt)') &&
+    userView.includes('formatMoney(data.activeValue)'),
+  'Both lists must paginate, ignore stale requests and support retries, batch filtering, zoned expiry and accurate totals'
+)
+
 console.log('gift card guard checks passed')
 await import('./test-gift-card-admin-routes.js')

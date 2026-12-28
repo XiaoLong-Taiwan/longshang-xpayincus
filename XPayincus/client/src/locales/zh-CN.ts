@@ -1,6 +1,8 @@
+import { zhCN as cardCenter } from './cardCenter'
 import { zhCN as orderCenter } from './orderCenter'
 export default {
     orderCenter,
+    cardCenter,
     listControls: { pagination: '分页', total: '共 {count} 条' },
     operations: {
         provisioningRetry: '重试交付', retrying: '正在重试…', retrySuccess: '交付重试已排队。', requestId: '请求 ID', provisioningRetryConfirm: '已核实实例与远端资源归属，确定继续此交付任务？已完成的建机与账务不会重新执行。',

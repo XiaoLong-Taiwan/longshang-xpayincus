@@ -1851,6 +1851,7 @@ export interface GiftCardRecord {
 
 export interface GiftCardListResponse {
   records: GiftCardRecord[]
+  activeValue?: number
   total: number
   page: number
   pageSize: number

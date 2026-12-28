@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import jwt from '@fastify/jwt'
 import rateLimit from '@fastify/rate-limit'
+import { giftCardExpiryIso } from '../../client/src/utils/giftCardExpiry.js'
 
 const savedEnvironment = {
   NODE_ENV: process.env.NODE_ENV,
@@ -15,14 +16,17 @@ delete process.env.XPAYINCUS_GIFT_CARD_ADMIN_IDS
 let databaseAllowlist: string | null = null
 const createdCards: Array<Record<string, unknown>> = []
 const logs: Array<Record<string, unknown>> = []
+function createCard(data: Record<string, unknown>) {
+  const card = { ...data, id: createdCards.length + 1, status: 'active', createdAt: new Date() }
+  createdCards.push(card)
+  return card
+}
+
 const fixture = {
   systemConfig: { findUnique: async () => ({ value: databaseAllowlist }) },
   giftCard: {
-    create: async ({ data }: { data: Record<string, unknown> }) => {
-      const card = { ...data, id: createdCards.length + 1, status: 'active', createdAt: new Date() }
-      createdCards.push(card)
-      return card
-    }
+    create: async ({ data }: { data: Record<string, unknown> }) => createCard(data),
+    createManyAndReturn: async ({ data }: { data: Record<string, unknown>[] }) => data.map(createCard).reverse()
   },
   log: { create: async ({ data }: { data: Record<string, unknown> }) => { logs.push(data) } },
   $transaction: async (operation: (tx: unknown) => Promise<unknown>) => operation(fixture),
@@ -117,6 +121,41 @@ try {
     assert.equal(response.statusCode, 400, response.body)
   }
   assert.equal(createdCards.length, cardsBeforeValidation)
+
+  const previousTZ = process.env.TZ
+  const expiryApp = await createApp()
+  try {
+    process.env.TZ = 'Asia/Taipei'
+    const expiresAt = giftCardExpiryIso('2031-08-23T13:45')
+    assert.equal(expiresAt, '2031-08-23T05:45:00.000Z')
+    assert.equal(giftCardExpiryIso(''), null)
+    assert.equal(giftCardExpiryIso('2031-02-29T13:45'), undefined)
+    process.env.TZ = 'America/New_York'
+    assert.equal(giftCardExpiryIso('2031-03-09T02:30'), undefined)
+    process.env.TZ = 'UTC'
+    for (const url of [generateUrl, batchUrl]) {
+      for (const value of [expiresAt, '2031-08-23T13:45:00+08:00']) {
+        const before = createdCards.length
+        const response = await expiryApp.inject({
+          method: 'POST', url, headers, payload: { faceValue: 1, count: 2, expiresAt: value }
+        })
+        assert.equal(response.statusCode, 201, response.body)
+        const result = createdCards.slice(before)
+        assert.equal(result.length, url === generateUrl ? 1 : 2)
+        assert.ok(result.every(card => (card.expiresAt as Date).toISOString() === expiresAt))
+      }
+      for (const value of ['2031-08-23T13:45', '2031-02-29T00:00:00Z', 'X'.repeat(65)]) {
+        const response = await expiryApp.inject({
+          method: 'POST', url, headers, payload: { faceValue: 1, count: 2, expiresAt: value }
+        })
+        assert.equal(response.statusCode, 400, response.body)
+      }
+    }
+  } finally {
+    if (previousTZ === undefined) delete process.env.TZ
+    else process.env.TZ = previousTZ
+    await expiryApp.close()
+  }
 
   const limitedApp = await createApp()
   try {

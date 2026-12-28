@@ -3,17 +3,20 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
 import { useToast } from '@/stores/toast'
-import type { GiftCardRecord, GiftCardStats, GiftCardStatus } from '@/types/api'
+import ListPagination from '@/components/ListPagination.vue'
+import { useGiftCardList } from '@/composables/useGiftCardList'
+import type { GiftCardRecord } from '@/types/api'
+import { giftCardExpiryIso } from '@/utils/giftCardExpiry'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const toast = useToast()
 
-const records = ref<GiftCardRecord[]>([])
-const stats = ref<GiftCardStats | null>(null)
-const loading = ref(false)
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const batchInput = ref('')
+const batchFilter = ref('')
+const changingStatus = ref(false)
 const saving = ref(false)
 const selectedIds = ref<Set<number>>(new Set())
-const statusFilter = ref<GiftCardStatus | ''>('')
 const revealCode = ref(false)
 const batchResult = ref<{ batchId: string; codes: GiftCardRecord[] } | null>(null)
 
@@ -26,60 +29,34 @@ const form = ref({
 })
 
 const selectedCount = computed(() => selectedIds.value.size)
-const statusOptions = computed<Array<{ value: GiftCardStatus | ''; label: string }>>(() => [
-  { value: '', label: t('giftCards.status.all') },
-  { value: 'active', label: t('giftCards.status.active') },
-  { value: 'used', label: t('giftCards.status.used') },
-  { value: 'disabled', label: t('giftCards.status.disabled') },
-  { value: 'expired', label: t('giftCards.status.expired') }
-])
+const {
+  data, records, page, pageSize, total, loading, loadError,
+  statusFilter, statusOptions, statusClass, statusLabel, formatMoney, formatDate,
+  reload: loadData, changePage
+} = useGiftCardList(async query => {
+  const [list, stats] = await Promise.all([
+    api.giftCards.list({ ...query, batchId: batchFilter.value || undefined, revealCode: revealCode.value }),
+    api.giftCards.stats()
+  ])
+  return { ...list, stats }
+}, () => selectedIds.value.clear())
+const stats = computed(() => data.value?.stats)
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat(locale.value, {
-    style: 'currency',
-    currency: 'CNY',
-    maximumFractionDigits: 2
-  }).format(value || 0)
+function applyBatch(value = batchInput.value) {
+  batchFilter.value = batchInput.value = value.trim()
+  return changePage(1)
 }
 
-function formatDate(value?: string | null): string {
-  if (!value) return t('giftCards.neverExpires')
-  return new Date(value).toLocaleString(locale.value)
+function resetFilters() {
+  statusFilter.value = ''
+  revealCode.value = false
+  return applyBatch('')
 }
 
-function statusLabel(status: GiftCardStatus): string {
-  return t(`giftCards.status.${status}`)
-}
-
-function statusClass(status: GiftCardStatus): string {
-  return {
-    active: 'text-green-600 dark:text-green-400',
-    used: 'text-themed-muted',
-    disabled: 'text-gray-400 dark:text-gray-500',
-    expired: 'text-rose-600 dark:text-rose-400'
-  }[status]
-}
-
-async function loadData(): Promise<void> {
-  loading.value = true
-  try {
-    const [listResponse, statsResponse] = await Promise.all([
-      api.giftCards.list({
-        page: 1,
-        pageSize: 100,
-        status: statusFilter.value || undefined,
-        revealCode: revealCode.value
-      }),
-      api.giftCards.stats()
-    ])
-    records.value = listResponse.records
-    stats.value = statsResponse
-    selectedIds.value = new Set()
-  } catch (err: any) {
-    toast.error(t('giftCardsAdmin.toast.loadFailed', { message: err?.message || String(err) }))
-  } finally {
-    loading.value = false
-  }
+function canChangeStatus(card: GiftCardRecord) {
+  return card.status === 'active' || (
+    card.status === 'disabled' && !card.owner && (!card.expiresAt || Date.parse(card.expiresAt) > Date.now())
+  )
 }
 
 async function createCards(): Promise<void> {
@@ -88,17 +65,24 @@ async function createCards(): Promise<void> {
   const balanceValue = form.value.balanceValue === null || form.value.balanceValue === undefined || form.value.balanceValue === ''
     ? undefined
     : Number(form.value.balanceValue)
-  if (!Number.isFinite(faceValue) || faceValue <= 0 || !Number.isSafeInteger(count) || count < 1) {
+  if (!Number.isFinite(faceValue) || faceValue <= 0 || faceValue > 10000 ||
+      !Number.isSafeInteger(count) || count < 1 || count > 500 || faceValue * count > 100000 ||
+      (balanceValue !== undefined && (!Number.isFinite(balanceValue) || balanceValue <= 0 || balanceValue > faceValue))) {
     toast.warning(t('giftCardsAdmin.toast.invalidCreateForm'))
     return
   }
 
+  const expiresAt = giftCardExpiryIso(form.value.expiresAt)
+  if (expiresAt === undefined || (expiresAt && Date.parse(expiresAt) <= Date.now())) {
+    toast.warning(t('cardCenter.invalidExpiry'))
+    return
+  }
   saving.value = true
   try {
     const payload = {
       faceValue,
       balanceValue,
-      expiresAt: form.value.expiresAt || null,
+      expiresAt,
       remark: form.value.remark.trim() || undefined
     }
     if (count === 1) {
@@ -110,7 +94,9 @@ async function createCards(): Promise<void> {
       batchResult.value = { batchId: response.batchId, codes: response.codes }
       toast.success(t('giftCardsAdmin.toast.batchCreated', { count: response.count }))
     }
-    await loadData()
+    statusFilter.value = ''
+    revealCode.value = false
+    await applyBatch(batchResult.value.batchId)
   } catch (err: any) {
     toast.error(t('giftCardsAdmin.toast.createFailed', { message: err?.message || String(err) }))
   } finally {
@@ -119,6 +105,8 @@ async function createCards(): Promise<void> {
 }
 
 async function updateCardStatus(card: GiftCardRecord): Promise<void> {
+  if (changingStatus.value) return
+  changingStatus.value = true
   try {
     if (card.status === 'disabled') {
       await api.giftCards.enable(card.id)
@@ -130,41 +118,55 @@ async function updateCardStatus(card: GiftCardRecord): Promise<void> {
     await loadData()
   } catch (err: any) {
     toast.error(t('giftCardsAdmin.toast.updateFailed', { message: err?.message || String(err) }))
+  } finally {
+    changingStatus.value = false
   }
 }
 
 async function deleteCard(card: GiftCardRecord): Promise<void> {
   if (!confirm(t('giftCardsAdmin.confirm.deleteOne', { code: card.codeMasked || card.code }))) return
+  if (changingStatus.value) return
+  changingStatus.value = true
   try {
     await api.giftCards.delete(card.id)
     toast.success(t('giftCardsAdmin.toast.deleted'))
     await loadData()
   } catch (err: any) {
     toast.error(t('giftCardsAdmin.toast.deleteFailed', { message: err?.message || String(err) }))
+  } finally {
+    changingStatus.value = false
   }
 }
 
 async function batchDisable(): Promise<void> {
   const ids = Array.from(selectedIds.value)
   if (ids.length === 0 || !confirm(t('giftCardsAdmin.confirm.disableSelected', { count: ids.length }))) return
+  if (changingStatus.value) return
+  changingStatus.value = true
   try {
     const response = await api.giftCards.batchDisable(ids)
     toast.success(t('giftCardsAdmin.toast.batchDisabled', { count: response.count }))
     await loadData()
   } catch (err: any) {
     toast.error(t('giftCardsAdmin.toast.batchDisableFailed', { message: err?.message || String(err) }))
+  } finally {
+    changingStatus.value = false
   }
 }
 
 async function batchDelete(): Promise<void> {
   const ids = Array.from(selectedIds.value)
   if (ids.length === 0 || !confirm(t('giftCardsAdmin.confirm.deleteSelected', { count: ids.length }))) return
+  if (changingStatus.value) return
+  changingStatus.value = true
   try {
     const response = await api.giftCards.batchDelete(ids)
     toast.success(t('giftCardsAdmin.toast.batchDeleted', { count: response.count }))
     await loadData()
   } catch (err: any) {
     toast.error(t('giftCardsAdmin.toast.batchDeleteFailed', { message: err?.message || String(err) }))
+  } finally {
+    changingStatus.value = false
   }
 }
 
@@ -176,8 +178,12 @@ function toggleSelected(id: number, checked: boolean): void {
 }
 
 async function copyCodes(codes: GiftCardRecord[]): Promise<void> {
-  await navigator.clipboard.writeText(codes.map(card => card.code).join('\n'))
-  toast.success(t('giftCards.toast.copied'))
+  try {
+    await navigator.clipboard.writeText(codes.map(card => card.code).join('\n'))
+    toast.success(t('giftCards.toast.copied'))
+  } catch {
+    toast.error(t('common.copyFailed'))
+  }
 }
 
 onMounted(loadData)
@@ -231,7 +237,7 @@ onMounted(loadData)
         </svg>
         <h2 class="text-base font-semibold text-themed">{{ t('giftCardsAdmin.generateTitle') }}</h2>
       </div>
-      <div class="grid gap-4 lg:grid-cols-6">
+      <form class="grid gap-4 lg:grid-cols-6" @submit.prevent="createCards">
         <label class="space-y-1.5">
           <span class="gc-field-label">{{ t('giftCardsAdmin.faceValueLabel') }}</span>
           <input v-model.number="form.faceValue" class="input" type="number" min="0.01" max="10000" step="0.01" :placeholder="t('giftCardsAdmin.faceValuePlaceholder')" />
@@ -246,18 +252,19 @@ onMounted(loadData)
         </label>
         <label class="space-y-1.5 lg:col-span-2">
           <span class="gc-field-label">{{ t('giftCardsAdmin.expiresAtLabel') }}</span>
-          <input v-model="form.expiresAt" class="input" type="datetime-local" />
+          <input v-model="form.expiresAt" class="input" type="datetime-local" aria-describedby="gift-card-zone" />
+          <span id="gift-card-zone" class="block text-xs text-themed-muted">{{ t('cardCenter.timeZone', { zone: timeZone }) }}</span>
         </label>
         <label class="space-y-1.5 lg:col-span-5">
           <span class="gc-field-label">{{ t('giftCardsAdmin.remarkLabel') }}</span>
           <input v-model="form.remark" class="input" maxlength="200" :placeholder="t('giftCards.remarkPlaceholder')" />
         </label>
         <div class="flex items-end">
-          <button class="btn btn-primary w-full" :disabled="saving" @click="createCards">
+          <button class="btn btn-primary w-full" :disabled="saving" type="submit">
             {{ saving ? t('giftCards.generating') : t('giftCards.generate') }}
           </button>
         </div>
-      </div>
+      </form>
     </section>
 
     <section v-if="batchResult" class="gc-result">
@@ -271,37 +278,55 @@ onMounted(loadData)
           </div>
           <div v-if="batchResult.batchId" class="mt-1 font-mono text-xs text-themed-muted">{{ t('giftCardsAdmin.batchId', { batchId: batchResult.batchId }) }}</div>
         </div>
-        <button class="btn btn-secondary btn-sm" @click="copyCodes(batchResult.codes)">{{ t('giftCardsAdmin.copyAll') }}</button>
+        <div class="flex flex-wrap gap-2">
+          <button v-if="batchResult.batchId" class="btn btn-ghost btn-sm" @click="applyBatch(batchResult.batchId)">{{ t('cardCenter.viewBatch') }}</button>
+          <button class="btn btn-secondary btn-sm" @click="copyCodes(batchResult.codes)">{{ t('giftCardsAdmin.copyAll') }}</button>
+          <button class="btn btn-ghost btn-sm" @click="batchResult = null">{{ t('giftCards.hideCode') }}</button>
+        </div>
       </div>
       <pre class="gc-code-block">{{ batchResult.codes.map(card => card.code).join('\n') }}</pre>
     </section>
 
     <section class="card overflow-hidden">
-      <div class="flex flex-col gap-3 border-b border-themed p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div class="flex flex-col gap-3 sm:flex-row">
-          <select v-model="statusFilter" class="input w-full sm:w-44" @change="loadData">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-themed p-4">
+        <div class="flex w-full flex-wrap items-center gap-3 lg:w-auto">
+          <select v-model="statusFilter" class="input w-full sm:w-44" :aria-label="t('giftCards.statusTitle')" @change="changePage(1)">
             <option v-for="item in statusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
           </select>
+          <form class="flex min-w-0 flex-wrap items-center gap-2" @submit.prevent="applyBatch()">
+            <input v-model="batchInput" type="search" class="input w-full sm:w-52" maxlength="64"
+              :placeholder="t('cardCenter.batch')" :aria-label="t('cardCenter.batch')" />
+            <button class="btn btn-sm btn-secondary" type="submit">{{ t('common.search') }}</button>
+            <button class="btn btn-sm btn-ghost" type="button" @click="resetFilters">{{ t('common.reset') }}</button>
+          </form>
           <label class="flex h-10 items-center gap-2 text-sm text-themed">
             <input v-model="revealCode" type="checkbox" class="h-4 w-4 rounded text-accent" @change="loadData" />
             {{ t('giftCardsAdmin.revealCode') }}
           </label>
         </div>
         <div class="flex gap-2">
-          <button class="btn btn-secondary btn-sm" :disabled="selectedCount === 0" @click="batchDisable">{{ t('giftCardsAdmin.batchDisable') }}</button>
-          <button class="btn btn-sm text-rose-600 hover:bg-rose-500/10 dark:text-rose-400" :disabled="selectedCount === 0" @click="batchDelete">{{ t('giftCardsAdmin.batchDelete') }}</button>
+          <button class="btn btn-secondary btn-sm" :disabled="changingStatus || selectedCount === 0" @click="batchDisable">{{ t('giftCardsAdmin.batchDisable') }}</button>
+          <button class="btn btn-sm text-rose-600 hover:bg-rose-500/10 dark:text-rose-400" :disabled="changingStatus || selectedCount === 0" @click="batchDelete">{{ t('giftCardsAdmin.batchDelete') }}</button>
         </div>
       </div>
 
-      <div class="space-y-3 p-4 lg:hidden">
+      <p v-if="batchFilter" class="break-all px-4 pt-3 font-mono text-xs text-themed-muted">{{ t('giftCardsAdmin.batchId', { batchId: batchFilter }) }}</p>
+      <p v-if="loading" role="status" class="py-8 text-center text-themed-muted">{{ t('giftCards.loading') }}</p>
+      <div v-else-if="loadError" role="alert" class="flex flex-wrap items-center justify-center gap-3 p-8">
+        <span class="text-sm text-rose-600 dark:text-rose-400">{{ t('giftCardsAdmin.toast.loadFailed', { message: loadError }) }}</span>
+        <button class="btn btn-sm btn-secondary" @click="loadData">{{ t('common.retry') }}</button>
+      </div>
+
+      <div v-if="!loading && !loadError" class="space-y-3 p-4 lg:hidden">
         <div v-for="card in records" :key="card.id" class="rounded-lg border border-themed bg-themed-surface p-4">
           <div class="flex items-start gap-3">
-            <input type="checkbox" class="mt-1 h-4 w-4 rounded text-accent" :checked="selectedIds.has(card.id)" @change="toggleSelected(card.id, ($event.target as HTMLInputElement).checked)" />
+            <input type="checkbox" class="mt-1 h-4 w-4 rounded text-accent" :aria-label="t('cardCenter.selectCard', { id: card.id })" :disabled="changingStatus || card.status === 'used'" :checked="selectedIds.has(card.id)" @change="toggleSelected(card.id, ($event.target as HTMLInputElement).checked)" />
             <div class="min-w-0 flex-1">
               <div class="flex items-start justify-between gap-3">
                 <code class="break-all font-mono text-xs text-themed">{{ card.code }}</code>
                 <span class="gc-pill shrink-0" :class="statusClass(card.status)"><span class="gc-dot"></span>{{ statusLabel(card.status) }}</span>
               </div>
+              <button v-if="card.batchId" class="mt-1 block break-all text-left font-mono text-xs text-themed-muted underline" @click="applyBatch(card.batchId)">{{ t('giftCardsAdmin.batchId', { batchId: card.batchId }) }}</button>
               <div class="mt-3 grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <div class="gc-cell-label">{{ t('giftCards.amount') }}</div>
@@ -319,18 +344,18 @@ onMounted(loadData)
                 <div>{{ t('giftCardsAdmin.usedBy', { user: card.usedBy?.username || '-' }) }}</div>
               </div>
               <div class="mt-4 flex flex-wrap gap-2">
-                <button v-if="card.status === 'active' || card.status === 'disabled'" class="btn btn-secondary btn-sm" @click="updateCardStatus(card)">
+                <button v-if="canChangeStatus(card)" :disabled="changingStatus" class="btn btn-secondary btn-sm" @click="updateCardStatus(card)">
                   {{ card.status === 'disabled' ? t('giftCardsAdmin.enable') : t('giftCardsAdmin.disable') }}
                 </button>
-                <button v-if="card.status !== 'used'" class="btn btn-danger btn-sm" @click="deleteCard(card)">{{ t('giftCardsAdmin.delete') }}</button>
+                <button v-if="card.status !== 'used'" :disabled="changingStatus" class="btn btn-danger btn-sm" @click="deleteCard(card)">{{ t('giftCardsAdmin.delete') }}</button>
               </div>
             </div>
           </div>
         </div>
-        <div v-if="!loading && records.length === 0" class="py-8 text-center text-themed-muted">{{ t('giftCards.empty') }}</div>
+        <div v-if="records.length === 0" class="py-8 text-center text-themed-muted">{{ t('giftCards.empty') }}</div>
       </div>
 
-      <div class="hidden overflow-hidden lg:block">
+      <div v-if="!loading && !loadError" class="hidden overflow-hidden lg:block">
         <table class="w-full table-fixed text-sm">
           <thead>
             <tr class="border-b border-themed">
@@ -346,10 +371,11 @@ onMounted(loadData)
           <tbody>
             <tr v-for="card in records" :key="card.id" class="gc-row border-b border-themed">
               <td class="px-4 py-3">
-                <input type="checkbox" class="h-4 w-4 rounded text-accent" :checked="selectedIds.has(card.id)" @change="toggleSelected(card.id, ($event.target as HTMLInputElement).checked)" />
+                <input type="checkbox" class="h-4 w-4 rounded text-accent" :aria-label="t('cardCenter.selectCard', { id: card.id })" :disabled="changingStatus || card.status === 'used'" :checked="selectedIds.has(card.id)" @change="toggleSelected(card.id, ($event.target as HTMLInputElement).checked)" />
               </td>
               <td class="px-4 py-3 font-mono text-xs text-themed">
-                <span class="block truncate">{{ card.code }}</span>
+                <span class="block break-all">{{ card.code }}</span>
+                <button v-if="card.batchId" class="mt-1 block break-all text-left font-mono text-xs text-themed-muted underline" @click="applyBatch(card.batchId)">{{ t('giftCardsAdmin.batchId', { batchId: card.batchId }) }}</button>
               </td>
               <td class="px-4 py-3 text-themed">
                 <div class="font-medium tabular-nums">{{ formatMoney(card.balanceValue) }}</div>
@@ -363,22 +389,23 @@ onMounted(loadData)
                 <div class="truncate">{{ t('giftCardsAdmin.owner', { user: card.owner?.username || '-' }) }}</div>
                 <div class="truncate">{{ t('giftCardsAdmin.usedBy', { user: card.usedBy?.username || '-' }) }}</div>
               </td>
-              <td class="px-4 py-3 text-themed-muted">{{ formatDate(card.expiresAt) }}</td>
+              <td class="break-words px-2 py-3 text-themed-muted">{{ formatDate(card.expiresAt) }}</td>
               <td class="px-4 py-3">
                 <div class="flex flex-wrap gap-2">
-                  <button v-if="card.status === 'active' || card.status === 'disabled'" class="btn btn-secondary btn-sm" @click="updateCardStatus(card)">
+                  <button v-if="canChangeStatus(card)" :disabled="changingStatus" class="btn btn-secondary btn-sm" @click="updateCardStatus(card)">
                     {{ card.status === 'disabled' ? t('giftCardsAdmin.enable') : t('giftCardsAdmin.disable') }}
                   </button>
-                  <button v-if="card.status !== 'used'" class="btn btn-danger btn-sm" @click="deleteCard(card)">{{ t('giftCardsAdmin.delete') }}</button>
+                  <button v-if="card.status !== 'used'" :disabled="changingStatus" class="btn btn-danger btn-sm" @click="deleteCard(card)">{{ t('giftCardsAdmin.delete') }}</button>
                 </div>
               </td>
             </tr>
-            <tr v-if="!loading && records.length === 0">
+            <tr v-if="records.length === 0">
               <td colspan="7" class="py-8 text-center text-themed-muted">{{ t('giftCards.empty') }}</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <ListPagination v-if="total > 0" :page="page" :total="total" :page-size="pageSize" :disabled="loading" @change="changePage" />
     </section>
   </div>
 </template>

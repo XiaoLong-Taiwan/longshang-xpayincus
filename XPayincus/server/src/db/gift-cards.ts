@@ -111,38 +111,38 @@ function serializeGiftCard<T extends { faceValue: unknown; balanceValue: unknown
   }
 }
 
-async function createGiftCardInTransaction(
-  tx: Prisma.TransactionClient,
-  input: GiftCardCreateInput
-) {
+function newGiftCardData(input: GiftCardCreateInput): Prisma.GiftCardCreateManyInput {
   const faceValue = toMoney(input.faceValue)
   const balanceValue = toMoney(input.balanceValue)
   if (faceValue <= 0 || balanceValue <= 0 || balanceValue > faceValue) {
     throw new Error('GIFT_CARD_BALANCE_EXCEEDS_FACE_VALUE')
   }
 
-  return tx.giftCard.create({
-    data: {
-      code: generateGiftCardCode(),
-      faceValue: toDecimal(faceValue),
-      balanceValue: toDecimal(balanceValue),
-      createdById: input.createdById ?? null,
-      ownerId: input.ownerId ?? null,
-      expiresAt: input.expiresAt ?? null,
-      remark: input.remark,
-      batchId: input.batchId
-    },
-    select: {
-      id: true,
-      code: true,
-      faceValue: true,
-      balanceValue: true,
-      status: true,
-      expiresAt: true,
-      batchId: true,
-      createdAt: true
-    }
-  })
+  return {
+    code: generateGiftCardCode(),
+    faceValue: toDecimal(faceValue),
+    balanceValue: toDecimal(balanceValue),
+    createdById: input.createdById ?? null,
+    ownerId: input.ownerId ?? null,
+    expiresAt: input.expiresAt ?? null,
+    remark: input.remark,
+    batchId: input.batchId
+  }
+}
+
+const createdGiftCardFields = {
+  id: true,
+  code: true,
+  faceValue: true,
+  balanceValue: true,
+  status: true,
+  expiresAt: true,
+  batchId: true,
+  createdAt: true
+} as const
+
+async function createGiftCardInTransaction(tx: Prisma.TransactionClient, input: GiftCardCreateInput) {
+  return tx.giftCard.create({ data: newGiftCardData(input), select: createdGiftCardFields })
 }
 
 export async function createGiftCard(input: GiftCardCreateInput) {
@@ -170,18 +170,18 @@ export async function createGiftCardBatch(
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await prisma.$transaction(async (tx) => {
-        const batchId = generateBatchId()
-        const cards = []
-        for (let i = 0; i < count; i++) {
-          cards.push(await createGiftCardInTransaction(tx, { ...input, batchId }))
-        }
-        return {
-          codes: cards.map(card => serializeGiftCard(card, { revealCode: true })),
-          batchId,
-          count: cards.length
-        }
+      const batchId = generateBatchId()
+      // A single atomic INSERT … RETURNING avoids 500 round trips and the
+      // interactive transaction timeout. PostgreSQL does not promise row order.
+      const cards = await prisma.giftCard.createManyAndReturn({
+        data: Array.from({ length: count }, () => newGiftCardData({ ...input, batchId })),
+        select: createdGiftCardFields
       })
+      return {
+        codes: cards.sort((a, b) => a.id - b.id).map(card => serializeGiftCard(card, { revealCode: true })),
+        batchId,
+        count: cards.length
+      }
     } catch (error) {
       if (!isUniqueConstraintError(error) || attempt === 2) throw error
     }
@@ -332,13 +332,14 @@ export async function redeemGiftCard(code: string, userId: number): Promise<Gift
     if (!giftCard) {
       throw new Error('GIFT_CARD_NOT_FOUND')
     }
+    if (giftCard.status === 'expired') throw new Error('GIFT_CARD_EXPIRED')
     if (giftCard.status !== 'active') {
       throw new Error(giftCard.status === 'used' ? 'GIFT_CARD_USED' : 'GIFT_CARD_DISABLED')
     }
     if (giftCard.ownerId === userId) {
       throw new Error('GIFT_CARD_SELF_REDEEM')
     }
-    if (giftCard.expiresAt && giftCard.expiresAt < new Date()) {
+    if (giftCard.expiresAt && giftCard.expiresAt <= new Date()) {
       const expired = await tx.giftCard.updateMany({
         where: { id: giftCard.id, status: 'active' },
         data: { status: 'expired' }
@@ -545,11 +546,31 @@ export async function batchDeleteGiftCards(ids: number[]) {
   return { count }
 }
 
+// Expiry is persisted lazily on redemption. Use the same instant for the
+// filter, totals and rendered status without mutating cards on a list request.
+function giftCardStatusFilter(status: GiftCardStatus | undefined, now: Date): Prisma.GiftCardWhereInput {
+  if (status === 'active') {
+    return { status, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }
+  }
+  if (status === 'expired') {
+    return { OR: [{ status }, { status: 'active', expiresAt: { lte: now } }] }
+  }
+  return status ? { status } : {}
+}
+
+function displayGiftCard<T extends { status: GiftCardStatus; expiresAt: Date | null }>(card: T, now: Date) {
+  if (card.status === 'active' && card.expiresAt && card.expiresAt <= now) {
+    return { ...card, status: 'expired' as const }
+  }
+  return card
+}
+
 export async function listGiftCardsByAdmin(options: GiftCardAdminListOptions) {
   const page = clampPage(options.page)
   const pageSize = clampPageSize(options.pageSize)
+  const now = new Date()
   const where: Prisma.GiftCardWhereInput = {
-    ...(options.status ? { status: options.status } : {}),
+    ...giftCardStatusFilter(options.status, now),
     ...(options.batchId ? { batchId: options.batchId } : {})
   }
 
@@ -572,14 +593,14 @@ export async function listGiftCardsByAdmin(options: GiftCardAdminListOptions) {
         owner: { select: { id: true, username: true } },
         usedBy: { select: { id: true, username: true } }
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize
     })
   ])
 
   return {
-    records: records.map(record => serializeGiftCard(record, { revealCode: options.revealCode === true })),
+    records: records.map(record => serializeGiftCard(displayGiftCard(record, now), { revealCode: options.revealCode === true })),
     total,
     page,
     pageSize
@@ -589,12 +610,19 @@ export async function listGiftCardsByAdmin(options: GiftCardAdminListOptions) {
 export async function listGiftCardsByUser(userId: number, options: GiftCardUserListOptions) {
   const page = clampPage(options.page)
   const pageSize = clampPageSize(options.pageSize)
+  const now = new Date()
+  const visible: Prisma.GiftCardWhereInput = {
+    OR: [{ ownerId: userId }, { createdById: userId }, { usedById: userId }]
+  }
   const where: Prisma.GiftCardWhereInput = {
-    OR: [{ ownerId: userId }, { createdById: userId }, { usedById: userId }],
-    ...(options.status ? { status: options.status } : {})
+    AND: [visible, giftCardStatusFilter(options.status, now)]
   }
 
-  const [total, records] = await Promise.all([
+  const [activeValue, total, records] = await Promise.all([
+    prisma.giftCard.aggregate({
+      where: { AND: [visible, giftCardStatusFilter('active', now)] },
+      _sum: { balanceValue: true }
+    }),
     prisma.giftCard.count({ where }),
     prisma.giftCard.findMany({
       where,
@@ -608,14 +636,15 @@ export async function listGiftCardsByUser(userId: number, options: GiftCardUserL
         createdAt: true,
         usedAt: true
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize
     })
   ])
 
   return {
-    records: records.map(record => serializeGiftCard(record, { revealCode: true })),
+    activeValue: toMoney(activeValue._sum.balanceValue),
+    records: records.map(record => serializeGiftCard(displayGiftCard(record, now), { revealCode: true })),
     total,
     page,
     pageSize
@@ -634,7 +663,7 @@ export async function getGiftCardStats() {
     prisma.giftCard.count({ where: liveActiveWhere }),
     prisma.giftCard.count({ where: { status: 'used' } }),
     prisma.giftCard.count({ where: { status: 'disabled' } }),
-    prisma.giftCard.count({ where: { status: 'expired' } }),
+    prisma.giftCard.count({ where: giftCardStatusFilter('expired', now) }),
     prisma.giftCard.aggregate({
       _sum: { balanceValue: true },
       where: liveActiveWhere

@@ -169,5 +169,21 @@ assert.ok(
   'admin payment provider status change must reject existing invalid financial config before enabling'
 )
 
+const providerView = readFileSync(resolve(__dirname, '../../client/src/views/admin/PaymentProvidersView.vue'), 'utf8')
+assert.ok(providerView.includes("new Set(['yipay', 'heleket', 'antom', 'manual'])"))
+assert.ok(providerView.includes('Array.from(IMPLEMENTED_PROVIDER_TYPES,'))
+assert.ok(providerView.includes('isEditing && !IMPLEMENTED_PROVIDER_TYPES.has(formData.type)'))
+assert.ok(providerView.includes("newStatus !== 'disabled' && !IMPLEMENTED_PROVIDER_TYPES.has(provider.type)"))
+for (const [type, secret] of [
+  ['stripe', 'secret_key'], ['stripe', 'webhook_secret'], ['alipay_direct', 'private_key'], ['wechat_direct', 'api_key']
+]) {
+  const config = { [secret]: 'legacy-fixture' }
+  const response = sanitizePaymentProviderForResponse({ type, config })
+  assert.equal(response.config[secret], '')
+  assert.equal(response.config[`${secret}Configured`], true)
+  assert.equal(mergePaymentProviderConfigForUpdate(response.config, config, type)[secret], config[secret])
+  assert.ok(providerView.includes(`getSecretPlaceholder('${secret}',`))
+}
+
 console.log('payment provider secret redaction tests passed')
 process.exit(0)

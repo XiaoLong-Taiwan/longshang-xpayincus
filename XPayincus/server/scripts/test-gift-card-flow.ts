@@ -161,10 +161,39 @@ async function main(): Promise<void> {
   const batchDisable = await giftCards.batchDisableGiftCards(batch.codes.map(card => card.id))
   assert.equal(batchDisable.count, 2)
 
+  // One transaction gives a whole batch identical createdAt timestamps. Every
+  // card must remain addressable, including the last page beyond 100 records.
+  const largeBatch = await giftCards.createGiftCardBatch(500, {
+    faceValue: 1.02,
+    balanceValue: 1.01,
+    createdById: owner.id,
+    remark: `${runId}:large-batch`
+  })
+  const expectedIds = largeBatch.codes.map(card => card.id).reverse()
+  const adminIds: number[] = []
+  const userIds: number[] = []
+  for (let page = 1; page <= 5; page++) {
+    const adminPage = await giftCards.listGiftCardsByAdmin({ page, pageSize: 100, batchId: largeBatch.batchId })
+    assert.equal(adminPage.total, 500)
+    assert.ok(adminPage.records.every(card => card.code === card.codeMasked))
+    adminIds.push(...adminPage.records.map(card => card.id))
+    const userPage = await giftCards.listGiftCardsByUser(owner.id, { page, pageSize: 100, status: 'active' })
+    assert.equal(userPage.total, 500)
+    assert.equal(userPage.activeValue, 505)
+    userIds.push(...userPage.records.map(card => card.id))
+  }
+  assert.deepEqual(adminIds, expectedIds)
+  assert.deepEqual(userIds, expectedIds)
+  const otherUser = await giftCards.listGiftCardsByUser(recipient.id, { status: 'active' })
+  assert.equal(otherUser.total, 0)
+  assert.equal(otherUser.activeValue, 0)
+
   const statsBeforeExpiredCard = await giftCards.getGiftCardStats()
   const expiredCard = await giftCards.createGiftCard({
     faceValue: 1,
     balanceValue: 1,
+    createdById: owner.id,
+    batchId: largeBatch.batchId,
     expiresAt: new Date(Date.now() - 60_000),
     remark: `${runId}:expired`
   })
@@ -172,7 +201,20 @@ async function main(): Promise<void> {
   assert.equal(statsWithLazyExpiredCard.active, statsBeforeExpiredCard.active)
   assert.equal(statsWithLazyExpiredCard.outstandingValue, statsBeforeExpiredCard.outstandingValue)
 
-  await expectError(() => giftCards.redeemGiftCard(expiredCard.code, recipient.id), 'GIFT_CARD_EXPIRED')
+  assert.equal(statsWithLazyExpiredCard.expired, statsBeforeExpiredCard.expired + 1)
+  const expiredAdmin = await giftCards.listGiftCardsByAdmin({ status: 'expired', batchId: largeBatch.batchId })
+  assert.deepEqual(expiredAdmin.records.map(card => [card.id, card.status]), [[expiredCard.id, 'expired']])
+  const expiredUser = await giftCards.listGiftCardsByUser(owner.id, { status: 'expired' })
+  assert.equal(expiredUser.activeValue, 505)
+  assert.deepEqual(expiredUser.records.map(card => [card.id, card.status]), [[expiredCard.id, 'expired']])
+  const activeUser = await giftCards.listGiftCardsByUser(owner.id, { status: 'active' })
+  assert.equal(activeUser.total, 500)
+  assert.ok(activeUser.records.every(card => card.id !== expiredCard.id))
+  const otherExpired = await giftCards.listGiftCardsByUser(recipient.id, { status: 'expired' })
+  assert.equal(otherExpired.total, 0)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await expectError(() => giftCards.redeemGiftCard(expiredCard.code, recipient.id), 'GIFT_CARD_EXPIRED')
+  }
   const expiredAfterRedeem = await giftCards.findGiftCardByCode(expiredCard.code)
   assert.equal(expiredAfterRedeem?.status, 'expired')
 

@@ -3,22 +3,21 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useToast } from '@/stores/toast'
+import ListPagination from '@/components/ListPagination.vue'
+import { useGiftCardList } from '@/composables/useGiftCardList'
 import { useThemeStore } from '@/stores/theme'
 import TurnstileWidget from '@/components/TurnstileWidget.vue'
-import type { GiftCardRecord, GiftCardStatus } from '@/types/api'
+import type { GiftCardRecord } from '@/types/api'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const toast = useToast()
 const themeStore = useThemeStore()
 
 const redeemCode = ref('')
 const generateAmount = ref<number | null>(null)
 const generateRemark = ref('')
-const cards = ref<GiftCardRecord[]>([])
-const loading = ref(false)
 const redeeming = ref(false)
 const generating = ref(false)
-const statusFilter = ref<GiftCardStatus | ''>('')
 const lastGeneratedCode = ref('')
 const revealedCodeIds = ref<Set<number>>(new Set())
 const turnstileEnabled = ref(false)
@@ -27,45 +26,14 @@ const turnstileToken = ref('')
 const turnstileRef = ref<InstanceType<typeof TurnstileWidget> | null>(null)
 const isTurnstileChallengeAvailable = computed<boolean>(() => turnstileEnabled.value && Boolean(turnstileSiteKey.value))
 
-const statusOptions = computed<Array<{ value: GiftCardStatus | ''; label: string }>>(() => [
-  { value: '', label: t('giftCards.status.all') },
-  { value: 'active', label: t('giftCards.status.active') },
-  { value: 'used', label: t('giftCards.status.used') },
-  { value: 'disabled', label: t('giftCards.status.disabled') },
-  { value: 'expired', label: t('giftCards.status.expired') }
-])
-
-const totalActiveValue = computed(() =>
-  cards.value
-    .filter(card => card.status === 'active')
-    .reduce((sum, card) => sum + card.balanceValue, 0)
+const {
+  data, records: cards, page, pageSize, total, loading, loadError,
+  statusFilter, statusOptions, statusClass, statusLabel, formatMoney, formatDate,
+  reload: loadCards, changePage
+} = useGiftCardList(
+  query => api.giftCards.mine(query),
+  () => revealedCodeIds.value.clear()
 )
-
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat(locale.value, {
-    style: 'currency',
-    currency: 'CNY',
-    maximumFractionDigits: 2
-  }).format(value || 0)
-}
-
-function formatDate(value?: string | null): string {
-  if (!value) return t('giftCards.neverExpires')
-  return new Date(value).toLocaleString(locale.value)
-}
-
-function statusLabel(status: GiftCardStatus): string {
-  return t(`giftCards.status.${status}`)
-}
-
-function statusClass(status: GiftCardStatus): string {
-  return {
-    active: 'text-green-500',
-    used: 'text-themed-muted',
-    disabled: 'text-gray-400 dark:text-gray-500',
-    expired: 'text-red-500'
-  }[status]
-}
 
 function maskGiftCardCode(code: string): string {
   if (!code) return ''
@@ -100,23 +68,6 @@ async function loadTurnstileConfig(): Promise<void> {
     console.error('[GiftCardsView] Failed to load Turnstile config:', err)
     turnstileEnabled.value = false
     turnstileSiteKey.value = ''
-  }
-}
-
-async function loadCards(): Promise<void> {
-  loading.value = true
-  try {
-    const response = await api.giftCards.mine({
-      page: 1,
-      pageSize: 100,
-      status: statusFilter.value || undefined
-    })
-    cards.value = response.records
-    revealedCodeIds.value = new Set()
-  } catch (err: any) {
-    toast.error(t('giftCards.toast.loadFailed', { message: err?.message || String(err) }))
-  } finally {
-    loading.value = false
   }
 }
 
@@ -206,7 +157,8 @@ async function generateGiftCard(): Promise<void> {
     toast.success(t('giftCards.toast.generateSuccess', { balance: formatMoney(response.newBalance) }))
     generateAmount.value = null
     generateRemark.value = ''
-    await loadCards()
+    statusFilter.value = ''
+    await changePage(1)
   } catch (err: any) {
     toast.error(t('giftCards.toast.generateFailed', { message: err?.message || String(err) }))
   } finally {
@@ -216,8 +168,12 @@ async function generateGiftCard(): Promise<void> {
 }
 
 async function copyCode(code: string): Promise<void> {
-  await navigator.clipboard.writeText(code)
-  toast.success(t('giftCards.toast.copied'))
+  try {
+    await navigator.clipboard.writeText(code)
+    toast.success(t('giftCards.toast.copied'))
+  } catch {
+    toast.error(t('common.copyFailed'))
+  }
 }
 
 onMounted(async () => {
@@ -246,6 +202,7 @@ onMounted(async () => {
       <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <code class="min-w-0 flex-1 break-all rounded-lg bg-white/70 p-2.5 font-mono text-xs tabular-nums dark:bg-black/30">{{ lastGeneratedCode }}</code>
         <button class="btn btn-sm btn-secondary shrink-0" @click="copyCode(lastGeneratedCode)">{{ t('giftCards.copy') }}</button>
+        <button class="btn btn-sm btn-ghost shrink-0" @click="lastGeneratedCode = ''">{{ t('giftCards.hideCode') }}</button>
       </div>
     </div>
 
@@ -282,8 +239,8 @@ onMounted(async () => {
           <h2 class="text-base font-semibold text-themed">{{ t('giftCards.redeemTitle') }}</h2>
         </div>
         <div class="mt-4 flex flex-col gap-3 sm:flex-row">
-          <input v-model="redeemCode" class="input flex-1 font-mono" :placeholder="t('giftCards.redeemPlaceholder')" />
-          <button class="btn btn-primary shrink-0" :disabled="redeeming || !redeemCode.trim()" @click="redeemGiftCard">
+          <input v-model="redeemCode" :aria-label="t('giftCards.code')" class="input flex-1 font-mono" :placeholder="t('giftCards.redeemPlaceholder')" />
+          <button class="btn btn-primary shrink-0" :disabled="generating || redeeming || !redeemCode.trim()" @click="redeemGiftCard">
             {{ redeeming ? t('giftCards.redeeming') : t('giftCards.redeem') }}
           </button>
         </div>
@@ -297,9 +254,9 @@ onMounted(async () => {
           <h2 class="text-base font-semibold text-themed">{{ t('giftCards.generateTitle') }}</h2>
         </div>
         <div class="mt-4 grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)_auto]">
-          <input v-model.number="generateAmount" class="input font-mono tabular-nums" type="number" min="0.01" max="10000" step="0.01" :placeholder="t('giftCards.amountPlaceholder')" />
-          <input v-model="generateRemark" class="input" maxlength="200" :placeholder="t('giftCards.remarkPlaceholder')" />
-          <button class="btn btn-primary shrink-0" :disabled="generating || !generateAmount" @click="generateGiftCard">
+          <input v-model.number="generateAmount" :aria-label="t('giftCards.amount')" class="input font-mono tabular-nums" type="number" min="0.01" max="10000" step="0.01" :placeholder="t('giftCards.amountPlaceholder')" />
+          <input v-model="generateRemark" :aria-label="t('giftCards.remarkPlaceholder')" class="input" maxlength="200" :placeholder="t('giftCards.remarkPlaceholder')" />
+          <button class="btn btn-primary shrink-0" :disabled="generating || redeeming || !generateAmount" @click="generateGiftCard">
             {{ generating ? t('giftCards.generating') : t('giftCards.generate') }}
           </button>
         </div>
@@ -310,14 +267,20 @@ onMounted(async () => {
       <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 class="text-base font-semibold text-themed">{{ t('giftCards.mineTitle') }}</h2>
-          <p class="mt-1 text-sm font-mono tabular-nums text-themed-muted">{{ t('giftCards.activeTotal', { amount: formatMoney(totalActiveValue) }) }}</p>
+          <p v-if="data?.activeValue !== undefined" class="mt-1 text-sm tabular-nums text-themed-muted">{{ t('cardCenter.activeTotal', { amount: formatMoney(data.activeValue) }) }}</p>
         </div>
-        <select v-model="statusFilter" class="input w-full md:w-44" @change="loadCards">
+        <select v-model="statusFilter" class="input w-full md:w-44" :aria-label="t('giftCards.statusTitle')" @change="changePage(1)">
           <option v-for="item in statusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
       </div>
 
-      <div class="mt-5 space-y-3 lg:hidden">
+      <p v-if="loading" role="status" class="py-8 text-center text-themed-muted">{{ t('giftCards.loading') }}</p>
+      <div v-else-if="loadError" role="alert" class="flex flex-wrap items-center justify-center gap-3 py-8">
+        <span class="text-sm text-rose-600 dark:text-rose-400">{{ t('giftCards.toast.loadFailed', { message: loadError }) }}</span>
+        <button class="btn btn-sm btn-secondary" @click="loadCards">{{ t('common.retry') }}</button>
+      </div>
+
+      <div v-if="!loading && !loadError" class="mt-5 space-y-3 lg:hidden">
         <div v-for="card in cards" :key="card.id" class="nimbus-lift rounded-xl border border-themed bg-themed p-4">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
@@ -343,7 +306,7 @@ onMounted(async () => {
             <button class="btn btn-sm btn-secondary flex-1" @click="copyCode(card.code)">{{ t('giftCards.copy') }}</button>
           </div>
         </div>
-        <div v-if="!loading && cards.length === 0" class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-themed py-12 text-center">
+        <div v-if="cards.length === 0" class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-themed py-12 text-center">
           <span class="flex h-12 w-12 items-center justify-center rounded-xl bg-themed-secondary text-themed-faint">
             <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v10H4V12" /><path d="M2 7h20v5H2z" /><path d="M12 22V7" /><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" /></svg>
           </span>
@@ -351,7 +314,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="mt-5 hidden overflow-hidden lg:block">
+      <div v-if="!loading && !loadError" class="mt-5 hidden overflow-hidden lg:block">
         <table class="w-full table-fixed text-sm">
           <colgroup>
             <col style="width: 28%" />
@@ -372,13 +335,14 @@ onMounted(async () => {
           <tbody>
             <tr v-for="card in cards" :key="card.id" class="border-b border-themed transition-colors hover:bg-themed-hover">
               <td class="py-3 pr-4 font-mono text-xs text-themed">
-                <span class="block truncate">{{ displayCardCode(card) }}</span>
+                <span v-if="isCodeRevealed(card)" class="block break-all">{{ displayCardCode(card) }}</span>
+                <span v-else class="block truncate">{{ displayCardCode(card) }}</span>
               </td>
               <td class="py-3 pr-4 font-mono tabular-nums text-themed">{{ formatMoney(card.balanceValue) }}</td>
               <td class="py-3 pr-4 font-medium" :class="statusClass(card.status)">{{ statusLabel(card.status) }}</td>
               <td class="py-3 pr-4 text-themed-muted">{{ formatDate(card.expiresAt) }}</td>
-              <td class="py-3 pr-4 whitespace-nowrap">
-                <div class="flex gap-2">
+              <td class="py-3">
+                <div class="flex flex-wrap gap-2">
                   <button class="btn btn-sm btn-secondary" @click="toggleCodeReveal(card)">
                     {{ isCodeRevealed(card) ? t('giftCards.hideCode') : t('giftCards.showCode') }}
                   </button>
@@ -386,7 +350,7 @@ onMounted(async () => {
                 </div>
               </td>
             </tr>
-            <tr v-if="!loading && cards.length === 0">
+            <tr v-if="cards.length === 0">
               <td colspan="5" class="py-12 text-center">
                 <div class="flex flex-col items-center gap-3">
                   <span class="flex h-12 w-12 items-center justify-center rounded-xl bg-themed-secondary text-themed-faint">
@@ -399,6 +363,7 @@ onMounted(async () => {
           </tbody>
         </table>
       </div>
+      <ListPagination v-if="total > 0" :page="page" :total="total" :page-size="pageSize" :disabled="loading" @change="changePage" />
     </section>
   </div>
 </template>
