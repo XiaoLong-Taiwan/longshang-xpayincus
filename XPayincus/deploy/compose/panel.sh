@@ -13,6 +13,11 @@ die() {
 
 usage() {
   printf '%s\n' \
+    'Compose 面板主機專用' \
+    '請從 XPayincus 目錄執行。' \
+    '已在部署目錄時，使用 bash panel.sh。' \
+    'bash deploy/compose/panel.sh menu' \
+    '  [0] 返回上層或退出主選單' \
     'bash deploy/compose/panel.sh wizard  (互動設定代理、帳密及 TLS，成功後 up pull)' \
     'bash deploy/compose/panel.sh setup https://pay.domain https://admin.domain admin@domain [nginx|cloudflare|external]  (同 init，只初始化)' \
     'bash deploy/compose/panel.sh update-plan  (下載核驗及部署檢查，不備份／切換／停機)' \
@@ -191,7 +196,7 @@ def configure(base, ask, hidden):
     protected = ('.env', 'secrets', 'tls', 'data', 'certs', 'config', 'backups')
     if any(os.path.lexists(base / name) for name in protected):
         fail('已有設定、TLS 或資料，拒絕覆蓋；請使用既有 up 或人工遷移。')
-    profile = ask('入口 1=Nginx / 2=Cloudflare Tunnel / 3=external [1]：') or '1'
+    profile = ask('Compose 面板設定（Ctrl+C 取消）\n  [1] Nginx\n  [2] Cloudflare Tunnel\n  [3] 外部代理\n選擇入口 [1]：') or '1'
     profile = {'1': 'nginx', '2': 'cloudflare', '3': 'external', 'nginx': 'nginx', 'cloudflare': 'cloudflare', 'external': 'external'}.get(profile)
     if not profile:
         fail('入口選擇無效。')

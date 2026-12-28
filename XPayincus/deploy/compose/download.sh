@@ -368,7 +368,20 @@ dashboard_menu() {
   local directory="${1:-$PWD}" choice value method source_real parent_real destination trusted=''
   { exec 8<>/dev/tty; } 2>/dev/null || die '數字選單需要可用的 /dev/tty；無終端請使用 install DIRECTORY latest 或既有非互動 CLI。'
   while true; do
-    printf '\n╭──────────────────────────────────────────╮\n│           XPAYINCUS · 面板管理            │\n╰──────────────────────────────────────────╯\n部署目錄：%s\n\n  [1] 查看狀態\n  [2] 更新面板\n  [3] 安裝新面板\n  [4] 重新拉取鏡像\n  [5] 匯入資料\n  [6] 查看日誌\n  [7] 匯出資料\n  [8] 移動佈署目錄\n  [9] 重建容器\n  [10] 唯讀檢查部署\n  [0] 退出腳本\n\n選擇功能 › ' "$directory" >&8
+    printf '\nXPAYINCUS · Compose 面板管理\n操作主機 %s\n部署目錄 %s\n' "${HOSTNAME:-localhost}" "$directory" >&8
+    printf '%s\n' \
+      '  [1] 查看狀態' \
+      '  [2] 更新面板' \
+      '  [3] 安裝新面板' \
+      '  [4] 重新拉取映像' \
+      '  [5] 匯入資料' \
+      '  [6] 查看日誌' \
+      '  [7] 匯出資料' \
+      '  [8] 移動部署目錄' \
+      '  [9] 重建容器' \
+      ' [10] 唯讀檢查部署' \
+      '  [0] 退出腳本，返回 shell' >&8
+    printf '選擇功能 › ' >&8
     IFS= read -r choice <&8 || return 0
     case "$choice" in
       0) return 0 ;;
@@ -382,7 +395,7 @@ dashboard_menu() {
         fi
         ;;
       3)
-        printf '\n安裝方式\n  [1] Compose（Docker）\n  [2] 宿主機（交由 Dashboard 上層入口）\n  [0] 返回\n選擇：' >&8
+        printf '\n面板安裝方式\n  [1] Compose（Docker）\n  [2] 宿主機原生面板（回上層）\n  [0] 返回主選單\n選擇：' >&8
         IFS= read -r method <&8 || return 0
         case "$method" in
           0) continue ;;
@@ -437,7 +450,8 @@ dashboard_menu() {
           1)
             bash "$directory/panel.sh" status || printf '狀態查詢失敗。\n' >&8
             while true; do
-              printf '\n╭────────────── 服務操作 ──────────────╮\n│ [1] 啟動面板    [2] 停止面板          │\n│ [3] 重啟面板    [4] 強制停止面板      │\n│ [0] 返回主選單                        │\n╰──────────────────────────────────────╯\n選擇操作 › ' >&8
+              printf '\nCompose 面板服務\n操作主機 %s\n部署目錄 %s\n' "${HOSTNAME:-localhost}" "$directory" >&8
+              printf '  [1] 啟動面板\n  [2] 停止面板\n  [3] 重啟面板\n  [4] 強制停止面板\n  [0] 返回主選單\n選擇操作 › ' >&8
               IFS= read -r method <&8 || return 0
               case "$method" in
                 0) break ;;

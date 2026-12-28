@@ -10,7 +10,7 @@ function routeFromRelativePath(relativePath: string) {
 }
 
 function localeRoutes(route: string) {
-  if (route === '/en/') {
+  if (route === '/en/' || route === '/tw/') {
     return { zh: '/', en: '/en/' }
   }
   if (route.startsWith('/en/')) {
@@ -323,7 +323,11 @@ export default defineConfig({
   transformHead({ pageData }) {
     const route = routeFromRelativePath(pageData.relativePath)
     const locales = localeRoutes(route)
+    const traditional: ['link', Record<string, string>][] = locales.zh === '/'
+      ? [['link', { rel: 'alternate', hreflang: 'zh-TW', href: `${siteOrigin}/tw/` }]]
+      : []
     return [
+      ...traditional,
       ['link', { rel: 'canonical', href: `${siteOrigin}${route}` }],
       ['link', { rel: 'alternate', hreflang: 'zh-CN', href: `${siteOrigin}${locales.zh}` }],
       ['link', { rel: 'alternate', hreflang: 'en-US', href: `${siteOrigin}${locales.en}` }],
@@ -363,6 +367,23 @@ export default defineConfig({
         }
       }
     },
+    tw: {
+      label: '繁體中文',
+      lang: 'zh-TW',
+      title: 'XPayincus',
+      description: 'XPayincus 登入、實例管理、還原及維運操作指南',
+      themeConfig: {
+        nav: [
+          { text: '操作指南', link: '/tw/' },
+          { text: '完整文件（簡體中文）', link: '/guide/introduction' },
+          { text: 'Docs (English)', link: '/en/guide/introduction' }
+        ],
+        outline: { label: '本頁目錄', level: [2, 3] },
+        returnToTopLabel: '回到頁首',
+        langMenuLabel: '切換語言',
+        lastUpdated: { text: '最後更新' }
+      }
+    },
     en: {
       label: 'English',
       lang: 'en-US',
@@ -393,6 +414,8 @@ export default defineConfig({
     }
   },
   themeConfig: {
+    // Only the landing page has a Traditional Chinese edition.
+    i18nRouting: false,
     logo: '/incudal_logo.webp',
     siteTitle: 'XPayincus',
     search: {

@@ -22,6 +22,7 @@ function client(initialToken: string, entry: 'index' | 'admin') {
     exports: {} as any,
     axios,
     API_BASE_URL: '/api',
+    getLocale: () => 'zh-TW',
     TIMEOUT: { DEFAULT: 30000 },
     buildApiUrl: (path: string) => `/api${path}`,
     localStorage: {
@@ -57,6 +58,7 @@ async function testEntry(entry: 'index' | 'admin') {
   proactive.http.defaults.adapter = async (config: any) => {
     requests.push(config)
     assert.equal(config.headers.Authorization, 'Bearer renewed-token')
+    assert.equal(config.headers.get('Accept-Language'), 'zh-TW')
     return { status: 200, statusText: 'OK', headers: {}, config, data: { schemaVersion: 2, path: config.url } }
   }
   const controller = new AbortController()
