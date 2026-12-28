@@ -14,7 +14,7 @@ for (const file of [
   'deploy/compose/web-entrypoint.sh', 'client/public/runtime-config.js', 'client/src/utils/runtime-config.ts',
   'deploy/compose/panel.sh', 'deploy/compose/download.sh', 'deploy/compose/update.py', 'deploy/compose/operations.py', 'deploy/compose/api-entrypoint.sh', 'deploy/compose/nginx.conf.template',
   'deploy/compose/origin-entrypoint.sh', 'deploy/compose/edge-nginx.conf.template', 'deploy/compose/tunnel-nginx.conf.template',
-  'deploy/compose/README.md', 'deploy/compose/https-proxy.conf.example'
+  'deploy/compose/README.md', 'deploy/compose/xpb.py', 'deploy/compose/PANEL_BACKUP.md', 'deploy/compose/https-proxy.conf.example'
 ]) {
   const source = path.join(directory, 'XPayincus', file)
   const entry = fs.lstatSync(source)
