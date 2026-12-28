@@ -967,7 +967,16 @@ async function loadInstance(): Promise<void> {
           }
           loadPromises.push(loadTrafficData())
           await Promise.all(loadPromises)
-          if (current()) readDetailTab()
+          if (current()) {
+            readDetailTab()
+            // A renewal link opens the same preview as the subscription card. It never purchases.
+            if (route.query.renew === '1' && Number(route.params.id) === instance.value?.id) {
+              if (showPaidSubscriptionCard.value && !isHostOwnerOnly.value && !isOperationDisabled.value) {
+                showRenewModal.value = true
+              }
+              void router.replace({ query: { ...route.query, renew: undefined }, hash: route.hash })
+            }
+          }
 
         }
       } else {

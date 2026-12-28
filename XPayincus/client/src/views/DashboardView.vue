@@ -523,6 +523,10 @@ function getInstanceRowClass(): string {
         <ul class="mt-2 max-h-40 overflow-y-auto divide-y divide-themed text-sm">
           <li v-for="item in forecast.items" :key="item.instanceId + item.dueAt" class="flex flex-wrap justify-between gap-1 py-2">
             <RouterLink :to="instanceDetailPath(item.instanceId)" class="underline font-medium break-all">{{ item.name }}</RouterLink>
+            <RouterLink :to="{ path: instanceDetailPath(item.instanceId), query: { renew: '1' } }"
+              class="btn-secondary btn-sm" :aria-label="t('instance.subscription.renew') + ' · ' + item.name">
+              {{ t('instance.subscription.renew') }}
+            </RouterLink>
             <span class="text-themed-muted">{{ new Date(item.dueAt).toLocaleString(locale) }} · {{ t('operations.autoRenew') }} {{ t(item.autoRenew ? 'common.yes' : 'common.no') }} · {{ formatCurrency(item.amount) }}</span>
           </li>
         </ul>
