@@ -39,9 +39,21 @@ export function formatBytes(bytes: number | null | undefined): string {
 /**
  * 格式化日期
  */
-export function formatDate(dateStr: string | null | undefined): string {
-    if (!dateStr) return '-'
-    return new Date(dateStr).toLocaleString('zh-CN')
+export function formatDate(value: string | Date | number | null | undefined, locale?: string): string {
+    if (value == null || value === '') return '-'
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString(locale || activeLocale())
+}
+
+function activeLocale(): string | undefined {
+    return typeof document === 'undefined' ? undefined : document.documentElement.lang || undefined
+}
+
+export function formatMoney(value: number | string | null | undefined, locale?: string): string {
+    if (value == null || value === '' || !Number.isFinite(Number(value))) return '-'
+    return Number(value).toLocaleString(locale || activeLocale(), {
+        minimumFractionDigits: 2, maximumFractionDigits: 2
+    })
 }
 
 /**
@@ -50,7 +62,7 @@ export function formatDate(dateStr: string | null | undefined): string {
 export function formatDateShort(dateStr: string | null | undefined): string {
     if (!dateStr) return '-'
     const date = new Date(dateStr)
-    return date.toLocaleDateString('zh-CN', {
+    return date.toLocaleDateString(activeLocale(), {
         month: '2-digit',
         day: '2-digit',
         hour: '2-digit',

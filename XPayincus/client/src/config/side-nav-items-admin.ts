@@ -23,6 +23,7 @@ export const navMenuItems: MenuItem[] = [
   { name: 'admin-my-hosts', path: '/admin/resources/hosts', icon: 'database', label: 'nav.hosts' },
   { name: 'admin-my-packages', path: '/admin/resources/packages', icon: 'package', label: 'nav.packages' },
   { name: 'admin-images', path: '/admin/images', icon: 'image', label: 'nav.images' },
+  { name: 'admin-instances', path: '/admin/instances', icon: 'server', label: 'nav.instances' },
   { name: 'admin-instance-create', path: '/admin/instances/create', icon: 'gift', label: 'nav.create' },
   { divider: true, label: 'nav.system' },
   { name: 'admin-help', path: '/admin/help', icon: 'book', label: 'nav.helpManage' },

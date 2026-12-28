@@ -1,4 +1,5 @@
 export default {
+    listControls: { pagination: 'Pagination', total: '{count} records' },
     operations: {
         provisioningRetry: 'Retry provisioning', retrying: 'Retrying…', retrySuccess: 'Provisioning retry queued.', requestId: 'Request ID', provisioningRetryConfirm: 'Have you checked instance and remote resource ownership? Continue this task without repeating completed creation or billing.',
         taskKinds: { create: 'Create', restore: 'Restore', start: 'Start', stop: 'Stop', restart: 'Restart', rebuild: 'Reinstall', clone: 'Clone', recreate: 'Recreate', change_host: 'Change host' },

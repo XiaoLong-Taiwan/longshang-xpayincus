@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import { dialogFocus } from '@/directives/dialogFocus'
 import { createPinia } from 'pinia'
 import router from '../router/admin'
 import i18n, { getLocale } from '../locales'
@@ -21,6 +22,7 @@ const pinia = createPinia()
 app.use(pinia)
 app.use(router)
 app.use(i18n)
+app.directive('dialog-focus', dialogFocus)
 
 document.documentElement.lang = getLocale()
 installStaleAssetRecovery()

@@ -40,6 +40,7 @@ const publicFooterSource = readRepoFile('client/src/components/public/PublicSite
 const sideNavSource = readRepoFile('client/src/components/layout/SideNav.vue')
 const sideNavUserItemsSource = readRepoFile('client/src/config/side-nav-items-user.ts')
 const sideNavAdminItemsSource = readRepoFile('client/src/config/side-nav-items-admin.ts')
+assert.ok(sideNavAdminItemsSource.includes("name: 'admin-instances', path: '/admin/instances'"), 'Admin navigation must expose the existing instance list')
 const passwordSectionSource = readRepoFile('client/src/components/profile/PasswordSection.vue')
 const adminUsersViewSource = readRepoFile('client/src/views/admin/UsersView.vue')
 const adminBillingViewSource = readRepoFile('client/src/views/admin/BillingView.vue')

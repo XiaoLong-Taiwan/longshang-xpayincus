@@ -1,4 +1,5 @@
 export default {
+    listControls: { pagination: '分页', total: '共 {count} 条' },
     operations: {
         provisioningRetry: '重试交付', retrying: '正在重试…', retrySuccess: '交付重试已排队。', requestId: '请求 ID', provisioningRetryConfirm: '已核实实例与远端资源归属，确定继续此交付任务？已完成的建机与账务不会重新执行。',
         taskKinds: { create: '建立', restore: '还原', start: '启动', stop: '停止', restart: '重启', rebuild: '重装', clone: '克隆', recreate: '重建', change_host: '更换节点' },

@@ -158,11 +158,12 @@ onUnmounted(() => {
     <Transition name="modal">
       <div v-if="show" class="modal-overlay">
         <div class="modal-backdrop" @click="close" />
-        <div class="modal-content max-w-md">
+        <div v-dialog-focus class="modal-content max-w-md" :aria-label="t('sensitiveVerification.title')" @keydown.esc.stop="close">
           <div class="modal-header">
             <h3 class="modal-title">{{ t('sensitiveVerification.title') }}</h3>
             <button
               type="button"
+              :aria-label="t('common.close')"
               class="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
               @click="close"
             >

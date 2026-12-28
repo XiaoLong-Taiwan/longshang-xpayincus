@@ -3,6 +3,7 @@
 import en from './en'
 
 const zhTW = {
+    listControls: { pagination: '分頁', total: '共 {count} 筆' },
     operations: {
         provisioningRetry: '重試交付', retrying: '正在重試…', retrySuccess: '交付重試已排入佇列。', requestId: '請求 ID', provisioningRetryConfirm: '已核實實例與遠端資源歸屬，確定繼續此交付任務？已完成的建機與帳務不會重新執行。',
         taskKinds: { create: '建立', restore: '還原', start: '啟動', stop: '停止', restart: '重新啟動', rebuild: '重裝', clone: '複製', recreate: '重建', change_host: '更換節點' },
