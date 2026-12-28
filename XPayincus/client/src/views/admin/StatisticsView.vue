@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
-import { useToast } from '@/stores/toast'
 
 type StatisticsOverview = Awaited<ReturnType<typeof api.admin.getStatisticsOverview>>
 type TabKey = 'users' | 'instances' | 'billing'
@@ -29,7 +28,8 @@ interface OperationCard extends SummaryCard {
   detail?: string
 }
 
-const toast = useToast()
+const updatedAt = ref<Date>()
+const loadError = ref('')
 const { t, locale } = useI18n()
 const loading = ref(true)
 const stats = ref<StatisticsOverview | null>(null)
@@ -316,14 +316,35 @@ onMounted(() => {
   void loadStatistics()
 })
 
+const series = computed(() => activeTab.value === 'users' ? userSeries.value
+  : activeTab.value === 'instances' ? instanceSeries.value : billingSeries.value)
+const metricLabel = computed(() => activeTab.value === 'billing' ? t(currentBillingMetric.value.labelKey)
+  : t(tabItems.find(tab => tab.value === activeTab.value)!.labelKey))
+const unit = computed(() => activeTab.value === 'billing' ? 'CNY' : t('workspaceUX.units'))
+const related = computed(() => {
+  if (activeTab.value !== 'billing') return { path: '/admin/' + activeTab.value }
+  const start = series.value.at(0)?.label
+  const end = series.value.at(-1)?.label
+  if (!start || !end) return { path: '/admin/billing' }
+  if (billingMetric.value !== 'recharge') return { path: '/admin/billing' }
+  const [year, month] = end.split('-').map(Number)
+  return { path: '/admin/orders', query: {
+    type: 'recharge',
+    createdFrom: start.length === 7 ? start + '-01' : start,
+    createdTo: end.length === 7 ? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) : end
+  } }
+})
+
 async function loadStatistics() {
+  loadError.value = ''
   loading.value = true
   try {
     stats.value = await api.admin.getStatisticsOverview()
+    updatedAt.value = new Date()
   } catch (error: any) {
-    toast.error(t('admin.statistics.loadFailed', {
+    loadError.value = t('admin.statistics.loadFailed', {
       message: error?.message || t('admin.statistics.unknownError')
-    }))
+    })
   } finally {
     loading.value = false
   }
@@ -427,7 +448,11 @@ function riskToneClass(severity: string): string {
       </button>
     </div>
 
-    <div v-if="loading" class="space-y-6">
+    <p v-if="loadError" class="mb-3 text-rose-600" role="alert">{{ loadError }}</p>
+    <p v-if="updatedAt" class="mb-3 text-sm text-themed-muted" role="status">
+      {{ t('workspaceUX.recent', { time: updatedAt.toLocaleString(locale) }) }}
+    </p>
+    <div v-if="loading && !stats" class="space-y-6">
       <SkeletonLoader type="stats" />
       <SkeletonLoader type="card" />
     </div>
@@ -509,13 +534,13 @@ function riskToneClass(severity: string): string {
       </section>
 
       <div class="border-b border-themed">
-        <div class="-mb-px flex gap-1 overflow-x-auto">
+        <div class="-mb-px flex flex-wrap gap-1">
           <button
             v-for="tab in tabItems"
             :key="tab.value"
             class="border-b-2 -mb-px whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-colors"
             :class="activeTab === tab.value ? 'border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400' : 'border-transparent text-themed-muted hover:text-themed'"
-            @click="activeTab = tab.value"
+            :aria-pressed="activeTab === tab.value" @click="activeTab = tab.value"
           >
             {{ t(tab.labelKey) }}
           </button>
@@ -744,9 +769,30 @@ function riskToneClass(severity: string): string {
           </div>
         </div>
       </section>
+      <section class="card space-y-3 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <strong>{{ metricLabel }} · {{ unit }} · {{ stats.meta.timezone }}</strong>
+          <RouterLink :to="related" class="btn-secondary">{{ t('workspaceUX.related') }}</RouterLink>
+        </div>
+        <p v-if="activeTab === 'billing' && billingMetric === 'recharge'" class="text-sm text-themed-muted">{{ t('workspaceUX.localDates') }}</p>
+        <details v-if="series.length">
+          <summary class="cursor-pointer py-2 text-sm">{{ t('workspaceUX.details') }} · {{ series[0].label }} – {{ series.at(-1)?.label }}</summary>
+          <table class="w-full table-fixed text-sm tabular-nums">
+            <caption class="sr-only">{{ metricLabel }} · {{ stats.meta.timezone }}</caption>
+            <thead><tr><th scope="col" class="text-left">{{ t('workspaceUX.date') }}</th><th scope="col" class="text-right">{{ unit }}</th></tr></thead>
+            <tbody>
+              <tr v-for="point in series" :key="point.label" class="border-t border-themed">
+                <th scope="row" class="py-2 text-left font-normal">{{ point.label }}</th>
+                <td class="text-right [overflow-wrap:anywhere]">{{ formatValue(point.value, activeTab === 'billing' ? 'money' : 'number') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
+        <p v-else>{{ t('admin.statistics.noData') }}</p>
+      </section>
     </div>
 
-    <div v-else class="card p-12 text-center">
+    <div v-else-if="!loadError" class="card p-12 text-center">
       <p class="text-themed-muted">{{ t('admin.statistics.noData') }}</p>
       <button class="btn btn-primary mt-4" @click="loadStatistics">{{ t('admin.statistics.reload') }}</button>
     </div>

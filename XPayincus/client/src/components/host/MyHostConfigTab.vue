@@ -11,6 +11,8 @@ import adminApi from '@/api/admin'
 import type { HostMonitoringSettings } from '@/types/api'
 import { useToast } from '@/stores/toast'
 import FlagIcon from '@/components/FlagIcon.vue'
+import FormChangeSummary from '@/components/FormChangeSummary.vue'
+import { useConfirmDiscard, useFormChanges } from '@/composables/useFormChanges'
 
 const { t, locale } = useI18n()
 const themeStore = useThemeStore()
@@ -70,9 +72,15 @@ const monitoringForm = ref<HostMonitoringSettings | null>(null)
 const monitoringLoadFailed = ref(false)
 const monitoringSaving = ref(false)
 const monitoringRetry = ref(0)
+const { changes: monitoringChanges, markSaved: markMonitoringSaved } = useFormChanges(() => ({
+  monitoringVisible: monitoringForm.value?.monitoringVisible,
+  monitoringDisplayName: monitoringForm.value?.monitoringDisplayName,
+  monitoringCategory: monitoringForm.value?.monitoringCategory
+}), key => t(`admin.hosts.${key}`))
 
 watch([canEditMonitoring, () => props.host.id, monitoringRetry], async ([allowed, hostId], _, onCleanup) => {
   monitoringForm.value = null
+  markMonitoringSaved()
   monitoringLoadFailed.value = false
   if (!allowed) return
 
@@ -80,7 +88,10 @@ watch([canEditMonitoring, () => props.host.id, monitoringRetry], async ([allowed
   onCleanup(() => { stale = true })
   try {
     const settings = await adminApi.hosts.getMonitoringSettings(hostId)
-    if (!stale) monitoringForm.value = settings
+    if (!stale) {
+      monitoringForm.value = settings
+      markMonitoringSaved()
+    }
   } catch {
     if (!stale) monitoringLoadFailed.value = true
   }
@@ -99,6 +110,7 @@ async function saveMonitoringSettings() {
     })
     if (monitoringForm.value === form) {
       monitoringForm.value = settings
+      markMonitoringSaved()
       toast.success(t('admin.hosts.monitoringSettingsSaved'))
     }
   } catch {
@@ -142,6 +154,29 @@ const form = ref({
     portRangeEnd: 65535 as number | null
   }
 })
+
+const configForm = ref<HTMLFormElement>()
+const fieldLabels: Record<string, string> = {
+  name: 'hostName', nameSuffix: 'hostName', location: 'hostDesc', hostAddress: 'ipAddress',
+  countryCode: 'country', ipv6Mode: 'hostIpv6Mode', instanceType: 'instanceTypeLabel',
+  publicIp: 'natPublicIp', publicIpv6: 'natPublicIpv6', bindIp: 'natBindIpv4', bindIpv6: 'natBindIpv6'
+}
+function readHostFields() {
+  const { natConfig, ipv6CapabilityAvailable: _capability, ...fields } = form.value
+  return { ...fields, ...natConfig }
+}
+const { changes, markSaved } = useFormChanges(
+  readHostFields, key => t(`admin.hosts.${fieldLabels[key] ?? key}`), ['probeUrl']
+)
+useConfirmDiscard(() => changes.value.length > 0 || monitoringChanges.value.length > 0)
+const scope = computed(() => t('opsUX.hostChangeScope', { name: props.host.name, id: props.host.id }))
+
+function reportError(message: string, field: string) {
+  toast.error(message)
+  const input = configForm.value?.querySelector<HTMLElement>(`[data-field="${field}"]`)
+  input?.focus({ preventScroll: true })
+  input?.scrollIntoView({ block: 'center' })
+}
 
 const showCountryDropdown = ref(false)
 const countrySearch = ref('')
@@ -206,7 +241,8 @@ function extractPortFromUrl(url: string): number {
   }
 }
 
-watch(() => props.host, async (newHost) => {
+watch(() => props.host, async (newHost, previousHost) => {
+  if (previousHost?.id === newHost.id && changes.value.length) return
   if (newHost) {
     const hostName = newHost.name || ''
     // 从节点名称中提取后缀
@@ -246,22 +282,26 @@ watch(() => props.host, async (newHost) => {
         portRangeEnd: newHost.natConfig?.portRangeEnd ?? 65535
       }
     }
+    const target = form.value
+    const baseline = readHostFields()
+    markSaved(baseline)
     try {
       const agentStatus = await api.hosts.getAgentStatus(newHost.id)
+      if (target !== form.value || saving.value) return
       const hostReport = agentStatus.agent?.lastReport?.host
       const addresses = (hostReport?.network?.interfaces || []).flatMap((networkInterface: any) =>
         (networkInterface.addresses || []).map((item: any) => item.address).filter((address: unknown): address is string => typeof address === 'string')
       )
       const ipv4 = addresses.find((address: string) => !address.includes(':') && address !== '127.0.0.1')
       const ipv6 = addresses.find((address: string) => address.includes(':') && address !== '::1')
-      if (ipv4) {
-        form.value.natConfig.publicIp ||= ipv4
-        form.value.natConfig.bindIp ||= ipv4
+      for (const key of ['publicIp', 'bindIp', 'publicIpv6', 'bindIpv6'] as const) {
+        const address = key.endsWith('v6') ? ipv6 : ipv4
+        if (address && !baseline[key] && !target.natConfig[key]) {
+          baseline[key] = address
+          target.natConfig[key] = address
+        }
       }
-      if (ipv6) {
-        form.value.natConfig.publicIpv6 ||= ipv6
-        form.value.natConfig.bindIpv6 ||= ipv6
-      }
+      markSaved({ ...baseline })
       form.value.ipv6CapabilityAvailable = Boolean(
         hostReport?.routedIpv6 &&
         hostReport.ipv6Prefixes?.some(prefix => {
@@ -272,6 +312,7 @@ watch(() => props.host, async (newHost) => {
         })
       )
     } catch {
+      if (target !== form.value) return
       form.value.ipv6CapabilityAvailable = Boolean(newHost.ipv6Subnet && newHost.ipv6ParentInterface)
     }
   }
@@ -284,15 +325,13 @@ async function saveConfig() {
   if (isAdmin.value) {
     // 管理员直接使用完整名称
     if (!form.value.name.trim()) {
-      toast.error(t('admin.hosts.hostNameRequired'))
-      return
+      return reportError(t('admin.hosts.hostNameRequired'), 'name')
     }
     fullName = form.value.name
   } else {
     // 普通用户使用前缀 + 后缀，前缀不可修改
     if (!form.value.nameSuffix.trim()) {
-      toast.error(t('resources.hosts.nameSuffixRequired'))
-      return
+      return reportError(t('resources.hosts.nameSuffixRequired'), 'nameSuffix')
     }
     fullName = hostNamePrefix.value + form.value.nameSuffix
   }
@@ -300,20 +339,17 @@ async function saveConfig() {
   // 验证完整名称
   const nameValidation = validateIdentifier(fullName, t('admin.hosts.hostName'), 2, 64)
   if (!nameValidation.valid) {
-    toast.error(nameValidation.message || t('admin.hosts.hostNameHint'))
-    return
+    return reportError(nameValidation.message || t('admin.hosts.hostNameHint'), isAdmin.value ? 'name' : 'nameSuffix')
   }
 
   const agentManaged = agentManagedHost.value
   if (!agentManaged && !form.value.hostAddress) {
-    toast.error(t('admin.hosts.ipAddressRequired'))
-    return
+    return reportError(t('admin.hosts.ipAddressRequired'), 'hostAddress')
   }
   if (!agentManaged) {
     const ipValidation = validateHostAddress(form.value.hostAddress, t('admin.hosts.ipAddress'))
     if (!ipValidation.valid) {
-      toast.error(ipValidation.message || '')
-      return
+      return reportError(ipValidation.message || '', 'hostAddress')
     }
   }
 
@@ -321,54 +357,49 @@ async function saveConfig() {
   if (form.value.location) {
     const locationValidation = validateName(form.value.location, t('admin.hosts.hostDesc'), 1, 100)
     if (!locationValidation.valid) {
-      toast.error(locationValidation.message || '')
-      return
+      return reportError(locationValidation.message || '', 'location')
     }
   }
 
   if (form.value.ipv6Mode === 1 && requiresIpv6ParentInterface.value && !form.value.ipv6ParentInterface.trim()) {
-    toast.error(t('admin.hosts.ipv6ParentInterfaceRequired'))
-    return
+    return reportError(t('admin.hosts.ipv6ParentInterfaceRequired'), 'ipv6ParentInterface')
   }
 
   // 验证 NAT 网卡 IP，支持 IPv4 / IPv6
   if (form.value.natConfig?.publicIp) {
     const natIpValidation = validateIpAddress(form.value.natConfig.publicIp, t('admin.hosts.natPublicIp'))
     if (!natIpValidation.valid) {
-      toast.error(natIpValidation.message || '')
-      return
+      return reportError(natIpValidation.message || '', 'publicIp')
     }
   }
   if (form.value.natConfig?.publicIpv6) {
     const publicIpv6Validation = validateIpAddress(form.value.natConfig.publicIpv6, t('admin.hosts.natPublicIpv6'))
     if (!publicIpv6Validation.valid || !(publicIpv6Validation.sanitized || form.value.natConfig.publicIpv6).includes(':')) {
-      toast.error(t('admin.hosts.natPublicIpv6Invalid'))
-      return
+      return reportError(t('admin.hosts.natPublicIpv6Invalid'), 'publicIpv6')
     }
   }
   if (form.value.natConfig?.bindIp) {
     const bindIpValidation = validateIpAddress(form.value.natConfig.bindIp, t('admin.hosts.natBindIpv4'))
     if (!bindIpValidation.valid) {
-      toast.error(bindIpValidation.message || '')
-      return
+      return reportError(bindIpValidation.message || '', 'bindIp')
     }
   }
   if (form.value.natConfig?.bindIpv6) {
     const bindIpv6Validation = validateIpAddress(form.value.natConfig.bindIpv6, t('admin.hosts.natBindIpv6'))
     if (!bindIpv6Validation.valid || !(bindIpv6Validation.sanitized || form.value.natConfig.bindIpv6).includes(':')) {
-      toast.error(t('admin.hosts.natBindIpv6Invalid'))
-      return
+      return reportError(t('admin.hosts.natBindIpv6Invalid'), 'bindIpv6')
     }
   }
 
   // 验证端口范围：结束端口不能小于起始端口
   if (form.value.natConfig?.portRangeStart != null && form.value.natConfig?.portRangeEnd != null) {
     if (form.value.natConfig.portRangeEnd < form.value.natConfig.portRangeStart) {
-      toast.error(t('admin.hosts.portRangeEndMustBeGreater'))
-      return
+      return reportError(t('admin.hosts.portRangeEndMustBeGreater'), 'portRangeEnd')
     }
   }
 
+  const target = form.value
+  const submitted = readHostFields()
   saving.value = true
   try {
     const url = agentManaged ? undefined : buildHostApiUrl(form.value.hostAddress, form.value.apiPort || 8443)
@@ -395,6 +426,8 @@ async function saveConfig() {
       natConfig: (form.value.natConfig.publicIp || form.value.natConfig.publicIpv6 || form.value.natConfig.bindIp || form.value.natConfig.bindIpv6 || form.value.natConfig.portRangeStart || form.value.natConfig.portRangeEnd) ? form.value.natConfig : undefined
     })
     
+    if (target !== form.value) return
+    markSaved(submitted)
     // 检查节点类型变更带来的套餐警告
     const response = result as { warnings?: Array<{ code: string; message: string; packages: Array<{ id: number; name: string; instanceType: string }> }> }
     if (response.warnings && response.warnings.length > 0) {
@@ -408,6 +441,7 @@ async function saveConfig() {
     toast.success(t('admin.hosts.hostUpdated'))
     emit('saved')
   } catch (err: any) {
+    if (target !== form.value) return
     const errorCode = err?.code
     const errorMessage = errorCode ? t(`errors.${errorCode}`) : (err?.message || String(err))
     const details = err?.details ? ` (${err.details})` : ''
@@ -420,7 +454,7 @@ async function saveConfig() {
 
 <template>
   <div class="card p-6">
-    <form class="space-y-6" @submit.prevent="saveConfig">
+    <form ref="configForm" class="space-y-6" @submit.prevent="saveConfig">
       <!-- 基本信息 -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
@@ -428,7 +462,7 @@ async function saveConfig() {
           <!-- 管理员输入完整节点名称 -->
           <template v-if="isAdmin">
             <input 
-              v-model="form.name" 
+              v-model="form.name" data-field="name"
               type="text" 
               class="input" 
               placeholder="node-01" 
@@ -443,7 +477,7 @@ async function saveConfig() {
             <div class="flex">
               <span class="inline-flex items-center px-3 text-sm border border-r-0 rounded-l-lg" :class="themeStore.isDark ? 'bg-gray-800 border-gray-700 text-gray-400' : 'bg-gray-100 border-gray-300 text-gray-500'">{{ hostNamePrefix }}</span>
               <input 
-                v-model="form.nameSuffix" 
+                v-model="form.nameSuffix" data-field="nameSuffix"
                 type="text" 
                 class="input rounded-l-none flex-1" 
                 placeholder="myhost" 
@@ -457,7 +491,7 @@ async function saveConfig() {
         </div>
         <div>
           <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.hostDesc') }}</label>
-          <input v-model="form.location" type="text" class="input" placeholder="Hong Kong DC1" />
+          <input v-model="form.location" data-field="location" type="text" class="input" placeholder="Hong Kong DC1" />
         </div>
       </div>
 
@@ -465,7 +499,7 @@ async function saveConfig() {
         <div>
           <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.ipAddress') }}</label>
           <div class="flex gap-2">
-            <input v-model="form.hostAddress" type="text" class="input flex-1" placeholder="10.0.0.1 / 2001:db8::1 / node.example.com" :required="!agentManagedHost" />
+            <input v-model="form.hostAddress" data-field="hostAddress" type="text" class="input flex-1" placeholder="10.0.0.1 / 2001:db8::1 / node.example.com" :required="!agentManagedHost" />
           </div>
           <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.ipAddressHint') }}</p>
         </div>
@@ -532,7 +566,7 @@ async function saveConfig() {
             {{ t('admin.hosts.ipv6ParentInterface') }}
             <span v-if="requiresIpv6ParentInterface" class="text-red-500">*</span>
           </label>
-          <input v-model="form.ipv6ParentInterface" type="text" class="input" placeholder="eth0" />
+          <input v-model="form.ipv6ParentInterface" data-field="ipv6ParentInterface" type="text" class="input" placeholder="eth0" />
           <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.ipv6ParentInterfaceHint') }}</p>
         </div>
       </div>
@@ -573,24 +607,24 @@ async function saveConfig() {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natPublicIpv4') }}</label>
-            <input v-model="form.natConfig.publicIp" type="text" class="input" :placeholder="t('admin.hosts.natPublicIpv4Placeholder')" />
+            <input v-model="form.natConfig.publicIp" data-field="publicIp" type="text" class="input" :placeholder="t('admin.hosts.natPublicIpv4Placeholder')" />
             <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.natPublicIpv4Desc') }}</p>
           </div>
           <div>
             <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natPublicIpv6') }}</label>
-            <input v-model="form.natConfig.publicIpv6" type="text" class="input" :placeholder="t('admin.hosts.natPublicIpv6Placeholder')" />
+            <input v-model="form.natConfig.publicIpv6" data-field="publicIpv6" type="text" class="input" :placeholder="t('admin.hosts.natPublicIpv6Placeholder')" />
             <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.natPublicIpv6Desc') }}</p>
           </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
           <div>
             <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natBindIpv4') }}</label>
-            <input v-model="form.natConfig.bindIp" type="text" class="input" :placeholder="t('admin.hosts.natBindIpv4Placeholder')" />
+            <input v-model="form.natConfig.bindIp" data-field="bindIp" type="text" class="input" :placeholder="t('admin.hosts.natBindIpv4Placeholder')" />
             <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.natBindIpv4Desc') }}</p>
           </div>
           <div>
             <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.natBindIpv6') }}</label>
-            <input v-model="form.natConfig.bindIpv6" type="text" class="input" :placeholder="t('admin.hosts.natBindIpv6Placeholder')" />
+            <input v-model="form.natConfig.bindIpv6" data-field="bindIpv6" type="text" class="input" :placeholder="t('admin.hosts.natBindIpv6Placeholder')" />
             <p class="text-xs text-themed-muted mt-1">{{ t('admin.hosts.natBindIpv6Desc') }}</p>
           </div>
         </div>
@@ -601,7 +635,7 @@ async function saveConfig() {
           </div>
           <div>
             <label class="block text-xs text-themed-muted mb-1.5">{{ t('admin.hosts.portRangeEnd') }}</label>
-            <input v-model.number="form.natConfig.portRangeEnd" type="number" class="input" placeholder="65535" />
+            <input v-model.number="form.natConfig.portRangeEnd" data-field="portRangeEnd" type="number" class="input" placeholder="65535" />
           </div>
         </div>
       </div>
@@ -748,6 +782,7 @@ async function saveConfig() {
         </div>
       </div>
 
+      <FormChangeSummary :changes="changes">{{ scope }}</FormChangeSummary>
       <!-- 按钮 -->
       <div class="flex items-center justify-end gap-3 pt-4 border-t border-themed">
         <button type="submit" class="btn-primary" :disabled="saving || !form.name || (!agentManagedHost && !form.hostAddress)">
@@ -778,6 +813,7 @@ async function saveConfig() {
               <span class="mt-1 block">{{ t('admin.hosts.monitoringCategoryHint') }}</span>
             </label>
           </div>
+          <FormChangeSummary :changes="monitoringChanges">{{ scope }}</FormChangeSummary>
           <div class="flex justify-end">
             <button type="submit" class="btn-primary" :disabled="monitoringSaving">
               {{ t(monitoringSaving ? 'common.saving' : 'common.save') }}

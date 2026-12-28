@@ -13,7 +13,8 @@ import TicketInstancePicker from '@/components/tickets/TicketInstancePicker.vue'
 import TicketImageLightbox from '@/components/tickets/TicketImageLightbox.vue'
 import TicketImageUploader from '@/components/tickets/TicketImageUploader.vue'
 import TicketInstanceOwnerCard from '@/components/tickets/TicketInstanceOwnerCard.vue'
-import { ticketsPath, inboxPath } from '@/utils/app-paths'
+import { ticketsPath } from '@/utils/app-paths'
+import { inboxPath } from '@/utils/app-paths'
 import { useReveal } from '@/composables/useReveal'
 import type {
   Ticket,

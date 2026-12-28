@@ -2,6 +2,7 @@ import type { OperationTask, OperationTaskQuery } from './operation-tasks'
 import axios, { type AxiosInstance } from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import { buildApiUrl } from '@/utils/api-url'
+import { getLocale } from '@/locales'
 import { API_BASE_URL } from '@/utils/runtime-config'
 import type { CreateHostResponse, RegenerateHostInstallResponse } from '@/types/api.js'
 export { agentMonitoringApi, instanceMonitoringStreamUrl } from './agent-monitoring'
@@ -400,6 +401,9 @@ async function proactiveRefreshToken(): Promise<string | null> {
 // 请求拦截器 - 添加 token 并检查是否需要刷新
 http.interceptors.request.use(
   async (config) => {
+    if (config.baseURL === API_BASE_URL && /^\/(?!\/)/.test(config.url || '')) {
+      config.headers.set('Accept-Language', getLocale())
+    }
     let token = localStorage.getItem('token')
     if (token) {
       // 检查 token 是否即将过期，如果是则先刷新

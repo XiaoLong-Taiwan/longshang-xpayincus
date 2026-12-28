@@ -9,6 +9,7 @@
  * 5. 避免垃圾邮件过滤器触发词
  */
 
+import { mailCopy, mailLocale, type MailLocale } from './mail-language.js'
 import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
 import {
@@ -209,8 +210,8 @@ function getCurrentYear(): number {
 /**
  * 格式化时间为中文格式
  */
-function formatDateTime(date: Date): string {
-    return date.toLocaleString('zh-CN', {
+function formatDateTime(date: Date, locale: MailLocale = 'zh-CN'): string {
+    return date.toLocaleString(locale, {
         timeZone: 'Asia/Shanghai',
         year: 'numeric',
         month: '2-digit',
@@ -290,6 +291,7 @@ type EmailAlertType = 'warning' | 'info' | 'success' | 'danger'
  * - 品牌色彩：黑色 #000000，灰色 #737373，背景 #f5f5f5
  */
 function generateEmailHtml(options: {
+    locale?: MailLocale
     title: string           // 邮件标题（显示在页面内）
     greeting?: string       // 问候语（如"您好，XXX"）
     alertType?: EmailAlertType  // 提示框类型
@@ -306,6 +308,8 @@ function generateEmailHtml(options: {
     brandLogoUrl?: string   // 品牌 Logo 地址
 }): string {
     const year = getCurrentYear()
+    const locale = options.locale || 'zh-CN'
+    const copy = mailCopy[locale]
     const brandName = options.brandName?.trim() || DEFAULT_BRAND_NAME
     const brandLogoUrl = options.brandLogoUrl?.trim() || ''
     const canEmbedLogo = /^https?:\/\//i.test(brandLogoUrl)
@@ -381,7 +385,7 @@ function generateEmailHtml(options: {
                     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f5f5f5; border: 1px solid #e5e5e5;">
                         <tr>
                             <td style="padding: 28px 24px; text-align: center;">
-                                <p style="margin: 0; font-size: 32px; font-weight: 600; letter-spacing: 8px; color: #000000; font-family: 'Consolas', 'Monaco', monospace;">${escapeHtml(options.code)}</p>
+                                <p class="mail-code" style="margin: 0; font-size: 32px; font-weight: 600; letter-spacing: 8px; color: #000000; font-family: 'Consolas', 'Monaco', monospace;">${escapeHtml(options.code)}</p>
                                 ${options.codeExpiry ? `<p style="margin: 16px 0 0 0; font-size: 13px; color: #737373;">${escapeHtml(options.codeExpiry)}</p>` : ''}
                             </td>
                         </tr>
@@ -398,10 +402,10 @@ function generateEmailHtml(options: {
             return `
                 <tr>
                     <td style="padding: 12px 0; border-bottom: ${isLast ? 'none' : '1px solid #e5e5e5'};">
-                        <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout: fixed;">
                             <tr>
-                                <td style="font-size: 13px; color: #737373; width: 120px; vertical-align: top;">${escapeHtml(item.label)}</td>
-                                <td style="font-size: 13px; color: #000000; font-weight: 500;">${escapeHtml(item.value)}</td>
+                                <td class="mail-label" style="font-size: 13px; color: #737373; width: 28%; vertical-align: top; word-wrap: break-word; overflow-wrap: anywhere;">${escapeHtml(item.label)}</td>
+                                <td class="mail-value" style="font-size: 13px; color: #000000; font-weight: 500; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-word;">${escapeHtml(item.value)}</td>
                             </tr>
                         </table>
                     </td>
@@ -443,7 +447,7 @@ function generateEmailHtml(options: {
     }
 
     return `<!DOCTYPE html>
-<html lang="zh-CN" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<html lang="${locale}" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -468,6 +472,9 @@ function generateEmailHtml(options: {
         a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; font-size: inherit !important; font-family: inherit !important; font-weight: inherit !important; line-height: inherit !important; }
         @media only screen and (max-width: 600px) {
             .email-container { width: 100% !important; }
+            .mail-label, .mail-value { display: block !important; width: 100% !important; }
+            .mail-value { padding-top: 4px !important; }
+            .mail-code { font-size: 26px !important; letter-spacing: 4px !important; }
             .mobile-padding { padding-left: 20px !important; padding-right: 20px !important; }
         }
     </style>
@@ -476,7 +483,7 @@ function generateEmailHtml(options: {
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #ffffff;">
         <tr>
             <td align="center" style="padding: 0;">
-                <table role="presentation" class="email-container" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width: 600px; width: 100%;">
+                <table role="presentation" class="email-container" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width: 600px; width: 100%; table-layout: fixed; word-wrap: break-word; overflow-wrap: anywhere;">
                     <!-- Header -->
                     <tr>
                         <td class="mobile-padding" style="padding: 40px 24px 32px 24px; border-bottom: 1px solid #e5e5e5;">
@@ -499,7 +506,7 @@ function generateEmailHtml(options: {
                     <!-- Footer -->
                     <tr>
                         <td class="mobile-padding" style="padding: 24px; border-top: 1px solid #e5e5e5;">
-                            <p style="margin: 0; font-size: 12px; color: #a3a3a3; line-height: 1.5;">© ${year} ${escapeHtml(brandName)}. 此邮件由系统自动发送，请勿回复。</p>
+                            <p style="margin: 0; font-size: 12px; color: #a3a3a3; line-height: 1.5;">© ${year} ${escapeHtml(brandName)}. ${copy.footer}${options.locale ? '' : ' · 简体中文'}</p>
                             ${options.footerNote ? `<p style="margin: 8px 0 0 0; font-size: 12px; color: #a3a3a3;">${escapeHtml(options.footerNote)}</p>` : ''}
                         </td>
                     </tr>
@@ -516,6 +523,7 @@ function generateEmailHtml(options: {
  * 纯文本版本对于提高邮件送达率至关重要
  */
 function generateEmailText(options: {
+    locale?: MailLocale
     title: string
     greeting?: string
     alertTitle?: string
@@ -530,6 +538,8 @@ function generateEmailText(options: {
     brandLogoUrl?: string
 }): string {
     const year = getCurrentYear()
+    const locale = options.locale || 'zh-CN'
+    const copy = mailCopy[locale]
     const brandName = options.brandName?.trim() || DEFAULT_BRAND_NAME
     let lines: string[] = []
     
@@ -559,7 +569,7 @@ function generateEmailText(options: {
     
     if (options.code) {
         lines.push('-'.repeat(30))
-        lines.push(`验证码: ${options.code}`)
+        lines.push(`${copy.code}: ${options.code}`)
         if (options.codeExpiry) {
             lines.push(options.codeExpiry)
         }
@@ -580,12 +590,12 @@ function generateEmailText(options: {
     }
     
     if (options.actionTip) {
-        lines.push(`注意: ${options.actionTip}`)
+        lines.push(`${copy.note}: ${options.actionTip}`)
         lines.push('')
     }
     
     lines.push('='.repeat(50))
-    lines.push(`(C) ${year} ${brandName}. 此邮件由系统自动发送，请勿回复。`)
+    lines.push(`(C) ${year} ${brandName}. ${copy.footer}${options.locale ? '' : ' · 简体中文'}`)
     
     return lines.join('\n')
 }
@@ -640,7 +650,8 @@ export async function sendVerificationEmail(
     email: string,
     code: string,
     expiresInMinutes: number = 10,
-    purpose: VerificationPurpose = 'register'
+    purpose: VerificationPurpose = 'register',
+    language?: string
 ): Promise<{ success: boolean; error?: string }> {
     try {
         const transporter = await getTransporter()
@@ -651,57 +662,26 @@ export async function sendVerificationEmail(
 
         const { config, brandName, brandLogoUrl } = await getMailContext()
 
-        // 根据用途生成不同的邮件内容
-        let title: string
-        let paragraph: string
-        let actionTip: string
-
-        if (purpose === 'reset_password') {
-            title = '重置密码验证码'
-            paragraph = `您正在重置 ${brandName} 账户密码。请使用以下验证码完成操作：`
-            actionTip = '如果您没有请求重置密码，请忽略此邮件。如果您持续收到此类邮件，您的账户可能存在安全风险，建议尽快修改密码。'
-        } else if (purpose === 'change_email') {
-            title = '修改邮箱验证码'
-            paragraph = `您正在修改 ${brandName} 账户邮箱地址。请使用以下验证码完成新邮箱验证：`
-            actionTip = '如果您没有请求修改邮箱，请忽略此邮件，并检查您的账户安全。'
-        } else {
-            title = '注册验证码'
-            paragraph = `您正在注册 ${brandName} 账户。请使用以下验证码完成操作：`
-            actionTip = '如果您没有请求此验证码，请忽略此邮件。如果您持续收到此类邮件，建议检查您的账户安全。'
+        const locale = mailLocale(language)
+        const copy = mailCopy[locale]
+        const content = {
+            locale,
+            title: copy.code,
+            greeting: copy.greeting.trim(),
+            paragraphs: [copy[purpose](brandName)],
+            code,
+            codeExpiry: copy.expires(expiresInMinutes),
+            actionTip: copy.ignore,
+            brandName,
+            brandLogoUrl
         }
-
-        const htmlContent = generateEmailHtml({
-            title: title,
-            greeting: '您好，',
-            paragraphs: [paragraph],
-            code: code,
-            codeExpiry: `此验证码将在 ${expiresInMinutes} 分钟后失效`,
-            actionTip: actionTip,
-            brandName,
-        brandLogoUrl
-        })
-
-        const textContent = generateEmailText({
-            title: title,
-            greeting: '您好，',
-            paragraphs: [paragraph],
-            code: code,
-            codeExpiry: `此验证码将在 ${expiresInMinutes} 分钟后失效`,
-            actionTip: purpose === 'reset_password' 
-                ? '如果您没有请求重置密码，请忽略此邮件。' 
-                : purpose === 'change_email'
-                    ? '如果您没有请求修改邮箱，请忽略此邮件。'
-                : '如果您没有请求此验证码，请忽略此邮件。',
-            brandName,
-        brandLogoUrl
-        })
 
         await transporter.sendMail({
             from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
             to: email,
-            subject: formatBrandSubject(brandName, `您的验证码：${code}`),
-            text: textContent,
-            html: htmlContent
+            subject: formatBrandSubject(brandName, `${copy.code} ${code}`),
+            text: generateEmailText(content),
+            html: generateEmailHtml(content)
         })
 
         return { success: true }
@@ -849,7 +829,8 @@ export async function sendLoginAlertEmail(
         loginTime: Date
         isNewIp: boolean
         isNewDevice: boolean
-    }
+    },
+    language?: string
 ): Promise<{ success: boolean; error?: string }> {
     try {
         const transporter = await getTransporter()
@@ -860,65 +841,33 @@ export async function sendLoginAlertEmail(
 
         const { config, brandName, brandLogoUrl } = await getMailContext()
 
-        const loginTimeStr = formatDateTime(data.loginTime)
-        
-        // 截断过长的 UserAgent
-        const truncatedUserAgent = data.userAgent.length > 80 
-            ? data.userAgent.substring(0, 80) + '...' 
-            : data.userAgent
-
-        // 确定提醒类型
-        let alertType = '新设备登录'
-        let alertMessage = '您的账户刚刚在一个新的设备上登录。'
-        if (data.isNewIp && data.isNewDevice) {
-            alertType = '新设备和新 IP 地址登录'
-            alertMessage = '您的账户刚刚在一个新的位置和新的设备上登录。'
-        } else if (data.isNewIp) {
-            alertType = '新 IP 地址登录'
-            alertMessage = '您的账户刚刚在一个新的 IP 地址登录。'
+        const locale = mailLocale(language)
+        const copy = mailCopy[locale]
+        const alertTitle = data.isNewIp ? (data.isNewDevice ? copy.both : copy.address) : copy.device
+        const content = {
+            locale,
+            title: copy.security,
+            alertType: 'warning' as const,
+            alertTitle,
+            alertMessage: copy.activity,
+            greeting: `${copy.greeting}${data.username}`,
+            infoTitle: copy.details,
+            infoItems: [
+                { label: copy.loginTime, value: `${formatDateTime(data.loginTime, locale)} (UTC+8)` },
+                { label: copy.ip, value: data.ip },
+                { label: copy.agent, value: data.userAgent.length > 80 ? data.userAgent.slice(0, 80) + '...' : data.userAgent }
+            ],
+            actionTip: copy.secure,
+            brandName,
+            brandLogoUrl
         }
-
-        const htmlContent = generateEmailHtml({
-            title: '安全提醒',
-            alertType: 'warning',
-            alertTitle: alertType,
-            alertMessage: alertMessage,
-            greeting: `您好，${data.username}`,
-            paragraphs: ['我们检测到您的账户有一次新的登录活动：'],
-            infoTitle: '登录详情',
-            infoItems: [
-                { label: '登录时间', value: loginTimeStr },
-                { label: 'IP 地址', value: data.ip },
-                { label: '设备', value: truncatedUserAgent }
-            ],
-            actionTip: '如果这是您本人的操作，请忽略此邮件。如果这不是您本人的操作，请立即登录您的账户并修改密码。',
-            brandName,
-        brandLogoUrl
-        })
-
-        const textContent = generateEmailText({
-            title: '安全提醒',
-            alertTitle: alertType,
-            alertMessage: alertMessage,
-            greeting: `您好，${data.username}`,
-            paragraphs: ['我们检测到您的账户有一次新的登录活动：'],
-            infoTitle: '登录详情',
-            infoItems: [
-                { label: '登录时间', value: loginTimeStr },
-                { label: 'IP 地址', value: data.ip },
-                { label: '设备', value: truncatedUserAgent }
-            ],
-            actionTip: '如果这不是您本人的操作，请立即修改密码。',
-            brandName,
-        brandLogoUrl
-        })
 
         await transporter.sendMail({
             from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
             to: email,
-            subject: formatBrandSubject(brandName, `安全提醒：${alertType}`),
-            text: textContent,
-            html: htmlContent
+            subject: formatBrandSubject(brandName, `${copy.security} · ${alertTitle}`),
+            text: generateEmailText(content),
+            html: generateEmailHtml(content)
         })
 
         return { success: true }
@@ -939,7 +888,8 @@ export async function sendOperationVerificationEmail(
         operationName: string
         code: string
         expiresInMinutes: number
-    }
+    },
+    language?: string
 ): Promise<{ success: boolean; error?: string }> {
     try {
         const transporter = await getTransporter()
@@ -950,39 +900,28 @@ export async function sendOperationVerificationEmail(
 
         const { config, brandName, brandLogoUrl } = await getMailContext()
 
-        const htmlContent = generateEmailHtml({
-            title: '操作验证码',
-            alertType: 'warning',
-            alertTitle: '敏感操作验证',
-            alertMessage: `您正在尝试执行「${data.operationName}」操作。`,
-            greeting: `您好，${data.username}`,
-            paragraphs: ['请使用以下验证码完成操作确认：'],
+        const locale = mailLocale(language)
+        const copy = mailCopy[locale]
+        const content = {
+            locale,
+            title: copy.code,
+            alertType: 'warning' as const,
+            alertTitle: copy.operation,
+            alertMessage: copy.confirm(data.operationName),
+            greeting: `${copy.greeting}${data.username}`,
             code: data.code,
-            codeExpiry: `此验证码将在 ${data.expiresInMinutes} 分钟后失效`,
-            actionTip: '如果这不是您本人的操作，请立即修改您的账户密码并检查账户安全。请勿将此验证码透露给任何人。',
+            codeExpiry: copy.expires(data.expiresInMinutes),
+            actionTip: copy.safeguard,
             brandName,
-        brandLogoUrl
-        })
-
-        const textContent = generateEmailText({
-            title: '操作验证码',
-            alertTitle: '敏感操作验证',
-            alertMessage: `您正在尝试执行「${data.operationName}」操作。`,
-            greeting: `您好，${data.username}`,
-            paragraphs: ['请使用以下验证码完成操作确认：'],
-            code: data.code,
-            codeExpiry: `此验证码将在 ${data.expiresInMinutes} 分钟后失效`,
-            actionTip: '如果这不是您本人的操作，请立即修改密码。',
-            brandName,
-        brandLogoUrl
-        })
+            brandLogoUrl
+        }
 
         await transporter.sendMail({
             from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
             to: email,
-            subject: formatBrandSubject(brandName, `操作验证码：${data.code}`),
-            text: textContent,
-            html: htmlContent
+            subject: formatBrandSubject(brandName, `${copy.code} ${data.code}`),
+            text: generateEmailText(content),
+            html: generateEmailHtml(content)
         })
 
         return { success: true }

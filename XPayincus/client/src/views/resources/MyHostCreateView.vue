@@ -25,6 +25,7 @@ const showInstallScript = ref(false)
 const { installDetails, clearInstallDetails, loadInstallDetails } = useHostInstallDetails()
 
 
+const createdName = ref('')
 const hostId = ref<number>(0)
 const installStatus = ref<'waiting' | 'verifying' | 'success' | 'error'>('waiting')
 const verifyError = ref('')
@@ -90,6 +91,7 @@ async function createHost() {
     const response = await loadInstallDetails(() => api.hosts.create(formData))
     if (!response) return
     hostId.value = response.host.id
+    createdName.value = fullName
     toast.success(t('admin.hosts.hostAdded'))
     if (installDetails.value) {
       showInstallScript.value = true
@@ -217,7 +219,7 @@ function closeAndGoBack() {
                   <span class="text-sm font-medium text-themed">{{ t('admin.hosts.step1RunScript') }}</span>
                 </div>
                 <p class="text-xs text-themed-muted ml-8">{{ t('admin.hosts.runOnHost') }}</p>
-                <HostInstallFields v-if="installDetails" :details="installDetails" class="ml-8" />
+                <HostInstallFields v-if="installDetails" :details="installDetails" :host-id="hostId" :host-name="createdName" class="ml-8" />
               </div>
 
               <!-- 步骤 2：验证并连接 -->

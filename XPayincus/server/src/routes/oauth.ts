@@ -581,7 +581,7 @@ export default async function oauthRoutes(fastify: FastifyInstance) {
             loginTime: new Date(),
             isNewIp: loginAlertInfo.isNewIp,
             isNewDevice: loginAlertInfo.isNewDevice
-          }).catch(err => {
+          }, request.headers['accept-language']).catch(err => {
             console.error('[OAuth Login Alert] Failed to send:', err)
           })
         }

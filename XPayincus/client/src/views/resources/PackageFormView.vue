@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 import api from '@/api'
 import FlagIcon from '@/components/FlagIcon.vue'
+import FormChangeSummary from '@/components/FormChangeSummary.vue'
+import { useFormChanges, useConfirmDiscard } from '@/composables/useFormChanges'
 import { useToast } from '@/stores/toast'
 import { useThemeStore } from '@/stores/theme'
 import { useAuthStore } from '@/stores/auth'
@@ -32,7 +34,7 @@ const packageCreationMode = ref<PackageCreationMode>('free')
 const showPackageLevelInstanceDefaults = computed(() => isEditMode.value || packageCreationMode.value === 'free')
 
 // Loading states
-const loading = ref(false)
+const loading = ref(isEditMode.value)
 const saving = ref(false)
 type HostScope = 'official' | 'hosted'
 type PackageHostOption = Host & {
@@ -144,6 +146,46 @@ interface PackageForm {
 
 const form = ref<PackageForm>(getDefaultForm())
 const formError = ref('')
+const errorField = ref('')
+const packageForm = ref<HTMLFormElement>()
+const fieldLabels: Record<string, string> = {
+  name: 'admin.packages.name', description: 'admin.packages.descLabel', hostIds: 'admin.packages.boundHosts',
+  cpuMax: 'admin.packages.cpu', memoryMax: 'admin.packages.memory', diskMax: 'admin.packages.disk',
+  monthlyTrafficLimitGB: 'admin.packages.trafficLimit', trafficResetPrice: 'opsUX.resetPrice',
+  hostTrafficMultipliers: 'packageForm.fields.hostTrafficMultiplier', privileged: 'admin.packages.privileged',
+  nested: 'admin.packages.nested', active: 'admin.packages.activeLabel', globalShared: 'packageForm.fields.publicAccess',
+  requiredPackageId: 'packageForm.fields.requiredPackage'
+}
+function packageFieldLabel(key: string) {
+  return t(fieldLabels[key] ?? `packageForm.fields.${key.replace(/Unit$/, '')}`)
+}
+
+function readPackageFields() {
+  const { hostIds, hostStoragePools, hostTrafficMultipliers, ...values } = form.value
+  const perHost = (data: Record<string, string | number>) =>
+    Object.entries(data).map(([id, value]) => `#${id} · ${value || '—'}`).join(', ')
+  return {
+    ...values,
+    packageCreationMode: packageCreationMode.value,
+    hostIds: hostIds.map(id => `#${id}`).join(', '),
+    hostStoragePools: perHost(hostStoragePools),
+    hostTrafficMultipliers: perHost(hostTrafficMultipliers)
+  }
+}
+const { changes, markSaved } = useFormChanges(readPackageFields, packageFieldLabel)
+useConfirmDiscard(() => !loading.value && changes.value.length > 0)
+const hostSummary = computed(() => form.value.hostIds.map(id =>
+  [getHostById(id)?.name, `#${id}`].filter(Boolean).join(' ')).join(', ') || '—')
+
+function reportError(message: string, field = '') {
+  formError.value = message
+  errorField.value = field
+  void nextTick(() => {
+    const target = packageForm.value?.querySelector<HTMLElement>(field ? `[data-field="${field}"]` : '[role="alert"]')
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'center' })
+  })
+}
 
 // Storage units
 const storageUnits = ['B', 'kB', 'MB', 'GB', 'TB', 'PB']
@@ -459,8 +501,10 @@ async function loadHostStoragePools(hostId: number): Promise<void> {
 }
 
 async function syncHostStoragePoolSelections(hostIds: number[]): Promise<void> {
+  const target = form.value
   const requestedHostIds = [...new Set(hostIds)]
   await Promise.all(requestedHostIds.map(hostId => loadHostStoragePools(hostId)))
+  if (target !== form.value) return
 
   const uniqueHostIds = [...new Set(form.value.hostIds)]
   const nextSelections: Record<string, string> = {}
@@ -495,39 +539,30 @@ async function syncHostStoragePoolSelections(hostIds: number[]): Promise<void> {
   form.value.hostTrafficMultipliers = nextMultipliers
 }
 
-onMounted(async () => {
-  await Promise.all([
-    loadHosts(),
-    loadPrerequisitePackages()
-  ])
-  if (isEditMode.value && packageId.value) {
-    await loadPackage(packageId.value)
-  }
+let packageRequest = 0
+onMounted(() => {
+  void loadHosts()
+  void loadPrerequisitePackages()
+  if (packageId.value !== null) void loadPackage(packageId.value)
 })
+onBeforeUnmount(() => { packageRequest++ })
 
-// 监听路由参数变化，重新加载套餐数据
-watch(() => route.params.id, async (newId, oldId) => {
-  if (newId !== oldId) {
-    // 重置状态
-    formError.value = ''
-    saving.value = false
-    if (newId) {
-      loading.value = true
-      form.value = getDefaultForm()
-      await loadPrerequisitePackages()
-      await loadPackage(Number(newId))
-    } else {
-      // 切换到创建模式
-      form.value = getDefaultForm()
-      packageCreationMode.value = 'free'
-      currentPackageOwnerId.value = authStore.user?.id ?? null
-      await loadPrerequisitePackages()
-    }
-  }
+watch(() => route.params.id, (newId) => {
+  packageRequest++
+  formError.value = ''
+  errorField.value = ''
+  saving.value = false
+  loading.value = !!newId
+  form.value = getDefaultForm()
+  packageCreationMode.value = 'free'
+  currentPackageOwnerId.value = authStore.user?.id ?? null
+  markSaved()
+  void loadPrerequisitePackages()
+  if (newId) void loadPackage(Number(newId))
 })
 
 watch(() => form.value.hostIds.slice(), (hostIds) => {
-  void syncHostStoragePoolSelections(hostIds)
+  if (!loading.value) void syncHostStoragePoolSelections(hostIds)
 })
 
 async function loadHosts(): Promise<void> {
@@ -561,9 +596,11 @@ async function loadPrerequisitePackages(): Promise<void> {
 }
 
 async function loadPackage(id: number): Promise<void> {
+  const request = ++packageRequest
   loading.value = true
   try {
     const response = await api.packages.get(id) as any
+    if (request !== packageRequest) return
     // API 返回 { package: {...} } 格式
     const pkg = response.package || response
     currentPackageOwnerId.value = pkg.ownerId ?? pkg.user_id ?? authStore.user?.id ?? null
@@ -626,40 +663,42 @@ async function loadPackage(id: number): Promise<void> {
       globalMaxInstances: Number.isInteger(Number(pkg.global_max_instances)) && Number(pkg.global_max_instances) >= 1 && Number(pkg.global_max_instances) <= 5 ? Number(pkg.global_max_instances) : 1,
       requiredPackageId: pkg.required_package_id ?? null
     }
+    await syncHostStoragePoolSelections(form.value.hostIds)
+    if (request === packageRequest) markSaved()
   } catch (_err: any) {
+    if (request !== packageRequest) return
     toast.error(t('admin.packages.loadFailed') || 'Failed to load package')
     router.push(packagesPath())
   } finally {
-    loading.value = false
+    if (request === packageRequest) loading.value = false
   }
 }
 
 async function savePackage(): Promise<void> {
+  if (saving.value || loading.value) return
+  const request = packageRequest
   formError.value = ''
+  errorField.value = ''
   
   // Validation
   if (!form.value.name) {
-    formError.value = t('admin.packages.enterName')
-    return
+    return reportError(t('admin.packages.enterName'), 'name')
   }
 
   const nameValidation = validateName(form.value.name, t('admin.packages.name'), 2, 64)
   if (!nameValidation.valid) {
-    formError.value = nameValidation.message || t('admin.packages.enterName')
-    return
+    return reportError(nameValidation.message || t('admin.packages.enterName'), 'name')
   }
 
   if (form.value.description) {
     const descValidation = validateText(form.value.description, t('admin.packages.descLabel'), 500)
     if (!descValidation.valid) {
-      formError.value = descValidation.message || ''
-      return
+      return reportError(descValidation.message || '', 'description')
     }
   }
 
   if (!form.value.hostIds || form.value.hostIds.length === 0) {
-    formError.value = t('admin.packages.mustBindHost')
-    return
+    return reportError(t('admin.packages.mustBindHost'), 'hostIds')
   }
 
   // 确保数值字段有有效值（处理空字符串或 NaN 的情况）
@@ -670,46 +709,39 @@ async function savePackage(): Promise<void> {
 
   // Validate CPU priority (0-10)
   if (cpuPriority < 0 || cpuPriority > 10) {
-    formError.value = t('packageForm.validation.cpuPriorityRange')
-    return
+    return reportError(t('packageForm.validation.cpuPriorityRange'), 'limitsCpuPriority')
   }
 
   // Validate boot priority (0-100)
   if (bootPriority < 0 || bootPriority > 100) {
-    formError.value = t('packageForm.validation.bootPriorityRange')
-    return
+    return reportError(t('packageForm.validation.bootPriorityRange'), 'bootAutostartPriority')
   }
 
   // Validate startup delay (5-600)
   if (startupDelay < 5 || startupDelay > 600) {
-    formError.value = t('packageForm.validation.startupDelayRange')
-    return
+    return reportError(t('packageForm.validation.startupDelayRange'), 'bootAutostartDelay')
   }
 
   // Validate shutdown timeout (30-600)
   if (shutdownTimeout < 30 || shutdownTimeout > 600) {
-    formError.value = t('packageForm.validation.shutdownTimeoutRange')
-    return
+    return reportError(t('packageForm.validation.shutdownTimeoutRange'), 'bootHostShutdownTimeout')
   }
 
   // Validate port limit (must be >= 1, cannot be 0)
   if (form.value.portLimit !== null && form.value.portLimit !== undefined) {
     if (form.value.portLimit < 1) {
-      formError.value = t('packageForm.validation.portLimitMin')
-      return
+      return reportError(t('packageForm.validation.portLimitMin'), 'portLimit')
     }
   }
 
   const globalMaxInstances = Number(form.value.globalMaxInstances)
   if (authStore.isAdmin && form.value.globalShared && (!Number.isInteger(globalMaxInstances) || globalMaxInstances < 1 || globalMaxInstances > 5)) {
-    formError.value = t('packageForm.validation.globalMaxInstancesRange')
-    return
+    return reportError(t('packageForm.validation.globalMaxInstancesRange'), 'globalMaxInstances')
   }
 
   const trafficResetPriceYuan = normalizeMoneyYuan(form.value.trafficResetPrice)
   if (trafficResetPriceYuan === null) {
-    formError.value = `流量重置价格必须在 0-${MAX_TRAFFIC_RESET_PRICE.toFixed(2)} 元之间，且最多两位小数`
-    return
+    return reportError(t('opsUX.resetRange', { max: MAX_TRAFFIC_RESET_PRICE.toFixed(2) }), 'trafficResetPrice')
   }
 
   // 更新表单值为验证后的数值
@@ -718,6 +750,7 @@ async function savePackage(): Promise<void> {
   form.value.bootAutostartDelay = startupDelay
   form.value.bootHostShutdownTimeout = shutdownTimeout
 
+  const submitted = readPackageFields()
   saving.value = true
 
   try {
@@ -781,17 +814,20 @@ async function savePackage(): Promise<void> {
 
     if (isEditMode.value && packageId.value) {
       await api.packages.update(packageId.value, data as UpdatePackageRequest)
+      if (request !== packageRequest) return
       toast.success(t('admin.packages.packageUpdated'))
     } else {
       await api.packages.create(data as CreatePackageRequest)
+      if (request !== packageRequest) return
       toast.success(t('admin.packages.packageCreated'))
     }
 
+    markSaved(submitted)
     router.push(packagesPath())
   } catch (err: any) {
-    formError.value = translateError(err) || t('admin.packages.saveFailed')
+    if (request === packageRequest) reportError(translateError(err) || t('admin.packages.saveFailed'))
   } finally {
-    saving.value = false
+    if (request === packageRequest) saving.value = false
   }
 }
 
@@ -829,13 +865,13 @@ function goBack(): void {
     </div>
 
     <!-- Form -->
-    <form v-else class="space-y-5" novalidate @submit.prevent="savePackage">
+    <form v-else ref="packageForm" class="space-y-5" novalidate @submit.prevent="savePackage">
       <!-- Error message -->
-      <div v-if="formError" class="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-600 dark:text-rose-400">
+      <div v-if="formError" id="package-error" role="alert" tabindex="-1" class="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-600 dark:text-rose-400">
         <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
         </svg>
-        <span>{{ formError }}</span>
+        <span><strong v-if="errorField" class="mr-2">{{ packageFieldLabel(errorField) }}</strong>{{ formError }}</span>
       </div>
 
       <!-- Basic Info Section -->
@@ -852,11 +888,11 @@ function goBack(): void {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="md:col-span-2">
             <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('admin.packages.name') }} *</label>
-            <input v-model="form.name" type="text" class="input" required />
+            <input v-model="form.name" data-field="name" :aria-invalid="errorField === 'name'" :aria-describedby="errorField === 'name' ? 'package-error' : undefined" type="text" class="input" required />
           </div>
           <div class="md:col-span-2">
             <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('admin.packages.descLabel') }}</label>
-            <input v-model="form.description" type="text" class="input" />
+            <input v-model="form.description" data-field="description" :aria-invalid="errorField === 'description'" :aria-describedby="errorField === 'description' ? 'package-error' : undefined" type="text" class="input" />
             <p class="text-xs text-amber-600 dark:text-amber-400 mt-1">{{ t('common.noIncudalHint') }}</p>
           </div>
           <div v-if="!isEditMode" class="md:col-span-2">
@@ -977,7 +1013,7 @@ function goBack(): void {
             </div>
           </div>
           <div class="md:col-span-2">
-            <div class="mb-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div tabindex="-1" data-field="hostIds" :aria-invalid="errorField === 'hostIds'" :aria-describedby="errorField === 'hostIds' ? 'package-error' : undefined" class="mb-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('admin.packages.boundHosts') }} *</label>
                 <div class="text-xs text-themed-muted">
@@ -1248,16 +1284,16 @@ function goBack(): void {
             />
           </div>
           <div>
-            <label class="block text-sm font-medium text-themed-secondary mb-1.5">流量重置价格（元）</label>
+            <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('opsUX.resetPrice') }}</label>
             <input
-              v-model.number="form.trafficResetPrice"
+              v-model.number="form.trafficResetPrice" data-field="trafficResetPrice" :aria-invalid="errorField === 'trafficResetPrice'" :aria-describedby="errorField === 'trafficResetPrice' ? 'package-error' : undefined"
               type="number"
               class="input font-mono tabular-nums"
               min="0"
               :max="MAX_TRAFFIC_RESET_PRICE"
               step="0.01"
             />
-            <p class="text-xs text-themed-muted mt-1">单位:元(如填 5 表示 5 元)；用户自助重置月流量时扣费，0 表示免费。</p>
+            <p class="text-xs text-themed-muted mt-1">{{ t('opsUX.resetHint') }}</p>
           </div>
         </div>
       </section>
@@ -1278,7 +1314,7 @@ function goBack(): void {
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
             <label class="block text-sm font-medium text-themed-secondary mb-1.5">{{ t('packageForm.fields.portLimit') }}</label>
-            <input v-model.number="form.portLimit" type="number" class="input font-mono tabular-nums" min="1" max="1000" />
+            <input v-model.number="form.portLimit" data-field="portLimit" :aria-invalid="errorField === 'portLimit'" :aria-describedby="errorField === 'portLimit' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="1" max="1000" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.portLimit') }}</p>
           </div>
           <div>
@@ -1420,7 +1456,7 @@ function goBack(): void {
               {{ t('packageForm.fields.limitsCpuPriority') }}
               <span class="text-themed-muted font-normal">(0-10)</span>
             </label>
-            <input v-model.number="form.limitsCpuPriority" type="number" class="input font-mono tabular-nums" min="0" max="10" />
+            <input v-model.number="form.limitsCpuPriority" data-field="limitsCpuPriority" :aria-invalid="errorField === 'limitsCpuPriority'" :aria-describedby="errorField === 'limitsCpuPriority' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="0" max="10" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.cpuPriority') }}</p>
           </div>
         </div>
@@ -1448,7 +1484,7 @@ function goBack(): void {
               {{ t('packageForm.fields.bootAutostartPriority') }}
               <span class="text-themed-muted font-normal">(0-100)</span>
             </label>
-            <input v-model.number="form.bootAutostartPriority" type="number" class="input font-mono tabular-nums" min="0" max="100" />
+            <input v-model.number="form.bootAutostartPriority" data-field="bootAutostartPriority" :aria-invalid="errorField === 'bootAutostartPriority'" :aria-describedby="errorField === 'bootAutostartPriority' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="0" max="100" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.bootPriority') }}</p>
           </div>
           <div>
@@ -1456,7 +1492,7 @@ function goBack(): void {
               {{ t('packageForm.fields.bootAutostartDelay') }}
               <span class="text-themed-muted font-normal">({{ t('packageForm.units.seconds') }})</span>
             </label>
-            <input v-model.number="form.bootAutostartDelay" type="number" class="input font-mono tabular-nums" min="5" max="600" />
+            <input v-model.number="form.bootAutostartDelay" data-field="bootAutostartDelay" :aria-invalid="errorField === 'bootAutostartDelay'" :aria-describedby="errorField === 'bootAutostartDelay' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="5" max="600" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.startupDelay') }}</p>
           </div>
           <div>
@@ -1464,7 +1500,7 @@ function goBack(): void {
               {{ t('packageForm.fields.bootHostShutdownTimeout') }}
               <span class="text-themed-muted font-normal">({{ t('packageForm.units.seconds') }})</span>
             </label>
-            <input v-model.number="form.bootHostShutdownTimeout" type="number" class="input font-mono tabular-nums" min="30" max="600" />
+            <input v-model.number="form.bootHostShutdownTimeout" data-field="bootHostShutdownTimeout" :aria-invalid="errorField === 'bootHostShutdownTimeout'" :aria-describedby="errorField === 'bootHostShutdownTimeout' ? 'package-error' : undefined" type="number" class="input font-mono tabular-nums" min="30" max="600" />
             <p class="text-xs text-themed-muted mt-1">{{ t('packageForm.hints.shutdownTimeout') }}</p>
           </div>
         </div>
@@ -1524,7 +1560,7 @@ function goBack(): void {
                 {{ t('packageForm.fields.globalMaxInstances') }}
               </label>
               <select
-                v-model.number="form.globalMaxInstances"
+                v-model.number="form.globalMaxInstances" data-field="globalMaxInstances" :aria-invalid="errorField === 'globalMaxInstances'" :aria-describedby="errorField === 'globalMaxInstances' ? 'package-error' : undefined"
                 required
                 class="input font-mono tabular-nums"
               >
@@ -1560,6 +1596,10 @@ function goBack(): void {
         </div>
       </section>
 
+      <FormChangeSummary :changes="changes">
+        {{ t('opsUX.packageScope', { hosts: hostSummary }) }}
+      </FormChangeSummary>
+      <p v-if="formError" class="text-sm text-rose-600">{{ formError }}</p>
       <!-- Form Actions -->
       <div class="action-footer sticky bottom-0 z-10 flex items-center justify-end gap-3 rounded-xl border border-themed bg-themed-surface p-4 shadow-lg">
         <button type="button" class="btn-secondary" @click="goBack">

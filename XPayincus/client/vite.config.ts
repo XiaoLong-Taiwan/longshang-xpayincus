@@ -385,6 +385,12 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml: {
           order: 'pre',
           handler(html) {
+            if (appEntry === 'admin') {
+              html = html
+                .replace(/^\s*<meta (?:property="og:[^"]+"|name="(?:twitter:[^"]+|description|keywords)") [^>]*>\n/gm, '')
+                .replace('content="index,follow"', 'content="noindex,nofollow"')
+                .replace(/<title>.*?<\/title>/, '<title>Incudal - 管理后台</title>')
+            }
             return html.replace('/src/main.ts', entryScript)
           }
         }

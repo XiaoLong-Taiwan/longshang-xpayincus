@@ -65,7 +65,8 @@ export const zhTW = {
   verifyRestore: "還原已完成。請檢查實例電源狀態、連線、檔案及應用程式。",
   verify: "檢查實例",
   restoreUnavailable: "來源狀態已變更，請重新檢查。",
-  termsFallback: "目前僅提供簡體中文與英文版條款。以下為簡體中文原文。"
+  termsFallback: "目前僅提供簡體中文與英文版條款。以下為簡體中文原文。",
+  leftPage: "已離開清單，這項操作未送出。"
 }
 
 export const zhCN = {
@@ -135,7 +136,8 @@ export const zhCN = {
   verifyRestore: "恢复已完成。请检查实例电源状态、连接、文件和应用。",
   verify: "检查实例",
   restoreUnavailable: "来源状态已变化，请重新检查。",
-  termsFallback: "目前仅提供简体中文和英文版条款。下方为简体中文原文。"
+  termsFallback: "目前仅提供简体中文和英文版条款。下方为简体中文原文。",
+  leftPage: "已离开列表，此操作未发送。"
 }
 
 export const en = {
@@ -205,5 +207,6 @@ export const en = {
   verifyRestore: "Restore completed. Verify power, connectivity, files and applications.",
   verify: "Check instance",
   restoreUnavailable: "The source has changed. Check again.",
-  termsFallback: "The terms are available in Simplified Chinese and English. The original Simplified Chinese text follows."
+  termsFallback: "The terms are available in Simplified Chinese and English. The original Simplified Chinese text follows.",
+  leftPage: "You left the list before this action was sent."
 }

@@ -397,7 +397,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
         loginTime: new Date(),
         isNewIp: loginAlertInfo.isNewIp,
         isNewDevice: loginAlertInfo.isNewDevice
-      }).catch(err => {
+      }, request.headers['accept-language']).catch(err => {
         console.error('[Login Alert] Failed to send login alert email:', err)
       })
 
@@ -472,7 +472,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
     }
 
     // Send email
-    const sendResult = await sendVerificationEmail(email, result.code, 10)
+    const sendResult = await sendVerificationEmail(email, result.code, 10, 'register', request.headers['accept-language'])
     if (!sendResult.success) {
       return reply.code(500).send(apiError(ErrorCode.EMAIL_SEND_FAILED))
     }
@@ -1287,7 +1287,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
     }
 
     // 发送邮件（使用 reset_password 用途）
-    const sendResult = await sendVerificationEmail(email, result.code, 10, 'reset_password')
+    const sendResult = await sendVerificationEmail(email, result.code, 10, 'reset_password', request.headers['accept-language'])
     if (!sendResult.success) {
       return reply.code(500).send(apiError(ErrorCode.EMAIL_SEND_FAILED))
     }

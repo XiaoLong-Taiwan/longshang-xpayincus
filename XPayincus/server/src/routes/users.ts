@@ -504,7 +504,8 @@ export default async function userRoutes(fastify: FastifyInstance) {
       validationResult.normalizedEmail,
       result.code,
       10,
-      'change_email'
+      'change_email',
+      request.headers['accept-language']
     )
 
     if (!sendResult.success) {

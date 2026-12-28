@@ -6,6 +6,7 @@ import i18n, { getLocale } from '../locales'
 import App from './AdminApp.vue'
 import clientPackage from '../../package.json'
 import {
+  interfaceUpdate,
   installStaleAssetRecovery,
   isStaleAssetLoadError,
   scheduleStaleAssetReload,
@@ -58,11 +59,13 @@ app.mount('#app')
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   const serviceWorkerUrl = `/sw.js?v=${encodeURIComponent(clientPackage.version)}`
   let refreshingForNewWorker = false
+  let controlled = !!navigator.serviceWorker.controller
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!controlled) { controlled = true; return }
     if (refreshingForNewWorker) return
     if (!shouldReloadForServiceWorkerControllerChange(clientPackage.version)) return
     refreshingForNewWorker = true
-    window.location.reload()
+    interfaceUpdate.value = true
   })
 
   window.addEventListener('load', () => {

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { rememberInstance } from '@/composables/useInstanceHistory'
 import { computed, onErrorCaptured, onMounted, onUnmounted, watch, watchEffect } from 'vue'
+import { applyPrivateSeo, applyPublicSeo } from '@/composables/usePageSeo'
+import { useBrand } from '@/composables/useBrand'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import { useConfigStore } from '@/stores/config'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import RouteErrorBoundary from '@/components/RouteErrorBoundary.vue'
 import PublicSiteLayout from '@/components/public/PublicSiteLayout.vue'
+import ConnectionNotice from '@/components/ConnectionNotice.vue'
 import ToastContainer from '@/components/ToastContainer.vue'
 import PopupAnnouncementModal from '@/components/PopupAnnouncementModal.vue'
 import { buildApiUrl } from '@/utils/api-url'
@@ -19,8 +21,8 @@ const authStore = useAuthStore()
 watch(() => [authStore.user?.id, route.name, route.params.id], () => {
   if (route.name === 'instance-detail') rememberInstance(authStore.user?.id, Number(route.params.id))
 }, { immediate: true })
-const configStore = useConfigStore()
 const { t, locale } = useI18n()
+const brand = useBrand()
 const hiddenHostingRouteNames = new Set([
   'my-hosts',
   'my-host-create',
@@ -42,18 +44,21 @@ const showPublicSiteLayout = computed<boolean>(() => {
 })
 
 watchEffect(() => {
-  locale.value
-  configStore.brandName
-  configStore.brandSubtitle
+  document.documentElement.lang = locale.value
+  // The catalog and landing page own their plan-specific metadata.
+  if (route.name === 'portal' || route.name === 'market') return
 
   const titleKey = route.meta.titleKey
   const fallbackTitle = route.meta.title
   const translatedTitle = titleKey ? t(titleKey) : ''
   const pageTitle = translatedTitle && translatedTitle !== titleKey ? translatedTitle : fallbackTitle
 
-  const brandName = configStore.brandName?.trim() || 'Incudal'
-  const brandSubtitle = configStore.brandSubtitle?.trim() || t('common.defaultBrandSubtitle')
-  document.title = pageTitle ? `${brandName} - ${pageTitle}` : `${brandName} - ${brandSubtitle}`
+  const title = `${brand.brandName} - ${pageTitle || brand.brandSubtitle}`
+  if (showPublicSiteLayout.value) {
+    applyPublicSeo({ title, description: brand.brandSubtitle, canonical: new URL(route.path, window.location.origin).href })
+  } else {
+    applyPrivateSeo(title)
+  }
 })
 
 // 检查会话是否有效
@@ -211,5 +216,6 @@ onUnmounted(() => {
     </template>
   </RouterView>
   <PopupAnnouncementModal />
+  <ConnectionNotice />
   <ToastContainer />
 </template>

@@ -7,6 +7,7 @@
 
 import { prisma } from '../db/prisma.js'
 import { OperationType, VerificationChannel } from '@prisma/client'
+import { mailLocale } from './mail-language.js'
 import { sendOperationVerificationEmail } from './mailer.js'
 import { sendVerificationNotification } from './notifier.js'
 import {
@@ -41,18 +42,18 @@ const VERIFICATION_CONFIG = {
 }
 
 // 操作类型显示名称（用于通知）
-const OPERATION_NAMES: Record<OperationType, { zh: string; en: string }> = {
-    change_password: { zh: '修改密码', en: 'Change Password' },
-    disable_2fa: { zh: '禁用双因素认证', en: 'Disable 2FA' },
-    change_email: { zh: '修改邮箱地址', en: 'Change Email' },
-    delete_account: { zh: '删除账户', en: 'Delete Account' },
-    delete_instance: { zh: '删除实例', en: 'Delete Instance' },
-    reinstall_instance: { zh: '重装实例', en: 'Reinstall Instance' },
-    recreate_instance: { zh: '重建实例', en: 'Recreate Instance' },
-    transfer_instance: { zh: '转移实例', en: 'Transfer Instance' },
-    delete_snapshot: { zh: '删除快照', en: 'Delete Snapshot' },
-    delete_backup: { zh: '删除备份', en: 'Delete Backup' },
-    backup_panel: { zh: '建立面板加密備份', en: 'Create encrypted panel backup' }
+const OPERATION_NAMES: Record<OperationType, { zh: string; tw: string; en: string }> = {
+    change_password: { tw: '變更密碼', zh: '修改密码', en: 'Change Password' },
+    disable_2fa: { tw: '停用雙因素驗證', zh: '禁用双因素认证', en: 'Disable 2FA' },
+    change_email: { tw: '變更電子郵件地址', zh: '修改邮箱地址', en: 'Change Email' },
+    delete_account: { tw: '刪除帳號', zh: '删除账户', en: 'Delete Account' },
+    delete_instance: { tw: '刪除實例', zh: '删除实例', en: 'Delete Instance' },
+    reinstall_instance: { tw: '重新安裝實例', zh: '重装实例', en: 'Reinstall Instance' },
+    recreate_instance: { tw: '重建實例', zh: '重建实例', en: 'Recreate Instance' },
+    transfer_instance: { tw: '轉移實例', zh: '转移实例', en: 'Transfer Instance' },
+    delete_snapshot: { tw: '刪除快照', zh: '删除快照', en: 'Delete Snapshot' },
+    delete_backup: { tw: '刪除備份', zh: '删除备份', en: 'Delete Backup' },
+    backup_panel: { tw: '建立面板加密備份', zh: '建立面板加密備份', en: 'Create encrypted panel backup' }
 }
 
 /**
@@ -91,7 +92,7 @@ export function isResourceOperation(operationType: OperationType): boolean {
 /**
  * 获取操作名称
  */
-export function getOperationName(operationType: OperationType, lang: 'zh' | 'en' = 'zh'): string {
+export function getOperationName(operationType: OperationType, lang: 'zh' | 'tw' | 'en' = 'zh'): string {
     return OPERATION_NAMES[operationType]?.[lang] || operationType
 }
 
@@ -171,7 +172,8 @@ export async function requestOperationVerification(
     userId: number,
     operationType: OperationType,
     resourceId?: number,
-    resourceType?: string
+    resourceType?: string,
+    language?: string
 ): Promise<RequestVerificationResult> {
     // 1. 获取用户信息
     const user = await prisma.user.findUnique({
@@ -311,12 +313,13 @@ export async function requestOperationVerification(
 
     if (channel === 'email') {
         // 发送邮件
+        const locale = mailLocale(language)
         const result = await sendOperationVerificationEmail(user.email!, {
             username: user.username,
-            operationName,
+            operationName: getOperationName(operationType, locale === 'en' ? 'en' : locale === 'zh-TW' ? 'tw' : 'zh'),
             code: prepared.code,
             expiresInMinutes: VERIFICATION_CONFIG.expiresInMinutes
-        })
+        }, locale)
         if (!result.success) {
             // 删除刚创建的验证码
             await prisma.operationVerification.deleteMany({

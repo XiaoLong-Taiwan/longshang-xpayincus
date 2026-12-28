@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, onActivated, onDeactivated, watch, computed } from 'vue'
 import { createReusableTemplate, useElementSize } from '@vueuse/core'
-import { instancePowerStatus, verifiedPreview } from '@/utils/instanceUX'
+import { billingGroups, billingOutcomes, instancePowerStatus, verifiedPreview } from '@/utils/instanceUX'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
@@ -101,7 +101,7 @@ function rowStatus(instance: Instance) {
 async function queuePower(id: number, action: 'start' | 'stop' | 'restart') {
   const scope = filterGeneration
   const response = await api.instances[action](id)
-  if (active && scope === filterGeneration) powerTasks.value[id] = response.taskId
+  if (scope === filterGeneration) powerTasks.value[id] = response.taskId
   return response
 }
 
@@ -115,7 +115,32 @@ const retryAction = ref<(() => Promise<void>) | null>(null)
 const failedBatchIds = computed(() => batchResults.value.filter(item => item.status === 'failed').map(item => item.id))
 const billingBatchIds = ref<number[]>([])
 const billingBatchRetry = ref(false)
-async function runItemBatch(ids: number[], action: (id: number) => Promise<unknown>, retry = false, billingKind?: 'renew' | 'destroy') {
+type BatchKind = 'renew' | 'destroy' | 'autoRenew' | 'simple'
+
+async function loadBillingPreview<T extends { id: number }>(
+  ids: number[],
+  sequence: number,
+  request: (group: number[]) => Promise<{ items: T[] }>
+) {
+  const items: T[] = []
+  for (const group of billingGroups(ids)) {
+    if (sequence !== previewSequence) break
+    const response = await request(group)
+    if (!verifiedPreview(group, response.items)) throw new Error(t('instanceUX.previewMismatch'))
+    items.push(...response.items)
+  }
+  return { items }
+}
+
+function batchSummary() {
+  return {
+    successCount: batchResults.value.filter(item => item.status === 'succeeded').length,
+    failedCount: batchResults.value.filter(item => item.status === 'failed' || item.status === 'unknown').length,
+    skippedCount: batchResults.value.filter(item => item.status === 'skipped').length
+  }
+}
+
+async function runItemBatch(ids: number[], action: (group: number[]) => Promise<unknown>, retry = false, billingKind: BatchKind = 'simple') {
   const scope = filterGeneration
   const targets = [...new Set(ids)]
   if (!retry) batchResults.value = targets.map(id => ({ id, name: selectionCache.value[id]?.name || `#${id}`, status: 'pending' }))
@@ -127,23 +152,40 @@ async function runItemBatch(ids: number[], action: (id: number) => Promise<unkno
     if (billingKind === 'destroy') { await openBatchDestroyModal(true); return }
     if (!confirm(t('instanceUX.retryFailures') + ' · ' + failedBatchIds.value.map(id => '#' + id).join(', '))) return
     batchActionLoading.value = 'retry'
-    try { await runItemBatch(failedBatchIds.value, action, true); await loadInstances(true) }
+    try { await runItemBatch(failedBatchIds.value, action, true, billingKind); await loadInstances(true) }
     finally { batchActionLoading.value = '' }
   }
-  await runWithConcurrency(targets, SIMPLE_BATCH_CONCURRENCY, async id => {
-    if (!active || scope !== filterGeneration) return
-    const item = batchResults.value.find(result => result.id === id)
-    if (!item) return
+  const simple = billingKind === 'simple'
+  const groups = simple ? targets.map(id => [id]) : billingGroups(targets)
+  await runWithConcurrency(groups, simple ? SIMPLE_BATCH_CONCURRENCY : 1, async group => {
+    if (scope !== filterGeneration) return
+    const items = batchResults.value.filter(item => group.includes(item.id))
+    if (!active) {
+      for (const item of items) {
+        item.status = 'skipped'
+        item.error = t('instanceUX.leftPage')
+      }
+      return
+    }
     try {
-      const result = await action(id) as { failedCount?: number; skippedCount?: number; message?: string; results?: Array<{ id: number; success: boolean; skipped?: boolean; reason?: string }> }
-      const detail = result?.results?.find(entry => entry.id === id)
-      item.status = detail ? (detail.skipped ? 'skipped' : detail.success ? 'succeeded' : 'failed')
-        : result?.failedCount ? 'failed' : result?.skippedCount ? 'skipped' : 'succeeded'
-      if (item.status !== 'succeeded') item.error = detail?.reason ? translateBatchReason(detail.reason) : result?.message
+      const result = await action(group) as { results?: Parameters<typeof billingOutcomes>[1] }
+      if (simple) {
+        for (const item of items) item.status = 'succeeded'
+      } else {
+        for (const outcome of billingOutcomes(group, result?.results)) {
+          const item = items.find(row => row.id === outcome.id)
+          if (!item) continue
+          item.status = outcome.status
+          if (outcome.reason) item.error = translateBatchReason(outcome.reason)
+          else if (item.status === 'unknown') item.error = t('instanceUX.previewMismatch')
+        }
+      }
     } catch (err: any) {
       const status = err?.status || err?.response?.status
-      item.status = status && status < 500 ? 'failed' : 'unknown'
-      item.error = translateError(err)
+      for (const item of items) {
+        item.status = status && status < 500 ? 'failed' : 'unknown'
+        item.error = translateError(err)
+      }
     }
   })
 }
@@ -414,6 +456,8 @@ function deactivateList() {
   active = false
   listSequence++
   previewSequence++
+  if (!batchRenewSubmitting.value) closeBatchRenewModal()
+  if (!batchDestroySubmitting.value) closeBatchDestroyModal()
   document.removeEventListener('visibilitychange', refreshVisibility)
   if (refreshInterval) clearInterval(refreshInterval)
   if (searchTimer) clearTimeout(searchTimer)
@@ -1221,7 +1265,7 @@ async function handleBatchSimpleAction(action: BatchSimpleAction): Promise<void>
   const scope = filterGeneration
   batchActionLoading.value = action
   try {
-    await runItemBatch(targetIds, id => action === 'sync' ? api.instances.syncStatus(id) : queuePower(id, action))
+    await runItemBatch(targetIds, ([id]) => action === 'sync' ? api.instances.syncStatus(id) : queuePower(id, action))
     if (!active || scope !== filterGeneration) return
     for (const instance of selected.filter(item => !targetIds.includes(item.id))) {
       batchResults.value.push({ id: instance.id, name: instance.name, status: 'skipped', error: t('instanceUX.notApplicable') })
@@ -1254,8 +1298,8 @@ async function handleBatchAutoRenew(autoRenew: boolean): Promise<void> {
     t('instanceUX.renewWarning'), t('instance.batchReason.freeNoAutoRenew'))) return
   batchActionLoading.value = autoRenew ? 'autoRenewOn' : 'autoRenewOff'
   try {
-    await runItemBatch(instanceIds, id => customerBillingApi.billing.setAutoRenewBatch([id], autoRenew))
-    const result = { successCount: batchResults.value.filter(item => item.status === 'succeeded').length, failedCount: batchResults.value.filter(item => item.status === 'failed' || item.status === 'unknown').length, skippedCount: batchResults.value.filter(item => item.status === 'skipped').length }
+    await runItemBatch(instanceIds, group => customerBillingApi.billing.setAutoRenewBatch(group, autoRenew), false, 'autoRenew')
+    const result = batchSummary()
     if (result.failedCount > 0) {
       toast.warning(t('instance.batch.partialResult', {
         success: result.successCount,
@@ -1329,7 +1373,7 @@ async function openBatchRenewModal(retry = false): Promise<void> {
 
   try {
     const [previewRes, balanceRes] = await Promise.all([
-      customerBillingApi.billing.previewBatchRenew(instanceIds),
+      loadBillingPreview(instanceIds, sequence, customerBillingApi.billing.previewBatchRenew),
       customerBillingApi.billing.getUserBalance()
     ])
     if (sequence !== previewSequence) return
@@ -1363,8 +1407,8 @@ async function confirmBatchRenew(): Promise<void> {
   batchRenewSubmitting.value = true
   try {
     const months = batchRenewMonths.value
-    await runItemBatch(instanceIds, id => customerBillingApi.billing.renewInstancesBatch([id], months), billingBatchRetry.value, 'renew')
-    const result = { successCount: batchResults.value.filter(item => item.status === 'succeeded').length, failedCount: batchResults.value.filter(item => item.status === 'failed' || item.status === 'unknown').length, skippedCount: batchResults.value.filter(item => item.status === 'skipped').length }
+    await runItemBatch(instanceIds, group => customerBillingApi.billing.renewInstancesBatch(group, months), billingBatchRetry.value, 'renew')
+    const result = batchSummary()
     if (result.failedCount > 0) {
       toast.warning(t('instance.batch.partialResult', {
         success: result.successCount,
@@ -1398,7 +1442,7 @@ async function openBatchDestroyModal(retry = false): Promise<void> {
   batchDestroyPreview.value = []
 
   try {
-    const result = await customerBillingApi.billing.getBatchDestroyInfo(instanceIds)
+    const result = await loadBillingPreview(instanceIds, sequence, customerBillingApi.billing.getBatchDestroyInfo)
     if (sequence !== previewSequence) return
     if (!verifiedPreview(instanceIds, result.items)) throw new Error(t('instanceUX.previewMismatch'))
     batchDestroyPreview.value = result.items
@@ -1423,8 +1467,8 @@ async function confirmBatchDestroy(): Promise<void> {
 
   batchDestroySubmitting.value = true
   try {
-    await runItemBatch(batchDestroyEligibleItems.value.map(item => item.id), id => customerBillingApi.billing.destroyInstancesBatch([id]), billingBatchRetry.value, 'destroy')
-    const result = { successCount: batchResults.value.filter(item => item.status === 'succeeded').length, failedCount: batchResults.value.filter(item => item.status === 'failed' || item.status === 'unknown').length, skippedCount: batchResults.value.filter(item => item.status === 'skipped').length }
+    await runItemBatch(batchDestroyEligibleItems.value.map(item => item.id), group => customerBillingApi.billing.destroyInstancesBatch(group), billingBatchRetry.value, 'destroy')
+    const result = batchSummary()
     if (result.failedCount > 0) {
       toast.warning(t('instance.batch.partialResult', {
         success: result.successCount,
@@ -2386,8 +2430,8 @@ async function confirmBatchDestroy(): Promise<void> {
                 {{ $t('admin.hosts.resetTrafficDesc', { instance: resetTrafficTarget.name }) }}
               </p>
             </div>
-            <button class="p-1 rounded hover:bg-gray-500/20" :disabled="resetTrafficSubmitting" @click="closeResetTrafficModal()">
-              <svg class="w-5 h-5" :class="'text-themed-muted'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="p-1 rounded hover:bg-gray-500/20" :disabled="resetTrafficSubmitting" :aria-label="$t('common.close')" @click="closeResetTrafficModal()">
+              <svg aria-hidden="true" class="w-5 h-5" :class="'text-themed-muted'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -2446,8 +2490,8 @@ async function confirmBatchDestroy(): Promise<void> {
               </h3>
               <p class="text-sm text-themed-muted mt-1">{{ configStore.freeSiteMode ? freeSiteCopy.instanceBatchRenewDescription : $t('instance.batch.renewDescription') }}</p>
             </div>
-            <button class="p-1 rounded hover:bg-gray-500/20" @click="closeBatchRenewModal()">
-              <svg class="w-5 h-5" :class="'text-themed-muted'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="p-1 rounded hover:bg-gray-500/20" :aria-label="$t('common.close')" @click="closeBatchRenewModal()">
+              <svg aria-hidden="true" class="w-5 h-5" :class="'text-themed-muted'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -2617,8 +2661,8 @@ async function confirmBatchDestroy(): Promise<void> {
               </h3>
               <p class="text-sm text-themed-muted mt-1">{{ $t('instance.batch.destroyDescription') }}</p>
             </div>
-            <button class="p-1 rounded hover:bg-gray-500/20" @click="closeBatchDestroyModal()">
-              <svg class="w-5 h-5" :class="'text-themed-muted'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button class="p-1 rounded hover:bg-gray-500/20" :aria-label="$t('common.close')" @click="closeBatchDestroyModal()">
+              <svg aria-hidden="true" class="w-5 h-5" :class="'text-themed-muted'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>

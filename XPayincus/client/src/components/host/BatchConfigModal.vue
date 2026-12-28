@@ -14,6 +14,7 @@ interface Props {
   hostId: number
   selectedIds: number[]
   totalInstanceCount: number
+  pageCount: number
 }
 
 const props = defineProps<Props>()
@@ -112,9 +113,8 @@ const result = ref<{
 } | null>(null)
 
 // 计算目标实例数量
-const targetCount = computed(() => {
-  return props.selectedIds.length > 0 ? props.selectedIds.length : props.totalInstanceCount
-})
+const targetCount = computed(() => props.selectedIds.length)
+const validSelection = computed(() => targetCount.value > 0 && targetCount.value <= 1000)
 
 // 计算是否有任何启用的字段
 const hasEnabledFields = computed(() => {
@@ -203,6 +203,7 @@ function buildConfig(): Record<string, unknown> {
 
 // 提交批量修改
 async function handleSubmit() {
+  if (isSubmitting.value || !validSelection.value) return
   if (!hasEnabledFields.value) {
     toast.error(t('host.batchConfig.noFieldsEnabled'))
     return
@@ -218,21 +219,9 @@ async function handleSubmit() {
   progress.value = { current: 0, total: targetCount.value }
 
   try {
-    // 确定目标实例 ID
-    let instanceIds: number[]
-    if (props.selectedIds.length > 0) {
-      instanceIds = props.selectedIds
-    } else {
-      // 获取宿主机下所有实例 ID
-      const res = await api.instances.list({
-        hostId: props.hostId,
-        pageSize: 1000 // 获取足够多
-      }) as unknown as { instances: Array<{ id: number }> }
-      instanceIds = res.instances.map((i: { id: number }) => i.id)
-    }
-
-    progress.value.total = instanceIds.length
-
+    // The parent snapshots the explicit IDs when opening the preview.
+    // Never broaden a missing selection into an unfiltered host-wide change.
+    const instanceIds = [...props.selectedIds]
     const res = await api.hosts.batchUpdateConfig(props.hostId, {
       instanceIds,
       config
@@ -258,7 +247,7 @@ async function handleSubmit() {
 
 // 重试失败项
 async function handleRetry() {
-  if (!result.value?.retryPayload) return
+  if (isSubmitting.value || !result.value?.retryPayload) return
 
   isSubmitting.value = true
   try {
@@ -376,7 +365,7 @@ function normalizeStorageLimit(value: string): string | null {
     <Transition name="modal">
       <div v-if="visible" class="modal-overlay">
         <div class="modal-backdrop" @click="handleClose"></div>
-        <div class="modal-content max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+        <div v-dialog-focus :aria-label="t('host.batchConfig.title')" @keydown.esc.stop="handleClose" class="modal-content max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
           <!-- 标题栏 -->
           <div class="modal-header">
             <h3 class="modal-title">{{ t('host.batchConfig.title') }}</h3>
@@ -408,8 +397,15 @@ function normalizeStorageLimit(value: string): string | null {
                 <!-- 失败列表 -->
                 <div v-if="result.failedItems.length > 0" class="space-y-2">
                   <div class="text-sm font-medium text-themed">{{ t('host.batchConfig.failedDetails') }}</div>
-                  <div class="max-h-48 overflow-y-auto rounded-lg border" :class="themeStore.isDark ? 'border-gray-700' : 'border-gray-200'">
-                    <table class="w-full text-sm">
+                  <div class="max-h-[45dvh] space-y-2 overflow-y-auto sm:hidden">
+                    <details v-for="item in result.failedItems" :key="item.instanceId" class="rounded-lg border border-themed p-3 text-sm [overflow-wrap:anywhere]">
+                      <summary class="cursor-pointer py-1">{{ item.name }} · #{{ item.instanceId }}</summary>
+                      <code class="block py-2 text-xs">{{ item.incusId }}</code>
+                      <p class="text-rose-600">{{ item.error || '—' }}</p>
+                    </details>
+                  </div>
+                  <div class="hidden max-h-48 overflow-y-auto rounded-lg border sm:block" :class="themeStore.isDark ? 'border-gray-700' : 'border-gray-200'">
+                    <table class="w-full table-fixed text-sm [overflow-wrap:anywhere]">
                       <thead class="sticky top-0" :class="themeStore.isDark ? 'bg-gray-800' : 'bg-gray-50'">
                         <tr>
                           <th class="text-left px-3 py-2 text-themed-muted">Incus ID</th>
@@ -435,11 +431,13 @@ function normalizeStorageLimit(value: string): string | null {
               <!-- 目标提示 -->
               <div class="p-3 mb-4 rounded-lg" :class="themeStore.isDark ? 'bg-blue-500/10' : 'bg-blue-50'">
                 <p class="text-sm" :class="themeStore.isDark ? 'text-blue-400' : 'text-blue-600'">
-                  {{ selectedIds.length > 0 
-                    ? t('host.batchConfig.targetSelected', { count: selectedIds.length })
-                    : t('host.batchConfig.targetAll', { count: totalInstanceCount })
-                  }}
+                  {{ t('opsUX.selection', { visible: pageCount, selected: selectedIds.length, total: totalInstanceCount }) }}
                 </p>
+                <p v-if="!validSelection" role="alert" class="mt-2 text-sm text-rose-600">{{ t('opsUX.batchLimit') }}</p>
+                <details class="mt-2 text-sm">
+                  <summary class="cursor-pointer py-2">{{ t('opsUX.selectedTargets') }}</summary>
+                  <p class="max-h-32 overflow-auto [overflow-wrap:anywhere]">{{ selectedIds.join(', ') }}</p>
+                </details>
               </div>
 
               <!-- 配置分类 -->
@@ -767,7 +765,7 @@ function normalizeStorageLimit(value: string): string | null {
               </button>
               <button 
                 class="btn-primary" 
-                :disabled="isSubmitting || !hasEnabledFields"
+                :disabled="isSubmitting || !validSelection || !hasEnabledFields"
                 @click="handleSubmit"
               >
                 <svg v-if="isSubmitting" class="w-4 h-4 mr-1 animate-spin" fill="none" viewBox="0 0 24 24">

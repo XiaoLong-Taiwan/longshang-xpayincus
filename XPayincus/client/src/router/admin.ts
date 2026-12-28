@@ -1,4 +1,5 @@
 import { defineAsyncComponent } from 'vue'
+import { prefersOperations } from '@/utils/adminLanding'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import type { RouteLocationNormalized, NavigationGuardNext, RouteRecordRaw } from 'vue-router'
@@ -60,6 +61,12 @@ async function handleOAuthCode(): Promise<boolean> {
 }
 
 const routes: RouteRecordRaw[] = [
+  {
+    path: '/admin/operations',
+    name: 'admin-operations',
+    component: () => import('@/views/admin/OperationsView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'opsUX.title', title: '值班概覽' }
+  },
   {
     path: '/admin/tasks',
     name: 'admin-tasks',
@@ -406,6 +413,14 @@ router.beforeEach(async (to: RouteLocationNormalized, _from: RouteLocationNormal
   if (authStore.isAuthenticated && authStore.user && !authStore.isAdmin) {
     authStore.clearInMemoryAuth()
     next({ name: 'login' })
+    return
+  }
+
+  // Preserve explicit bookmarks and pre-existing login redirect targets.
+  if (authStore.isAdmin && authStore.user && to.name === 'admin-users' &&
+      (to.redirectedFrom?.name === 'admin-root' || (_from.name === 'login' && !_from.query.redirect)) &&
+      prefersOperations(authStore.user.id)) {
+    next({ name: 'admin-operations', replace: true })
     return
   }
 

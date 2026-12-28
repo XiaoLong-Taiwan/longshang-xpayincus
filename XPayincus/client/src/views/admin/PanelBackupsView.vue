@@ -20,6 +20,8 @@ const loadError = ref(false)
 const lastChecked = ref<Date>()
 const creating = ref(false)
 const downloadingId = ref<string | null>(null)
+// A browser request is observable here. Saving, verification and rehearsal happen offline.
+const requestedDownloads = ref(new Set<string>())
 const showVerification = ref(false)
 const showPassphrase = ref(false)
 const passphrase = ref('')
@@ -147,6 +149,7 @@ async function downloadBackup(backup: Backup) {
       anchor.download = `panel-backup-${backup.id}.xpb`
       document.body.appendChild(anchor)
       anchor.click()
+      requestedDownloads.value.add(backup.id)
     } finally {
       anchor.remove()
       URL.revokeObjectURL(url)
@@ -206,6 +209,12 @@ onUnmounted(() => {
             <time class="font-medium text-themed" :datetime="backup.createdAt">{{ formatDate(backup.createdAt, locale) }}</time>
             <p class="mt-1 break-all font-mono text-xs text-themed-muted">panel-backup-{{ backup.id }}.xpb</p>
             <div class="mt-1 text-sm text-themed-secondary">{{ formatBytes(backup.size) }} · AES-256-GCM</div>
+            <ol class="mt-2 flex list-decimal flex-wrap gap-x-6 gap-y-1 pl-4 text-xs text-themed-muted" role="status">
+              <li>{{ t('opsUX.backupCreated') }}</li>
+              <li>{{ t(requestedDownloads.has(backup.id) ? 'opsUX.downloadStarted' : 'opsUX.downloadUnknown') }}</li>
+              <li>{{ t('opsUX.verifyUnknown') }}</li>
+              <li>{{ t('opsUX.drillUnknown') }}</li>
+            </ol>
           </div>
           <button
             class="btn btn-secondary"
@@ -224,6 +233,7 @@ onUnmounted(() => {
 
     <section class="card space-y-3 p-5" aria-labelledby="backup-recovery">
       <h2 id="backup-recovery" class="text-base font-semibold text-themed">{{ t('panelBackup.recovery') }}</h2>
+      <p class="text-sm text-themed-secondary">{{ t('opsUX.backupHint') }}</p>
       <p class="text-sm text-themed-secondary">{{ t('panelBackup.preparation') }}</p>
       <p class="text-sm text-themed-secondary">{{ t('panelBackup.instructions', { version: releaseTag }) }}</p>
       <div class="flex flex-wrap gap-2">

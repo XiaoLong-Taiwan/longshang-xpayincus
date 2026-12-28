@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onErrorCaptured, onMounted, onUnmounted, watchEffect } from 'vue'
+import { applyPrivateSeo } from '@/composables/usePageSeo'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import RouteErrorBoundary from '@/components/RouteErrorBoundary.vue'
+import ConnectionNotice from '@/components/ConnectionNotice.vue'
 import ToastContainer from '@/components/ToastContainer.vue'
 import { buildApiUrl } from '@/utils/api-url'
 import { isStaleAssetLoadError, scheduleStaleAssetReload } from '@/utils/staleAssetRecovery'
@@ -22,9 +24,7 @@ const showLayout = computed<boolean>(() => {
 })
 
 watchEffect(() => {
-  locale.value
-  configStore.brandName
-  configStore.brandSubtitle
+  document.documentElement.lang = locale.value
 
   const titleKey = route.meta.titleKey
   const fallbackTitle = route.meta.title
@@ -32,7 +32,7 @@ watchEffect(() => {
   const pageTitle = translatedTitle && translatedTitle !== titleKey ? translatedTitle : fallbackTitle
 
   const brandName = configStore.brandName?.trim() || 'Incudal'
-  document.title = pageTitle ? `${brandName} - ${pageTitle}` : `${brandName} - ${t('common.adminPanel')}`
+  applyPrivateSeo(`${brandName} - ${pageTitle || t('common.adminPanel')}`)
 })
 
 let sessionCheckTimer: number | null = null
@@ -134,7 +134,7 @@ onUnmounted(() => {
                不会触发，Transition 会永远停在离场占位符上 —— 新页面从不挂载，表现为整页白屏且无任何
                报错（刷新才恢复）。用户端 App.vue 的同一处也是不带 mode 的，两端保持一致。 -->
           <Transition name="kawaii-route">
-            <KeepAlive :exclude="['AdminInstanceCreateView', 'MyHostDetailView', 'PackageFormView', 'TasksView', 'OrdersView', 'GiftCardsView', 'SystemUpdateView', 'PanelBackupsView', 'BillingView']" :max="10">
+            <KeepAlive :exclude="['AdminInstanceCreateView', 'MyHostDetailView', 'PackageFormView', 'TasksView', 'OrdersView', 'GiftCardsView', 'SystemUpdateView', 'PanelBackupsView', 'BillingView', 'SystemConfigView']" :max="10">
               <component :is="Component" :key="currentRoute.name" />
             </KeepAlive>
           </Transition>
@@ -149,6 +149,7 @@ onUnmounted(() => {
       </Transition>
     </template>
   </RouterView>
+  <ConnectionNotice />
   <ToastContainer />
 </template>
 

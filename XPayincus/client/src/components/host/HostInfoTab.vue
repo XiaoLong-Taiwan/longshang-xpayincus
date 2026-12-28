@@ -54,13 +54,11 @@ interface Props {
 
 const props = defineProps<Props>()
 
-// 从系统数据库获取实例统计
-const instanceStats = ref({
-  count: 0,
-  cpuUsed: 0,
-  memoryUsed: 0,
-  diskUsed: 0
-})
+// Use the host aggregates, never a partial sum of paged instance rows.
+const instanceStats = computed(() => props.host.resources)
+const instanceCount = ref<number>()
+const countFailed = ref(false)
+let countRequest = 0
 
 // 流量历史数据
 interface TrafficHistoryItem {
@@ -99,20 +97,16 @@ let agentStatusController: AbortController | null = null
 let agentStatusActive = true
 
 async function loadInstanceStats() {
+  const request = ++countRequest
+  instanceCount.value = undefined
+  countFailed.value = false
   try {
-    const res = await api.instances.list({
-      hostId: props.host.id,
-      pageSize: 1000 // 获取所有实�?
-    })
-    const instances = (res as any).instances || []
-    instanceStats.value = {
-      count: (res as any).total || instances.length,
-      cpuUsed: instances.reduce((sum: number, i: any) => sum + (i.cpu || 0), 0),
-      memoryUsed: instances.reduce((sum: number, i: any) => sum + (i.memory || 0), 0),
-      diskUsed: instances.reduce((sum: number, i: any) => sum + (i.disk || 0), 0)
-    }
-  } catch (err) {
-    console.error('Failed to load instance stats:', err)
+    const result = await api.instances.list({ hostId: props.host.id, page: 1, pageSize: 1 })
+    if (request !== countRequest) return
+    if (!Number.isSafeInteger(result.total) || result.total < 0) throw new Error()
+    instanceCount.value = result.total
+  } catch {
+    if (request === countRequest) countFailed.value = true
   }
 }
 
@@ -364,8 +358,8 @@ async function generateAgentInstallCommand() {
     upgradeError.value = ''
     void loadAgentStatus(false, true)
     toast.success(t('admin.hosts.agentInstallCommandSuccess'))
-  } catch (err: any) {
-    toast.error(t('admin.hosts.agentInstallCommandFailed') + ': ' + (err?.message || String(err)))
+  } catch {
+    toast.error(t('admin.hosts.agentInstallCommandFailed'))
   } finally {
     agentInstallCommandLoading.value = false
   }
@@ -398,21 +392,21 @@ async function recalculateResources() {
 // CPU 使用率：基于 CPU allowance（资源池大小�?
 const cpuUsagePercent = computed(() => {
   const total = props.host.cpuAllowanceMax
-  if (!total || total === 0) return 0
+  if (!total || !instanceStats.value) return 0
   return Math.min(100, Math.round((instanceStats.value.cpuUsed / total) * 100))
 })
 
 // 内存使用率：基于内存配额（资源池大小�?
 const memoryUsagePercent = computed(() => {
   const total = props.host.memoryMax
-  if (!total || total === 0) return 0
+  if (!total || !instanceStats.value) return 0
   return Math.min(100, Math.round((instanceStats.value.memoryUsed / total) * 100))
 })
 
 // 磁盘使用率：基于物理磁盘大小
 const diskUsagePercent = computed(() => {
   const total = props.host.resources?.diskTotal || 0
-  if (!total) return 0
+  if (!total || !instanceStats.value) return 0
   return Math.min(100, Math.round((instanceStats.value.diskUsed / total) * 100))
 })
 
@@ -499,7 +493,8 @@ const xAxisLabels = computed(() => {
         <div class="flex justify-between items-center">
           <dt class="text-gray-500">{{ t('admin.hosts.instances') }}</dt>
           <dd :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'">
-            {{ instanceStats.count }}
+            {{ instanceCount ?? '—' }}
+            <button v-if="countFailed" type="button" class="underline" @click="loadInstanceStats">{{ t('common.retry') }}</button>
           </dd>
         </div>
         <div class="flex justify-between items-center">
@@ -547,7 +542,8 @@ const xAxisLabels = computed(() => {
           <span class="hidden sm:inline">{{ t('admin.hosts.recalculateResources') }}</span>
         </button>
       </div>
-      <div class="space-y-4">
+      <p class="mb-2 text-xs text-themed-muted">{{ instanceStats ? t('opsUX.hostAggregate') : t('common.noData') }}</p>
+      <div v-if="instanceStats" class="space-y-4">
         <!-- CPU -->
         <div>
           <div class="flex justify-between text-sm mb-1">
@@ -702,7 +698,7 @@ const xAxisLabels = computed(() => {
           {{ t('common.close') }}
         </button>
       </div>
-      <HostInstallFields :details="installDetails" />
+      <HostInstallFields :details="installDetails" :host-id="host.id" :host-name="host.name" />
     </div>
 
     <div v-if="agentStatusLoading" class="animate-pulse grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -724,6 +720,7 @@ const xAxisLabels = computed(() => {
       <button class="btn btn-secondary btn-xs" :disabled="agentStatusRefreshing" @click="refreshAgentStatus">{{ t('operations.retry') }}</button>
     </div>
 
+    <p v-if="agentCheckedAt && !agentStatusError" class="mb-3 text-xs text-themed-muted">{{ t('opsUX.checked', { time: formatDate(agentCheckedAt, locale) }) }}</p>
     <p v-if="agentStatusError && agentCheckedAt" class="mb-3 text-sm text-amber-700 dark:text-amber-300" role="status">
       {{ t('admin.hosts.agentStale', { time: formatDate(agentCheckedAt, locale) }) }}
     </p>

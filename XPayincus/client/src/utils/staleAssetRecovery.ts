@@ -1,3 +1,8 @@
+import { ref } from 'vue'
+
+// Keep the current view intact while the operator finishes a form or checks a transaction.
+export const interfaceUpdate = ref(false)
+
 const STALE_ASSET_ERROR_PATTERNS = [
   'Failed to fetch dynamically imported module',
   'Importing a module script failed',
@@ -49,7 +54,7 @@ function currentAssetSignature(): string {
     ...Array.from(document.querySelectorAll<HTMLScriptElement>('script[type="module"][src]')).map(element => element.src),
     ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"][href], link[rel="stylesheet"][href]')).map(element => element.href)
   ]
-  return assets.sort().join('|') || window.location.href
+  return assets.sort().join('|') || window.location.pathname
 }
 
 function shouldReloadForStaleAsset(): boolean {
@@ -61,7 +66,8 @@ function shouldReloadForStaleAsset(): boolean {
     }
     window.sessionStorage.setItem(STALE_ASSET_RELOAD_SIGNATURE_KEY, signature)
   } catch {
-    // sessionStorage may be unavailable in restricted browsing contexts.
+    // Without a persistent guard, never attempt an automatic reload.
+    return false
   }
   return true
 }
@@ -80,17 +86,22 @@ export function shouldReloadForServiceWorkerControllerChange(version: string): b
   return true
 }
 
-export function scheduleStaleAssetReload(reason: string, error?: unknown): void {
-  if (reloadScheduled) return
-  if (!shouldReloadForStaleAsset()) return
+export function reloadInterface(): void {
+  if (reloadScheduled || navigator.onLine === false) return
   reloadScheduled = true
-  console.warn('检测到前端静态资源版本不一致，正在刷新页面', { reason, error })
-
-  void clearIncudalStaticCaches().finally(() => {
-    window.setTimeout(() => {
-      window.location.reload()
-    }, 250)
+  void clearIncudalStaticCaches().catch(() => {}).finally(() => {
+    // Never replay requests. A beforeunload guard may still cancel the reload.
+    reloadScheduled = false
+    window.location.reload()
   })
+}
+
+export function scheduleStaleAssetReload(_reason: string, _error?: unknown): void {
+  if (reloadScheduled) return
+  interfaceUpdate.value = true
+  // Only a failed initial boot is eligible for a single automatic recovery.
+  if (navigator.onLine === false || document.querySelector('#app[data-v-app]')) return
+  if (shouldReloadForStaleAsset()) reloadInterface()
 }
 
 export function installStaleAssetRecovery(): void {

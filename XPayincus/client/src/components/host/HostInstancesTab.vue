@@ -214,7 +214,6 @@ const isUpdatingPrice = ref(false)
 
 // 批量修改配置
 const showBatchConfigModal = ref(false)
-const batchConfigSelectionOverride = ref<number[] | null>(null)
 const lastBatchConfigSelection = ref<number[]>([])
 
 // 批量迁移实例
@@ -240,23 +239,24 @@ const detailLoadingIds = ref<Set<number>>(new Set())
 const syncingInstanceIds = ref<Set<number>>(new Set())
 const swapActionLoadingIds = ref<Set<number>>(new Set())
 
-const isAllSelected = computed(() => {
-  return instances.value.length > 0 && selectedIds.value.size === instances.value.length
-})
-
-const isPartialSelected = computed(() => {
-  return selectedIds.value.size > 0 && selectedIds.value.size < instances.value.length
-})
+const selectedOnPage = computed(() => instances.value.filter(item => selectedIds.value.has(item.id)).length)
+const isAllSelected = computed(() => instances.value.length > 0 && selectedOnPage.value === instances.value.length)
+const isPartialSelected = computed(() => selectedOnPage.value > 0 && !isAllSelected.value)
 
 const selectedCount = computed(() => selectedIds.value.size)
-const effectiveBatchConfigSelection = computed(() => batchConfigSelectionOverride.value ?? Array.from(selectedIds.value))
 const effectiveDeleteSelection = computed(() => deleteSelectionOverride.value ?? Array.from(selectedIds.value))
 const effectiveDeleteCount = computed(() => effectiveDeleteSelection.value.length)
 
-// 计算选中的付费实例数量
-const selectedPaidCount = computed(() => {
-  return instances.value.filter(i => selectedIds.value.has(i.id) && i.packagePlanId).length
+// Retain only the fields required for the paid-instance check when paging.
+const selectedInstances = ref<Array<Pick<Instance, 'id' | 'name' | 'packagePlanId'>>>([])
+watch([() => Array.from(selectedIds.value), instances], ([ids, visible]) => {
+  const items = new Map(selectedInstances.value.map(item => [item.id, item]))
+  for (const { id, name, packagePlanId } of visible) {
+    if (selectedIds.value.has(id)) items.set(id, { id, name, packagePlanId })
+  }
+  selectedInstances.value = ids.flatMap(id => items.get(id) ?? [])
 })
+const selectedPaidCount = computed(() => selectedInstances.value.filter(item => item.packagePlanId).length)
 
 function toggleSelectAll() {
   if (isAllSelected.value) {
@@ -363,13 +363,12 @@ async function toggleExpandInstance(instance: Instance): Promise<void> {
 }
 
 function openSingleConfigModal(instanceId: number): void {
-  batchConfigSelectionOverride.value = [instanceId]
   lastBatchConfigSelection.value = [instanceId]
   showBatchConfigModal.value = true
 }
 
 function openBatchConfigForSelection(): void {
-  lastBatchConfigSelection.value = [...effectiveBatchConfigSelection.value]
+  lastBatchConfigSelection.value = Array.from(selectedIds.value)
   showBatchConfigModal.value = true
 }
 
@@ -814,8 +813,12 @@ async function doRecreate(data: { image: string; sshKeyId: number; customInitCom
   }
 }
 
+const listFailed = ref(false)
+let listRequest = 0
 async function loadInstances() {
+  const request = ++listRequest
   loading.value = true
+  listFailed.value = false
   try {
     const res = await api.instances.list({
       hostId: props.hostId,
@@ -826,6 +829,7 @@ async function loadInstances() {
       sortBy: sortBy.value,
       sortOrder: sortOrder.value
     })
+    if (request !== listRequest) return
     instances.value = (res as any).instances || []
     total.value = (res as any).total || 0
     totalPages.value = (res as any).totalPages || 1
@@ -836,10 +840,10 @@ async function loadInstances() {
 
     // 批量加载实例流量数据
     await loadInstancesTraffic()
-  } catch (err) {
-    console.error('Failed to load instances:', err)
+  } catch {
+    if (request === listRequest) listFailed.value = true
   } finally {
-    loading.value = false
+    if (request === listRequest) loading.value = false
   }
 }
 
@@ -906,19 +910,12 @@ watch(() => props.hostId, () => {
   statusFilter.value = ''
   sortOrder.value = 'desc'
   selectedIds.value.clear()
-  batchConfigSelectionOverride.value = null
+  showBatchConfigModal.value = false
+  lastBatchConfigSelection.value = []
   expandedInstanceId.value = null
   detailConfigs.value = {}
   detailConfigErrors.value = {}
   loadInstances()
-})
-
-watch(showBatchConfigModal, (visible) => {
-  if (visible) {
-    lastBatchConfigSelection.value = [...effectiveBatchConfigSelection.value]
-  } else {
-    batchConfigSelectionOverride.value = null
-  }
 })
 
 watch(showDeleteModal, (visible) => {
@@ -1321,7 +1318,11 @@ function goToPortConfig(id: number) {
       </button>
     </div>
 
-    <template v-if="!loading">
+    <p v-if="listFailed" role="alert" class="flex flex-wrap items-center gap-3 text-sm text-rose-600">
+      {{ t('operations.error') }}
+      <button class="btn btn-secondary" @click="loadInstances">{{ t('common.retry') }}</button>
+    </p>
+    <template v-else-if="!loading">
       <!-- 空状态 -->
       <div v-if="instances.length === 0" class="card p-12 text-center">
         <svg
@@ -1340,9 +1341,10 @@ function goToPortConfig(id: number) {
         class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-lg"
         :class="themeStore.isDark ? 'bg-gray-800' : 'bg-gray-100'"
       >
-        <span class="text-sm text-themed-secondary whitespace-nowrap">
-          {{ selectedCount > 0 ? t('admin.hosts.selectedCount', { count: selectedCount }) : t('admin.hosts.noInstanceSelected') }}
-        </span>
+        <div class="text-sm text-themed-secondary">
+          <p>{{ t('opsUX.selection', { visible: instances.length, selected: selectedCount, total }) }}</p>
+          <p v-if="selectedCount > selectedOnPage" class="text-amber-600">{{ t('opsUX.outsidePage', { count: selectedCount - selectedOnPage }) }}</p>
+        </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button class="btn-ghost btn-sm" :disabled="selectedCount === 0" @click="selectedIds.clear(); selectedIds = new Set()">
             {{ t('common.cancel') }}
@@ -1559,9 +1561,10 @@ function goToPortConfig(id: number) {
                   ? 'hover:bg-gray-800 text-gray-400' 
                   : 'hover:bg-gray-100 text-gray-600'
             ]"
+            :aria-label="$t('common.prevPage')"
             @click="page--; loadInstances()"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
@@ -1583,9 +1586,10 @@ function goToPortConfig(id: number) {
                   ? 'hover:bg-gray-800 text-gray-400' 
                   : 'hover:bg-gray-100 text-gray-600'
             ]"
+            :aria-label="$t('common.nextPage')"
             @click="page++; loadInstances()"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
             </svg>
           </button>
@@ -1600,8 +1604,8 @@ function goToPortConfig(id: number) {
             <div class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title text-error">{{ t('admin.hosts.batchDeleteTitle') }}</h3>
-                <button class="text-themed-muted hover:text-themed" @click="showDeleteModal = false">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showDeleteModal = false">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -1630,8 +1634,15 @@ function goToPortConfig(id: number) {
                     </p>
                   </div>
                   <!-- 退款明细表格 -->
-                  <div class="max-h-40 overflow-y-auto">
-                    <table class="w-full text-sm">
+                  <div class="max-h-[40dvh] space-y-2 overflow-y-auto sm:hidden">
+                    <article v-for="item in deletePreview.instances.filter(i => i.isPaid && !i.isOwnInstance && i.refundAmount > 0)" :key="item.id" class="rounded-lg border border-themed p-3 text-sm [overflow-wrap:anywhere]">
+                      <p>{{ item.name }} · #{{ item.id }}</p>
+                      <p class="text-themed-muted">{{ item.username }}</p>
+                      <strong>{{ t('admin.hosts.refundAmount') }} · ¥{{ item.refundAmount.toFixed(2) }}</strong>
+                    </article>
+                  </div>
+                  <div class="hidden max-h-40 overflow-y-auto sm:block">
+                    <table class="w-full table-fixed text-sm [overflow-wrap:anywhere]">
                       <thead class="text-themed-muted text-xs">
                         <tr>
                           <th class="text-left py-1">{{ t('admin.hosts.instanceName') }}</th>
@@ -1649,7 +1660,7 @@ function goToPortConfig(id: number) {
                     </table>
                   </div>
                   <!-- 总退款金额 -->
-                  <div class="flex justify-between items-center pt-2 border-t border-themed-light">
+                  <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-themed-light">
                     <span class="text-sm font-medium text-themed">{{ t('admin.hosts.batchDeleteRefundTotal') }}</span>
                     <span class="text-base font-bold text-orange-600 dark:text-orange-400">¥{{ deletePreview.totalRefundAmount.toFixed(2) }}</span>
                   </div>
@@ -1708,8 +1719,8 @@ function goToPortConfig(id: number) {
             <div class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title text-orange-500">{{ t('admin.hosts.batchSuspendTitle') }}</h3>
-                <button class="text-themed-muted hover:text-themed" @click="showSuspendModal = false">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showSuspendModal = false">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -1764,8 +1775,8 @@ function goToPortConfig(id: number) {
             <div class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title text-teal-500">{{ t('host.giftDays.title') }}</h3>
-                <button class="text-themed-muted hover:text-themed" @click="showGiftDaysModal = false">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showGiftDaysModal = false">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -1819,8 +1830,8 @@ function goToPortConfig(id: number) {
             <div class="modal-content max-w-lg">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('host.notify.title') }}</h3>
-                <button class="text-themed-muted hover:text-themed" @click="handleCloseNotifyModal">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="handleCloseNotifyModal">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -1904,8 +1915,8 @@ function goToPortConfig(id: number) {
             <div class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('host.price.modalTitle') }}</h3>
-                <button class="text-themed-muted hover:text-themed" @click="showPriceModal = false">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showPriceModal = false">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -1966,8 +1977,8 @@ function goToPortConfig(id: number) {
             <div class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('admin.hosts.resetTrafficTitle') }}</h3>
-                <button class="text-themed-muted hover:text-themed" @click="showResetTrafficModal = false">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showResetTrafficModal = false">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -2009,7 +2020,8 @@ function goToPortConfig(id: number) {
   <BatchConfigModal
     v-model:visible="showBatchConfigModal"
     :host-id="hostId"
-    :selected-ids="effectiveBatchConfigSelection"
+    :selected-ids="lastBatchConfigSelection"
+    :page-count="instances.length"
     :total-instance-count="total"
     @success="handleBatchConfigSuccess"
   />
@@ -2020,7 +2032,7 @@ function goToPortConfig(id: number) {
     :host-id="hostId"
     :host-name="hostName"
     :selected-ids="Array.from(selectedIds)"
-    :instances="instances"
+    :instances="selectedInstances"
     @success="loadInstances"
   />
 

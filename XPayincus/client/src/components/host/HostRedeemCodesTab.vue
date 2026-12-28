@@ -313,7 +313,7 @@ function copyCode(code: string, id: number) {
     setTimeout(() => {
       copiedCode.value = null
     }, 2000)
-  })
+  }).catch(() => toast.error(t('common.copyFailed')))
 }
 
 function copyBatchCodes() {
@@ -322,7 +322,7 @@ function copyBatchCodes() {
     setTimeout(() => {
       copiedBatch.value = false
     }, 2000)
-  })
+  }).catch(() => toast.error(t('common.copyFailed')))
 }
 
 function getTypeLabel(type: string): string {
@@ -447,13 +447,14 @@ function goToNextPage() {
 
       <!-- 列表内容 -->
       <template v-else>
-        <table class="w-full">
+        <table class="code-list w-full table-fixed [overflow-wrap:anywhere]">
           <thead :class="themeStore.isDark ? 'bg-gray-800/50' : 'bg-gray-50'">
             <tr>
-              <th class="px-4 py-3 text-left">
+              <th class="w-12 px-4 py-3 text-left">
                 <input
                   type="checkbox"
                   :checked="allSelected"
+                  :aria-label="t('opsUX.selectPage')"
                   class="rounded"
                   @change="toggleSelectAll"
                 />
@@ -481,11 +482,12 @@ function goToNextPage() {
                 <input
                   type="checkbox"
                   :checked="selectedIds.has(code.id)"
+                  :aria-label="t('opsUX.selectCode', { id: code.id })"
                   class="rounded"
                   @change="toggleSelect(code.id)"
                 />
               </td>
-              <td class="px-4 py-3">
+              <td :data-label="t('redeemCodes.code')" class="px-4 py-3">
                 <div class="flex items-center gap-2">
                   <code :class="['text-sm font-mono', themeStore.isDark ? 'text-gray-300' : 'text-gray-700']">{{ code.code }}</code>
                   <button
@@ -509,12 +511,12 @@ function goToNextPage() {
                   {{ t('redeemCodes.batch') }}: {{ code.batchId.slice(0, 8) }}
                 </p>
               </td>
-              <td class="px-4 py-3">
+              <td :data-label="t('redeemCodes.type')" class="px-4 py-3">
                 <span :class="['inline-flex items-center px-2 py-0.5 rounded text-xs font-medium', themeStore.isDark ? 'bg-blue-900/30 text-blue-400' : 'bg-blue-100 text-blue-800']">
                   {{ getTypeLabel(code.codeType) }} +{{ formatValue(code.codeType, code.codeValue) }}
                 </span>
               </td>
-              <td class="px-4 py-3">
+              <td :data-label="t('redeemCodes.usage')" class="px-4 py-3">
                 <button
                   :class="[
                     'text-sm hover:underline',
@@ -525,7 +527,7 @@ function goToNextPage() {
                   {{ code.usedCount }} / {{ code.maxUses }}
                 </button>
               </td>
-              <td class="px-4 py-3">
+              <td :data-label="t('redeemCodes.status')" class="px-4 py-3">
                 <div class="flex flex-col gap-1">
                   <span
                     v-if="isExpired(code.expiresAt)"
@@ -556,7 +558,7 @@ function goToNextPage() {
                   </span>
                 </div>
               </td>
-              <td class="px-4 py-3 text-right">
+              <td :data-label="t('redeemCodes.actions')" class="px-4 py-3 text-right">
                 <button
                   :class="[
                     'px-2 py-1 text-xs font-medium rounded transition-colors',
@@ -924,5 +926,25 @@ function goToNextPage() {
 .modal-enter-from,
 .modal-leave-to {
   opacity: 0;
+}
+</style>
+
+
+<style scoped>
+.code-list th, .code-list td { min-width: 0; }
+.code-list code { min-width: 0; white-space: normal; }
+@media (max-width: 1023px) {
+  .code-list, .code-list thead, .code-list tbody, .code-list tr { display: block; }
+  .code-list thead th:not(:first-child) { display: none; }
+  .code-list tr { position: relative; padding: .5rem; }
+  .code-list td { display: block; padding: .35rem .5rem; text-align: left; }
+  .code-list td:first-child { position: absolute; top: .5rem; right: .5rem; }
+  .code-list td:nth-child(2) { padding-right: 3.5rem; }
+  .code-list td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: .75rem;
+    color: var(--kawaii-muted);
+  }
 }
 </style>

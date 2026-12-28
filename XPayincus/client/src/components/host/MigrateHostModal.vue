@@ -5,6 +5,7 @@ import { useThemeStore } from '@/stores/theme'
 import { useToast } from '@/stores/toast'
 import api from '@/api'
 import { useAuthStore } from '@/stores/auth'
+import ListPagination from '@/components/ListPagination.vue'
 import DistroIcon from '@/components/icons/DistroIcon.vue'
 import type { SystemImage } from '@/types/api'
 
@@ -54,6 +55,14 @@ const emit = defineEmits<{
 // 目标节点列表
 const hosts = ref<Host[]>([])
 const loadingHosts = ref(false)
+const hostPage = ref(1)
+const hostPageSize = 20
+const hostTotal = ref<number>()
+const hostSearch = ref('')
+const hostSearchApplied = ref('')
+const hostLoadError = ref(false)
+let hostRequest = 0
+let targetRequest = 0
 
 // 目标节点的方案列表
 const plans = ref<Plan[]>([])
@@ -99,60 +108,75 @@ const hasPaidInstances = computed(() => {
 
 // 是否可以提交
 const canSubmit = computed(() => {
-  if (!targetHostId.value) return false
+  if (loadingHosts.value || hostLoadError.value || loadingImages.value || loadingPlans.value || !targetHostId.value) return false
   if (!targetImage.value) return false
   if (hasPaidInstances.value && !targetPlanId.value) return false
   return true
 })
 
 // 加载节点列表
-async function loadHosts() {
+function searchHosts() {
+  hostSearchApplied.value = hostSearch.value.trim()
+  void loadHosts()
+}
+
+async function loadHosts(page = 1) {
+  const request = ++hostRequest
   loadingHosts.value = true
+  hostLoadError.value = false
+  targetHostId.value = null
+  hosts.value = []
+  hostTotal.value = undefined
   try {
-    // 管理员只加载官方自营节点；非管理员只加载自己的节点
-    const params: any = { pageSize: 200 }
-    if (authStore.isAdmin) {
-      params.scope = 'official'
-    } else {
-      params.mine = 'true'
-    }
-    const res = await api.hosts.list(params) as any
-    hosts.value = res.hosts || res.items || []
-  } catch (err: any) {
-    toast.error(t('host.migrate.loadHostsFailed') + ': ' + (err?.message || String(err)))
+    const response = await api.hosts.list({
+      page, pageSize: hostPageSize, search: hostSearchApplied.value,
+      ...(authStore.isAdmin ? { scope: 'official' } : { mine: 'true' })
+    })
+    if (request !== hostRequest) return
+    hosts.value = response.hosts
+    hostTotal.value = response.total
+    hostPage.value = response.page
+  } catch {
+    if (request === hostRequest) hostLoadError.value = true
   } finally {
-    loadingHosts.value = false
+    if (request === hostRequest) loadingHosts.value = false
   }
 }
 
 // 加载目标节点的方案列表
 async function loadPlans(hostId: number) {
+  const request = targetRequest
   loadingPlans.value = true
   plans.value = []
   targetPlanId.value = null
   try {
     const res = await api.hosts.getHostPlans(hostId)
+    if (request !== targetRequest) return
     plans.value = res.plans || []
   } catch (err: any) {
+    if (request !== targetRequest) return
     toast.error(t('host.migrate.loadPlansFailed') + ': ' + (err?.message || String(err)))
   } finally {
-    loadingPlans.value = false
+    if (request === targetRequest) loadingPlans.value = false
   }
 }
 
 // 加载目标节点可用的系统镜像
 async function loadImages(hostId: number) {
+  const request = targetRequest
   loadingImages.value = true
   images.value = []
   targetImage.value = ''
   try {
     const res = await api.images.getSystemImages(undefined, undefined, hostId)
+    if (request !== targetRequest) return
     images.value = res.images || []
     targetImage.value = images.value[0]?.remoteAlias || ''
   } catch (err: any) {
+    if (request !== targetRequest) return
     toast.error(t('host.migrate.loadImagesFailed') + ': ' + (err?.message || String(err)))
   } finally {
-    loadingImages.value = false
+    if (request === targetRequest) loadingImages.value = false
   }
 }
 
@@ -223,6 +247,8 @@ function closeModal() {
 
 // 监听目标节点变化，加载方案列表
 watch(targetHostId, (newHostId) => {
+  targetRequest++
+  loadingPlans.value = loadingImages.value = false
   if (newHostId) {
     loadImages(newHostId)
   } else {
@@ -240,8 +266,11 @@ watch(targetHostId, (newHostId) => {
 
 // 监听显示状态，显示时加载节点列表
 watch(() => props.visible, (val) => {
+  hostRequest++
+  targetRequest++
   if (val) {
-    loadHosts()
+    hostSearch.value = ''
+    searchHosts()
     showResult.value = false
     result.value = null
     targetHostId.value = null
@@ -332,6 +361,17 @@ watch(() => props.visible, (val) => {
                 </span>
               </div>
 
+              <div class="space-y-2">
+                <label class="text-sm font-medium text-themed-secondary">{{ t('opsUX.findHost') }}
+                  <input v-model="hostSearch" type="search" class="input mt-1 w-full" maxlength="100" @keydown.enter.prevent="searchHosts" />
+                </label>
+                <button type="button" class="btn btn-secondary" :disabled="loadingHosts" @click="searchHosts">{{ t('taskCenter.search') }}</button>
+                <p v-if="hostLoadError" role="alert" class="text-sm text-rose-600">{{ t('host.migrate.loadHostsFailed') }}</p>
+                <template v-if="hostTotal !== undefined">
+                  <p class="text-sm text-themed-muted">{{ t('opsUX.hostPage', { available: availableHosts.length, visible: hosts.length, total: hostTotal }) }}</p>
+                  <ListPagination :page="hostPage" :total="hostTotal" :page-size="hostPageSize" :disabled="loadingHosts" @change="loadHosts" />
+                </template>
+              </div>
               <!-- 目标节点选择 -->
               <div>
                 <label class="block text-sm font-medium text-themed-secondary mb-2">
@@ -348,7 +388,7 @@ watch(() => props.visible, (val) => {
                     :key="host.id"
                     :value="host.id"
                   >
-                    {{ host.name }}{{ host.location ? ` (${host.location})` : '' }}
+                    {{ host.name }} #{{ host.id }}{{ host.location ? ` (${host.location})` : '' }}
                     - {{ host.instanceCount || 0 }} {{ t('host.migrate.instances') }}
                   </option>
                 </select>

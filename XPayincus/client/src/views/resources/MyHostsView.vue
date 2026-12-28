@@ -43,6 +43,9 @@ const accessDeniedStatusText = computed(() =>
 // 宿主机列表
 const hosts = ref([])
 const loading = ref(true)
+const failed = ref(false)
+const checkedAt = ref('')
+let hostRequest = 0
 const search = ref('')
 const calibratingAll = ref(false)
 const page = ref(1)
@@ -101,7 +104,9 @@ let hasInitialLoad = false
 
 // 加载宿主机列表
 async function loadHosts() {
+  const current = ++hostRequest
   loading.value = true
+  failed.value = false
   try {
     let res
     if (isAdmin.value && scope.value === 'hosted') {
@@ -129,13 +134,15 @@ async function loadHosts() {
         mine: true
       })
     }
+    if (current !== hostRequest) return
     hosts.value = res.hosts || []
+    checkedAt.value = new Date().toLocaleString(locale.value)
     total.value = res.total || 0
     totalPages.value = res.totalPages || 1
-  } catch (err) {
-    toast.error(err.message)
+  } catch {
+    if (current === hostRequest) failed.value = true
   } finally {
-    loading.value = false
+    if (current === hostRequest) loading.value = false
   }
 }
 
@@ -351,16 +358,14 @@ function getStatusClass(status) {
 
 onMounted(() => {
   loadHosts()
-  hasInitialLoad = true
 })
 
 // 当组件从 KeepAlive 缓存中激活时，重新加载数据
 // 解决从创建页面返回后需要手动刷新的问题
 onActivated(() => {
   // 避免与 onMounted 重复加载
-  if (hasInitialLoad) {
-    loadHosts()
-  }
+  if (hasInitialLoad) loadHosts()
+  hasInitialLoad = true
 })
 </script>
 
@@ -441,7 +446,12 @@ onActivated(() => {
     </div>
 
     <!-- 宿主机列表 -->
-    <SkeletonLoader v-if="loading" type="table" />
+    <p v-if="checkedAt" class="text-xs text-themed-muted">{{ t('opsUX.checked', { time: checkedAt }) }} · {{ t('opsUX.hostStatusHint') }}</p>
+    <div v-if="failed" class="card p-4" role="alert">
+      {{ t('operations.error') }}
+      <button class="btn btn-secondary" @click="loadHosts">{{ t('common.retry') }}</button>
+    </div>
+    <SkeletonLoader v-else-if="loading" type="table" />
 
     <div v-else-if="hosts.length === 0" class="card p-12 text-center">
       <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-themed-secondary">
@@ -479,7 +489,7 @@ onActivated(() => {
             </div>
             <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-themed px-2 py-1 text-xs font-mono text-themed-secondary">
               <span :class="['h-1.5 w-1.5 rounded-full', getStatusClass(host.status)]"></span>
-              {{ host.status }}
+              {{ t(`opsUX.${host.status}`) }}
             </span>
           </div>
 
@@ -577,7 +587,7 @@ onActivated(() => {
               <td class="px-4 py-3 whitespace-nowrap">
                 <span class="inline-flex items-center gap-1.5 rounded-full border border-themed px-2 py-0.5 text-xs font-mono text-themed-secondary">
                   <span :class="['h-1.5 w-1.5 rounded-full', getStatusClass(host.status)]"></span>
-                  {{ host.status }}
+                  {{ t(`opsUX.${host.status}`) }}
                 </span>
               </td>
               <td class="px-4 py-3 text-themed-secondary whitespace-nowrap">

@@ -3,6 +3,7 @@ import { en as billingUX } from './billingUX'
 import { en as instanceUX } from './instanceUX'
 import { en as consoleUX } from './consoleUX'
 import { en as serviceUX } from './serviceUX'
+import { en as opsUX } from './opsUX'
 import { en as workspaceUX } from './workspaceUX'
 import { en as panelBackup } from './panelBackup'
 import { en as panelUpdate } from './panelUpdate'
@@ -17,6 +18,7 @@ export default {
     instanceUX,
     consoleUX,
     serviceUX,
+    opsUX,
     workspaceUX,
     cardCenter,
     orderCenter,

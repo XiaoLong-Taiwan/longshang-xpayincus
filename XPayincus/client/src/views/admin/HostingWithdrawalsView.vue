@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
 import ListPagination from '@/components/ListPagination.vue'
@@ -13,6 +14,7 @@ type Row = Awaited<ReturnType<typeof api.admin.getHostingWithdrawals>>['withdraw
   userId?: number
   actualAmount?: number
 }
+const route = useRoute()
 const statuses = ['pending', 'approved', 'processing', 'paid', 'failed', 'rejected', 'completed']
 const rows = ref<Row[]>([])
 const loading = ref(false)
@@ -104,6 +106,11 @@ async function update(row: Row, status: 'approved' | 'processing' | 'paid' | 'fa
 function activate() {
   if (active) return
   active = true
+  const status = route.query.status
+  if (typeof status === 'string' && statuses.includes(status)) {
+    statusFilter.value = status
+    requestedPage = 1
+  }
   void load()
 }
 function reset() {

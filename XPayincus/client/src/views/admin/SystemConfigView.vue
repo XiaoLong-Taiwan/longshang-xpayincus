@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import api from '@/api/admin'
 import { useConfigStore } from '@/stores/config'
+import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/stores/toast'
 import type { Package } from '@/types/api'
 import { translateError } from '@/utils/errorHandler'
@@ -16,6 +17,36 @@ import {
 const { t } = useI18n()
 const toast = useToast()
 const route = useRoute()
+const auth = useAuthStore()
+const canSetPermissions = computed(() => auth.user?.username === 'admin')
+const lookup = ref('')
+const heading = ref<HTMLElement>()
+const sectionLinks = computed(() => {
+  const items = [
+    ...systemSettingsNavigationItems,
+    { key: 'payments', path: '/admin/payment-providers', labelKey: 'nav.paymentProviders' },
+    { key: 'oauth', path: '/admin/oauth', labelKey: 'nav.oauth' },
+    { key: 'broadcast', path: '/admin/broadcast', labelKey: 'nav.broadcast' }
+  ]
+  const query = lookup.value.trim().toLowerCase()
+  const aliases: Record<string, string> = {
+    access: '註冊 注册 帳號 邀請 代理 推薦 配額 轉移 推荐 代理 佣金 折扣 会员 VIP AFF registration transfer quota invite referral',
+    hosting: '託管 托管 代理 主機 免费 免費 赠送 hosting gift',
+    brand: '品牌 站名 頁尾 页脚 聯絡 联系 頭像 头像 logo site footer avatar',
+    security: '安全 驗證 验证 域名 白名單 白名单 captcha cloudflare turnstile whitelist',
+    mail: '郵件 通知 邮件 信箱 郵箱 邮箱 SMTP email',
+    tickets: '工單 工单 客服 自動關閉 自动关闭 圖片 图片 lsky tickets',
+    popup: '首頁 公告 通知 弹窗 彈窗 推廣 促销 popup',
+    operations: '更新 權限 权限 禮品卡 礼品卡 管理员 管理員 代理 OTA UID',
+    networkProbe: '網路 网络 測試 测试 節點 节点 代理 TCP ICMP HTTPS probe',
+    telegram: '通知 群組 群组 電報 电报 telegram bot', broadcast: '通知 广播 公告 broadcast',
+    payments: '付款 支付 通道 充值 儲值 充值 易支付 epay provider', oauth: '授權 授权 登入 登录 oauth'
+  }
+  return items.filter(item => !query || [t(item.labelKey), aliases[item.key], item.key,
+    'descriptionKey' in item && item.descriptionKey ? t(item.descriptionKey) : ''
+  ].join(' ').toLowerCase().includes(query))
+})
+
 const configStore = useConfigStore()
 
 const loading = ref(true)
@@ -56,6 +87,7 @@ interface ConfigItem {
   type: string
   label: string | null
   description: string | null
+  updated_at?: string
 }
 
 interface VipBenefitLevelConfig {
@@ -81,7 +113,29 @@ function defaultVipBenefitsConfig(): VipBenefitsConfig {
   }
 }
 
-const configs = ref<ConfigItem[]>([])
+// This snapshot stays in the current component only. Never cache secrets across sections.
+const baseline = ref<Record<string, string>>({})
+const lastSave = ref<number>()
+const readFailed = ref(false)
+const writes = ref(0)
+const writeError = ref('')
+const initialized = ref(false)
+const dirtyKeys = computed(() => initialized.value
+  ? Object.entries(form.value).filter(([key, value]) => baseline.value[key] !== JSON.stringify(value)).map(([key]) => key)
+  : [])
+const hasChanges = (keys: string[]) => keys.some(key => dirtyKeys.value.includes(key))
+
+function beforeUnload(event: BeforeUnloadEvent) {
+  if (!dirtyCount.value && !writes.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+onBeforeRouteLeave(() => {
+  if (!auth.isAuthenticated) return true
+  if (writes.value) { toast.warning(t('admin.system.saving')); return false }
+  return !dirtyCount.value || window.confirm(t('workspaceUX.leave'))
+})
+onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 
 // 表单数据
 const form = ref({
@@ -210,6 +264,9 @@ const isNetworkProbeSection = computed(() => currentSectionKey.value === 'networ
 const savingProbeTargets = ref(false)
 const probeTargetDraft = ref({ id: '', label: '', host: '', ports: '443', icmp: true, https: false, packageId: 0, hostId: 0 })
 
+const originalDraft = JSON.stringify(probeTargetDraft.value)
+const dirtyCount = computed(() => dirtyKeys.value.length + Number(JSON.stringify(probeTargetDraft.value) !== originalDraft))
+
 function addProbeTarget() {
   const ports = probeTargetDraft.value.ports.trim() ? probeTargetDraft.value.ports.split(',').map(value => Number(value.trim())) : []
   if (!probeTargetDraft.value.label.trim() || !probeTargetDraft.value.host.trim() || ![probeTargetDraft.value.packageId, probeTargetDraft.value.hostId].every(id => Number.isInteger(id) && id > 0) || ports.some(port => !Number.isInteger(port) || port < 1 || port > 65535)) {
@@ -226,14 +283,21 @@ function addProbeTarget() {
 }
 
 async function saveProbeTargets() {
+  if (savingProbeTargets.value || !initialized.value) return
+  const sent = JSON.stringify(form.value.network_probe_targets)
+  writes.value++
+  writeError.value = ''
   savingProbeTargets.value = true
   try {
     const response = await api.systemConfig.updateNetworkProbeTargets(form.value.network_probe_targets)
-    form.value.network_probe_targets = response.targets
+    if (sent === JSON.stringify(form.value.network_probe_targets)) form.value.network_probe_targets = response.targets
+    baseline.value.network_probe_targets = JSON.stringify(response.targets)
+    lastSave.value = Date.now()
     toast.success('公開測試目標已儲存')
   } catch (error) {
-    toast.error(translateError(error))
+    writeError.value = translateError(error)
   } finally {
+    writes.value--
     savingProbeTargets.value = false
   }
 }
@@ -253,6 +317,8 @@ function getConfigSaveErrorMessage(err: any): string {
 
 onMounted(async () => {
   try {
+    window.addEventListener('beforeunload', beforeUnload)
+    void nextTick(() => heading.value?.focus({ preventScroll: true }))
     const tasks: Promise<void>[] = [loadConfigs()]
     if (isPopupAnnouncementTab.value) {
       tasks.push(loadPopupPromoPackages())
@@ -281,16 +347,21 @@ watch(isPopupAnnouncementTab, (active) => {
 
 async function loadConfigs() {
   loading.value = true
+  readFailed.value = false
   try {
     const response = await api.systemConfig.list()
 
-    if (!response || typeof response !== 'object') {
-      console.warn('[SystemConfigView] Invalid response format:', response)
-      configs.value = []
-      return
+    if (!Array.isArray(response?.configs)) throw new Error('Invalid configuration response')
+    const groups: Record<SystemSettingsSectionKey, string[]> = {
+      access: [...registrationKeys, ...affRateKeys, ...vipBenefitsKeys, ...invitePricingKeys, ...transferKeys, ...quotaKeys],
+      brand: [...brandKeys, ...avatarKeys, ...footerLinkKeys], security: [...turnstileKeys, ...emailDomainKeys],
+      hosting: [...hostingFeatureKeys, ...freeSiteKeys], tickets: [...ticketKeys, ...ticketImageKeys],
+      mail: smtpKeys, popup: [...popupAnnouncementKeys, ...popupPromoKeys],
+      operations: platformPermissionKeys, networkProbe: ['network_probe_targets']
     }
-
-    configs.value = Array.isArray(response.configs) ? response.configs : []
+    const times = (response.configs as ConfigItem[]).filter(item => groups[currentSectionKey.value].includes(item.key))
+      .map(item => Date.parse(item.updated_at || '')).filter(Number.isFinite)
+    lastSave.value = times.length ? Math.max(...times) : undefined
 
     // 填充表单
     if (Array.isArray(response.configs)) {
@@ -318,15 +389,10 @@ async function loadConfigs() {
         }
       }
     }
-  } catch (err: any) {
-    console.error('[SystemConfigView] Error loading configs:', err)
-    try {
-      toast.error((t('admin.system.loadFailed') || '加载配置失败') + ': ' + (err?.message || String(err)))
-    } catch (toastErr) {
-      console.error('[SystemConfigView] Failed to show toast:', toastErr)
-    }
-    // 确保configs是一个空数组，避免后续代码出错
-    configs.value = []
+    baseline.value = Object.fromEntries(Object.entries(form.value).map(([key, value]) => [key, JSON.stringify(value)]))
+    initialized.value = true
+  } catch {
+    readFailed.value = true
   } finally {
     loading.value = false
   }
@@ -357,7 +423,11 @@ async function loadPopupPromoPackages() {
 
 // 通用保存函数
 async function saveConfigGroup(keys: string[], savingRef: { value: boolean }) {
+  if (savingRef.value || !initialized.value) return
+  const submitted = Object.fromEntries(keys.map(key => [key, JSON.stringify(form.value[key as keyof typeof form.value])]))
   savingRef.value = true
+  writes.value++
+  writeError.value = ''
   try {
     const configsToUpdate = keys.map(key => ({
       key,
@@ -370,10 +440,13 @@ async function saveConfigGroup(keys: string[], savingRef: { value: boolean }) {
 
     await api.systemConfig.update(configsToUpdate)
     toast.success(t('admin.system.saveSuccess'))
-    await loadConfigs()
+    // A different card (or even the submitted card) may have changed in flight.
+    Object.assign(baseline.value, submitted)
+    lastSave.value = Date.now()
   } catch (err: any) {
-    toast.error(t('admin.system.saveFailed') + ': ' + getConfigSaveErrorMessage(err))
+    writeError.value = t('admin.system.saveFailed') + ' · ' + getConfigSaveErrorMessage(err)
   } finally {
+    writes.value--
     savingRef.value = false
   }
 }
@@ -383,13 +456,7 @@ const registrationKeys = ['registration_enabled', 'require_invite_code']
 async function saveRegistration() {
   await saveConfigGroup(registrationKeys, savingRegistration)
 }
-const hasRegistrationChanges = computed(() => {
-  return registrationKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasRegistrationChanges = computed(() => hasChanges(registrationKeys))
 
 function normalizeInviteCostOptions() {
   const options = Array.isArray(form.value.invite_generation_costs)
@@ -415,16 +482,7 @@ async function saveInvitePricing() {
   normalizeInviteCostOptions()
   await saveConfigGroup(invitePricingKeys, savingInvitePricing)
 }
-const hasInvitePricingChanges = computed(() => {
-  return invitePricingKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    const currentValue = jsonConfigKeys.includes(key)
-      ? JSON.stringify((form.value as any)[key] || [])
-      : String((form.value as any)[key])
-    return currentValue !== config.value
-  })
-})
+const hasInvitePricingChanges = computed(() => hasChanges(invitePricingKeys))
 
 const affRateKeys = ['aff_commission_rate', 'aff_discount_rate']
 async function saveAffRates() {
@@ -439,11 +497,7 @@ async function saveAffRates() {
   }
   await saveConfigGroup(affRateKeys, savingAffRates)
 }
-const hasAffRateChanges = computed(() => affRateKeys.some(key => {
-  const config = configs.value.find(c => c.key === key)
-  if (!config) return false
-  return String((form.value as any)[key]) !== config.value
-}))
+const hasAffRateChanges = computed(() => hasChanges(affRateKeys))
 
 const vipBenefitsKeys = ['vip_benefits_config']
 function normalizeVipBenefitsForm(): boolean {
@@ -467,36 +521,21 @@ async function saveVipBenefits() {
   }
   await saveConfigGroup(vipBenefitsKeys, savingVipBenefits)
 }
-const hasVipBenefitsChanges = computed(() => {
-  const config = configs.value.find(item => item.key === 'vip_benefits_config')
-  return !!config && JSON.stringify(form.value.vip_benefits_config) !== config.value
-})
+const hasVipBenefitsChanges = computed(() => hasChanges(vipBenefitsKeys))
 
 const popupAnnouncementKeys = ['popup_announcement']
 async function savePopupAnnouncement() {
   await saveConfigGroup(popupAnnouncementKeys, savingPopupAnnouncement)
   await configStore.loadPublicConfig(true)
 }
-const hasPopupAnnouncementChanges = computed(() => {
-  return popupAnnouncementKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasPopupAnnouncementChanges = computed(() => hasChanges(popupAnnouncementKeys))
 
 const popupPromoKeys = ['popup_promo_image_url', 'popup_promo_package_id']
 async function savePopupPromo() {
   await saveConfigGroup(popupPromoKeys, savingPopupPromo)
   await configStore.loadPublicConfig(true)
 }
-const hasPopupPromoChanges = computed(() => {
-  return popupPromoKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasPopupPromoChanges = computed(() => hasChanges(popupPromoKeys))
 const selectedPopupPromoPackage = computed(() => {
   const packageId = Number(form.value.popup_promo_package_id)
   if (!Number.isInteger(packageId) || packageId <= 0) return null
@@ -515,64 +554,34 @@ async function saveTransfer() {
   await saveConfigGroup(transferKeys, savingTransfer)
   await configStore.loadPublicConfig(true)
 }
-const hasTransferChanges = computed(() => {
-  return transferKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasTransferChanges = computed(() => hasChanges(transferKeys))
 
 const hostingFeatureKeys = ['hosting_feature_enabled', 'hosting_market_entry_enabled', 'hosting_notice']
 async function saveHostingFeature() {
   await saveConfigGroup(hostingFeatureKeys, savingHostingFeature)
   await configStore.loadPublicConfig(true)
 }
-const hasHostingFeatureChanges = computed(() => {
-  return hostingFeatureKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasHostingFeatureChanges = computed(() => hasChanges(hostingFeatureKeys))
 
 const footerLinkKeys = ['footer_contact_email']
 async function saveFooterLinks() {
   await saveConfigGroup(footerLinkKeys, savingFooterLinks)
 }
-const hasFooterLinkChanges = computed(() => {
-  return footerLinkKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasFooterLinkChanges = computed(() => hasChanges(footerLinkKeys))
 
 const brandKeys = ['brand_name', 'brand_subtitle', 'brand_logo_url']
 async function saveBrand() {
   await saveConfigGroup(brandKeys, savingBrand)
   await configStore.loadPublicConfig(true)
 }
-const hasBrandChanges = computed(() => {
-  return brandKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasBrandChanges = computed(() => hasChanges(brandKeys))
 
 const ticketKeys = ['ticket_enabled', 'ticket_auto_close_enabled', 'ticket_auto_close_hours']
 async function saveTicket() {
   await saveConfigGroup(ticketKeys, savingTicket)
   await configStore.loadPublicConfig(true)
 }
-const hasTicketChanges = computed(() => {
-  return ticketKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasTicketChanges = computed(() => hasChanges(ticketKeys))
 
 const freeSiteKeys = ['free_site_mode', 'free_site_register_gift_enabled', 'free_site_register_gift_balance', 'free_site_register_gift_points']
 async function saveFreeSite() {
@@ -595,25 +604,13 @@ function toggleFreeSiteRegisterGift() {
     form.value.free_site_register_gift_points = 0
   }
 }
-const hasFreeSiteChanges = computed(() => {
-  return freeSiteKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasFreeSiteChanges = computed(() => hasChanges(freeSiteKeys))
 
 const ticketImageKeys = ['ticket_image_lsky_base_url', 'ticket_image_lsky_token', 'ticket_image_lsky_api_version', 'ticket_image_lsky_target_id']
 async function saveTicketImages() {
   await saveConfigGroup(ticketImageKeys, savingTicketImages)
 }
-const hasTicketImageChanges = computed(() => {
-  return ticketImageKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasTicketImageChanges = computed(() => hasChanges(ticketImageKeys))
 
 const platformPermissionKeys = [
   'system_update_allowed_admin_ids',
@@ -622,13 +619,7 @@ const platformPermissionKeys = [
 async function savePlatformPermissions() {
   await saveConfigGroup(platformPermissionKeys, savingPlatformPermissions)
 }
-const hasPlatformPermissionChanges = computed(() => {
-  return platformPermissionKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasPlatformPermissionChanges = computed(() => hasChanges(platformPermissionKeys))
 
 // 用户默认配额保存
 // 注意：不再限制实例配额，已删除 default_quota_instance
@@ -637,65 +628,35 @@ const quotaKeys = ['default_quota_host', 'default_quota_friend', 'default_quota_
 async function saveQuota() {
   await saveConfigGroup(quotaKeys, savingQuota)
 }
-const hasQuotaChanges = computed(() => {
-  return quotaKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasQuotaChanges = computed(() => hasChanges(quotaKeys))
 
 // Turnstile 保存
 const turnstileKeys = ['turnstile_enabled', 'turnstile_site_key', 'turnstile_secret_key']
 async function saveTurnstile() {
   await saveConfigGroup(turnstileKeys, savingTurnstile)
 }
-const hasTurnstileChanges = computed(() => {
-  return turnstileKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasTurnstileChanges = computed(() => hasChanges(turnstileKeys))
 
 // 头像 API 保存
 const avatarKeys = ['avatar_api_base']
 async function saveAvatar() {
   await saveConfigGroup(avatarKeys, savingAvatar)
 }
-const hasAvatarChanges = computed(() => {
-  return avatarKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasAvatarChanges = computed(() => hasChanges(avatarKeys))
 
 // SMTP 保存
 const smtpKeys = ['smtp_enabled', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_username', 'smtp_password', 'smtp_from_email', 'smtp_from_name']
 async function saveSmtp() {
   await saveConfigGroup(smtpKeys, savingSmtp)
 }
-const hasSmtpChanges = computed(() => {
-  return smtpKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasSmtpChanges = computed(() => hasChanges(smtpKeys))
 
 // 邮箱域名白名单保存
 const emailDomainKeys = ['email_domain_whitelist_enabled', 'email_allowed_domains']
 async function saveEmailDomain() {
   await saveConfigGroup(emailDomainKeys, savingEmailDomain)
 }
-const hasEmailDomainChanges = computed(() => {
-  return emailDomainKeys.some(key => {
-    const config = configs.value.find(c => c.key === key)
-    if (!config) return false
-    return String((form.value as any)[key]) !== config.value
-  })
-})
+const hasEmailDomainChanges = computed(() => hasChanges(emailDomainKeys))
 
 async function testSmtpConnection() {
   testingSmtp.value = true
@@ -737,30 +698,42 @@ async function sendTestEmail() {
 </script>
 
 <template>
-  <div class="kawaii-page space-y-6 animate-fade-in">
+  <div class="kawaii-page settings-page space-y-6 animate-fade-in">
     <div class="page-header">
       <div>
-        <h1 class="page-title">{{ t('admin.system.title') || '系统设置' }}</h1>
+        <h1 ref="heading" tabindex="-1" class="page-title">{{ t('admin.system.title') || '系统设置' }}</h1>
         <p class="page-description">{{ t(currentSection.descriptionKey) || t('admin.system.description') }}</p>
       </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-2 border-b border-gray-200 pb-2 dark:border-gray-700 sm:flex sm:gap-0 sm:overflow-x-auto sm:pb-0">
-      <router-link
-        v-for="item in systemSettingsNavigationItems"
-        :key="item.path"
-        :to="item.path"
-        class="min-w-0 rounded-lg border px-3 py-2 text-center text-xs font-medium transition-colors sm:shrink-0 sm:border-0 sm:border-b-2 sm:px-4 sm:py-3 sm:text-left sm:text-sm"
-        :class="route.path === item.path
-          ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-400 sm:bg-transparent sm:border-primary-500'
-          : 'border-themed text-themed-muted hover:text-themed sm:border-transparent'"
-      >
-        {{ t(item.labelKey) }}
-      </router-link>
+    <div class="space-y-3">
+      <label class="block max-w-xl text-sm font-medium">
+        {{ t('workspaceUX.find') }}
+        <input v-model="lookup" type="search" class="input mt-1" :placeholder="t('workspaceUX.hints')" @keydown.esc="lookup = ''" />
+      </label>
+      <nav class="flex flex-wrap gap-2" :aria-label="t('admin.system.title')">
+        <RouterLink v-for="item in sectionLinks" :key="item.path" :to="item.path"
+          class="btn text-sm" :class="route.path === item.path ? 'btn-primary' : 'btn-secondary'">
+          {{ t(item.labelKey) }}
+          <span v-if="item.key === 'operations' && !canSetPermissions"> · {{ t('workspaceUX.readOnly') }}</span>
+          <span v-if="item.path === route.path && dirtyCount"> · {{ dirtyCount }}</span>
+        </RouterLink>
+        <span v-if="!sectionLinks.length" role="status">{{ t('workspaceUX.noMatches') }}</span>
+      </nav>
     </div>
-
+    <div v-if="initialized" class="flex flex-wrap items-center gap-3 text-sm text-themed-muted" role="status">
+      <strong>{{ t(currentSection.labelKey) }}</strong>
+      <span>{{ t('workspaceUX.unsaved', { count: dirtyCount }) }}</span>
+      <span v-if="lastSave">{{ t('workspaceUX.saved', { time: new Date(lastSave).toLocaleString() }) }}</span>
+      <span v-if="writes">{{ t('admin.system.saving') }}</span>
+    </div>
+    <p v-if="writeError" role="alert" class="card p-4 text-sm text-rose-600">{{ writeError }}</p>
+    <div v-if="readFailed" role="alert" class="card p-4">
+      {{ t('admin.system.loadFailed') }}
+      <button type="button" class="btn-secondary" @click="loadConfigs">{{ t('common.retry') }}</button>
+    </div>
     <!-- Loading -->
-    <div v-if="loading" class="card p-6 animate-pulse">
+    <div v-else-if="loading" class="card p-6 animate-pulse">
       <div class="h-6 bg-themed-secondary rounded w-1/4 mb-6"></div>
       <div class="space-y-4">
         <div v-for="i in 7" :key="i" class="h-12 bg-themed-secondary rounded"></div>
@@ -927,7 +900,7 @@ async function sendTestEmail() {
             <button
               type="button"
               class="btn-primary text-sm px-4 py-1.5 shrink-0"
-              :disabled="!hasPlatformPermissionChanges || savingPlatformPermissions"
+              :disabled="!canSetPermissions || !hasPlatformPermissionChanges || savingPlatformPermissions"
               @click="savePlatformPermissions"
             >
               {{ savingPlatformPermissions ? t('admin.system.saving') : t('admin.system.save') }}
@@ -937,12 +910,12 @@ async function sendTestEmail() {
           <div class="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div class="space-y-2">
               <label class="block text-sm text-themed-secondary">OTA 更新管理员 UID</label>
-              <input v-model="form.system_update_allowed_admin_ids" type="text" class="input font-mono" placeholder="1,2,3" />
+              <input :disabled="!canSetPermissions" v-model="form.system_update_allowed_admin_ids" type="text" class="input font-mono" placeholder="1,2,3" />
               <p class="text-xs text-themed-muted">控制版本检查后的在线更新、回滚等高风险操作。留空时仅 admin 用户名可操作。</p>
             </div>
             <div class="space-y-2">
               <label class="block text-sm text-themed-secondary">礼品卡管理员 UID</label>
-              <input v-model="form.xpayincus_gift_card_admin_ids" type="text" class="input font-mono" placeholder="1,2,3" />
+              <input :disabled="!canSetPermissions" v-model="form.xpayincus_gift_card_admin_ids" type="text" class="input font-mono" placeholder="1,2,3" />
               <p class="text-xs text-themed-muted">留空时允许所有管理员管理礼品卡，无须设置 2FA。配置后仅允许指定 UID 的管理员操作。</p>
             </div>
           </div>
@@ -2208,5 +2181,13 @@ async function sendTestEmail() {
   .card {
     transition: none;
   }
+}
+</style>
+
+<style scoped>
+.settings-page { max-width: 76rem; margin-inline: 0 auto; }
+.settings-page :deep(p) { max-width: 78ch; overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .settings-page :deep(.card) { padding: 1rem; }
 }
 </style>

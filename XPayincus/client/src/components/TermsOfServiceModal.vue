@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/theme'
 import { parseMarkdown } from '@/utils/markdown'
-import { getLocale } from '@/locales'
 
 const props = defineProps<{
   show: boolean
@@ -13,7 +12,9 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const termsLocale = computed(() => locale.value === 'en' ? 'en' : 'zh-CN')
+let fetchId = 0
 const themeStore = useThemeStore()
 
 const content = ref('')
@@ -21,12 +22,13 @@ const loading = ref(false)
 const error = ref('')
 
 async function loadTerms() {
+  const id = ++fetchId
+  content.value = ''
   loading.value = true
   error.value = ''
   
   try {
-    const locale = getLocale()
-    const lang = locale.startsWith('zh') ? 'zh' : 'en'
+    const lang = termsLocale.value === 'zh-CN' ? 'zh' : 'en'
     const response = await fetch(`/tos/${lang}.md`)
     
     if (!response.ok) {
@@ -34,26 +36,20 @@ async function loadTerms() {
     }
     
     const markdown = await response.text()
-    content.value = parseMarkdown(markdown)
+    if (id === fetchId) content.value = parseMarkdown(markdown)
   } catch (err) {
+    if (id !== fetchId) return
     error.value = t('auth.tos.loadFailed')
     console.error('Failed to load terms:', err)
   } finally {
-    loading.value = false
+    if (id === fetchId) loading.value = false
   }
 }
 
-watch(() => props.show, (newVal) => {
-  if (newVal && !content.value) {
-    loadTerms()
-  }
-})
-
-onMounted(() => {
-  if (props.show) {
-    loadTerms()
-  }
-})
+watch([() => props.show, locale], ([open], _, onCleanup) => {
+  if (open) void loadTerms()
+  onCleanup(() => { fetchId++ })
+}, { immediate: true })
 </script>
 
 <template>
@@ -129,7 +125,11 @@ onMounted(() => {
               v-else 
               :class="themeStore.isDark ? 'dark' : 'light'"
             >
-              <div 
+              <p v-if="locale === 'zh-TW'" role="note" class="mb-4 rounded-lg bg-amber-500/10 p-3 text-sm">
+                {{ t('instanceUX.termsFallback') }}
+              </p>
+              <div
+                :lang="termsLocale"
                 class="markdown-body prose prose-sm max-w-none"
                 v-html="content"
               />

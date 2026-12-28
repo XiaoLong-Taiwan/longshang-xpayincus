@@ -994,6 +994,7 @@ function _getQuotaPercent(used, limit) {
       <div>
         <h1 class="page-title">{{ t('admin.users.title') }}</h1>
         <p class="page-description">{{ t('admin.users.description') }}</p>
+        <RouterLink class="btn-secondary mt-2 inline-flex" to="/admin/operations">{{ t('opsUX.title') }}</RouterLink>
       </div>
       <button class="btn-primary w-full sm:w-auto justify-center" @click="openGenerateModal">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -14,7 +14,31 @@ export function instancePowerStatus(status: string | undefined, t: (key: string)
 /** Fail closed on missing, duplicate or unsolicited rows in a billing preview. */
 export function verifiedPreview<T extends { id: number }>(requested: number[], rows: T[]): boolean {
   const remaining = new Set(requested)
-  return rows.every(row => remaining.delete(row.id)) && remaining.size === 0
+  return remaining.size === requested.length && rows.every(row => remaining.delete(row.id)) && remaining.size === 0
+}
+
+/** Billing routes accept at most 100 unique instance IDs per preview or operation. */
+export function billingGroups(ids: number[]) {
+  const groups: number[][] = []
+  for (let index = 0; index < ids.length; index += 100) groups.push(ids.slice(index, index + 100))
+  return groups
+}
+
+interface BatchResponseRow {
+  id: number
+  success: boolean
+  skipped?: boolean
+  reason?: string
+}
+
+export function billingOutcomes(ids: number[], results: BatchResponseRow[] | undefined) {
+  const verified = Array.isArray(results) && verifiedPreview(ids, results)
+  return ids.map(id => {
+    const row = verified ? results.find(entry => entry.id === id) : undefined
+    const status = !row || typeof row.success !== 'boolean' ? 'unknown'
+      : row.skipped ? 'skipped' : row.success ? 'succeeded' : 'failed'
+    return { id, status, reason: row?.reason } as const
+  })
 }
 
 interface AddressAliases {

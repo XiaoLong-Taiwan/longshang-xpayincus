@@ -124,7 +124,7 @@ onActivated(async () => {
   if (!isOnHostDetailRoute()) return
   const currentId = Number.parseInt(String(route.params.id ?? ''), 10)
   if (!Number.isFinite(currentId) || currentId <= 0) return
-  if (!host.value || (host.value as any).id !== currentId) {
+  if (!loading.value && (!host.value || (host.value as any).id !== currentId)) {
     loading.value = true
     host.value = null
     await loadHost()
@@ -139,7 +139,7 @@ watch(() => route.params.id, async (newId, oldId) => {
   if (newId && newId !== oldId) {
     // 重置所有状态
     loading.value = true
-    activeTab.value = 'info'
+    activeTab.value = resolveTab(route.query.tab)
     host.value = null
     actionLoading.value = ''
     
@@ -160,7 +160,9 @@ watch(() => route.params.id, async (newId, oldId) => {
   }
 })
 
+let hostRequest = 0
 async function loadHost() {
+  const request = ++hostRequest
   const hostId = parseInt(route.params.id as string)
   if (isNaN(hostId) || hostId <= 0) {
     toast.error(t('admin.hosts.invalidId'))
@@ -170,12 +172,14 @@ async function loadHost() {
 
   try {
     const res = await api.hosts.get(hostId)
+    if (request !== hostRequest || !isOnHostDetailRoute()) return
     host.value = (res as any).host || res
   } catch (err: any) {
+    if (request !== hostRequest || !isOnHostDetailRoute()) return
     toast.error(t('admin.hosts.loadFailed') + ': ' + (err?.message || String(err)))
     router.replace(hostsPath())
   } finally {
-    loading.value = false
+    if (request === hostRequest) loading.value = false
   }
 }
 
@@ -319,8 +323,8 @@ async function regenerateInstall() {
     reinstallStatus.value = 'waiting'
     reinstallError.value = ''
     showReinstallModal.value = true
-  } catch (err: any) {
-    toast.error(t('admin.hosts.reinstallFailed') + ': ' + (err?.message || String(err)))
+  } catch {
+    toast.error(t('admin.hosts.reinstallFailed'))
   } finally {
     actionLoading.value = ''
   }
@@ -355,18 +359,37 @@ function closeReinstallModal() {
 
 const tabs = [
   { key: 'info', labelKey: 'admin.hosts.tabInfo', icon: 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
+  { key: 'instances', labelKey: 'admin.hosts.tabInstances', icon: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10' },
   { key: 'monitoringHistory', labelKey: 'admin.hosts.tabMonitoringHistory', icon: 'M12 7v5l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z' },
   { key: 'config', labelKey: 'admin.hosts.tabConfig', icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z' },
   { key: 'images', labelKey: 'admin.hosts.tabImages', icon: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z' },
   { key: 'storage', labelKey: 'admin.hosts.tabStorage', icon: 'M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4' },
   { key: 'publicIpv4', labelKey: 'admin.hosts.tabPublicIpv4', icon: 'M12 11c0 1.657-1.79 3-4 3s-4-1.343-4-3 1.79-3 4-3 4 1.343 4 3zm0 0c0-1.657 1.79-3 4-3s4 1.343 4 3-1.79 3-4 3-4-1.343-4-3zm-4 3v4m8-4v4M8 6V3m8 3V3' },
   { key: 'redeemCodes', labelKey: 'redeemCodes.title', icon: 'M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z' },
-  { key: 'instances', labelKey: 'admin.hosts.tabInstances', icon: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10' },
   ...(isAdmin.value ? [{ key: 'ports', labelKey: 'admin.hosts.portMappings', icon: 'M8 7h8m-8 5h8m-8 5h8M5 4h14v16H5z' }] : []),
   { key: 'ops', labelKey: 'admin.hosts.tabOps', icon: 'M5 13l4 4L19 7M12 6v6l4 2' },
   { key: 'create', labelKey: 'admin.hosts.tabCreate', icon: 'M12 4v16m8-8H4' }
 ]
-const visibleTabs = computed(() => tabs.filter(tab => tab.key !== 'monitoringHistory' || isAdminHostDetail.value))
+const visibleTabs = computed(() => tabs.filter(tab =>
+  (tab.key !== 'monitoringHistory' || isAdminHostDetail.value) && (tab.key !== 'ports' || isAdmin.value)))
+function resolveTab(value: unknown): TabType {
+  return visibleTabs.value.some(tab => tab.key === value) ? value as TabType : 'info'
+}
+function selectTab(event: Event) {
+  const menu = event.target as HTMLSelectElement
+  const next = menu.value
+  // The unsaved-changes guard can cancel navigation. Keep the current item until it succeeds.
+  menu.value = activeTab.value
+  showTab(next)
+}
+function showTab(key: string) {
+  void router.push({ query: { ...route.query, tab: key === 'info' ? undefined : key } })
+}
+watch([() => route.query.tab, visibleTabs], ([tab]) => {
+  if (!isOnHostDetailRoute()) return
+  activeTab.value = resolveTab(tab)
+  if (tab && activeTab.value !== tab) void router.replace({ query: { ...route.query, tab: undefined } })
+}, { immediate: true })
 </script>
 
 <template>
@@ -467,8 +490,17 @@ const visibleTabs = computed(() => tabs.filter(tab => tab.key !== 'monitoringHis
       </div>
 
       <!-- Tab Navigation -->
-      <div class="border-b border-themed">
-        <div class="flex gap-1 overflow-x-auto scrollbar-hide scroll-smooth -mb-px">
+      <div class="space-y-2 border-b border-themed">
+        <div class="flex flex-wrap items-center gap-2 pb-2">
+          <label class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm xl:hidden">
+            {{ t('opsUX.sections') }}
+            <select class="input min-w-0 flex-1" :value="activeTab" @change="selectTab">
+              <option v-for="tab in visibleTabs" :key="tab.key" :value="tab.key">{{ t(tab.labelKey) }}</option>
+            </select>
+          </label>
+          <RouterLink v-if="isAdminHostDetail" class="btn btn-secondary text-sm" :to="{ name: 'admin-tasks', query: { hostId: host.id } }">{{ t('taskCenter.agent') }}</RouterLink>
+        </div>
+        <div class="hidden flex-wrap gap-1 xl:flex">
           <button
             v-for="tab in visibleTabs"
             :key="tab.key"
@@ -478,7 +510,8 @@ const visibleTabs = computed(() => tabs.filter(tab => tab.key !== 'monitoringHis
                 ? 'text-themed font-semibold border-primary-500'
                 : 'text-themed-muted font-medium border-transparent hover:text-themed hover:bg-themed-hover'
             ]"
-            @click="activeTab = tab.key as TabType"
+            :aria-pressed="activeTab === tab.key"
+            @click="showTab(tab.key)"
           >
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" :d="tab.icon" />
@@ -514,8 +547,8 @@ const visibleTabs = computed(() => tabs.filter(tab => tab.key !== 'monitoringHis
             <div class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('admin.hosts.batchExtend') }}</h3>
-                <button class="text-themed-muted hover:text-themed" @click="showExtendModal = false">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showExtendModal = false">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -564,8 +597,8 @@ const visibleTabs = computed(() => tabs.filter(tab => tab.key !== 'monitoringHis
             <div class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title text-error">{{ t('admin.hosts.deleteHost') }}</h3>
-                <button class="text-themed-muted hover:text-themed" @click="showDeleteModal = false">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showDeleteModal = false">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -611,8 +644,8 @@ const visibleTabs = computed(() => tabs.filter(tab => tab.key !== 'monitoringHis
             <div class="modal-content" style="max-width: 72rem; width: 95%;">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('admin.hosts.reinstallScript') }}</h3>
-                <button class="text-themed-muted hover:text-themed" @click="closeReinstallModal">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="closeReinstallModal">
+                  <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -625,7 +658,7 @@ const visibleTabs = computed(() => tabs.filter(tab => tab.key !== 'monitoringHis
                     <span class="text-sm font-medium text-themed">{{ t('admin.hosts.step1RunScript') }}</span>
                   </div>
                   <p class="text-xs text-themed-muted ml-8">{{ t('admin.hosts.runOnHost') }}</p>
-                  <HostInstallFields v-if="installDetails" :details="installDetails" class="ml-8 mb-4" />
+                  <HostInstallFields v-if="installDetails" :details="installDetails" :host-id="host?.id" :host-name="host?.name" class="ml-8 mb-4" />
                 </div>
 
                 <!-- 步骤 2: 验证并连接 -->

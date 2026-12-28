@@ -1,4 +1,5 @@
-import { onUnmounted, toValue, watchEffect, type MaybeRefOrGetter } from 'vue'
+import { toValue, watchEffect, type MaybeRefOrGetter } from 'vue'
+import { useRoute } from 'vue-router'
 import { useConfigStore } from '@/stores/config'
 
 interface SeoOptions {
@@ -10,20 +11,6 @@ interface SeoOptions {
   ogType?: string
   image?: string
 }
-
-const defaultTitle = typeof document !== 'undefined' ? document.title : 'Incudal'
-const defaultDescription = typeof document !== 'undefined'
-  ? (document.querySelector('meta[name="description"]') as HTMLMetaElement | null)?.content || ''
-  : ''
-const defaultKeywords = typeof document !== 'undefined'
-  ? (document.querySelector('meta[name="keywords"]') as HTMLMetaElement | null)?.content || ''
-  : ''
-const defaultRobots = typeof document !== 'undefined'
-  ? (document.querySelector('meta[name="robots"]') as HTMLMetaElement | null)?.content || 'index,follow'
-  : 'index,follow'
-const defaultCanonical = typeof document !== 'undefined'
-  ? (document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null)?.href || ''
-  : ''
 
 function toAbsoluteUrl(url: string): string {
   if (typeof window === 'undefined') {
@@ -65,16 +52,16 @@ function upsertCanonical(href: string): void {
   element.href = href
 }
 
-function applySeo(options: SeoOptions): void {
+export function applyPublicSeo(options: SeoOptions): void {
   const configStore = useConfigStore()
   const brandName = configStore.brandName?.trim() || 'Incudal'
   const image = toAbsoluteUrl(options.image || configStore.brandLogoUrl?.trim() || '/incudal_logo.webp')
-  const canonical = options.canonical || window.location.href
-  const robots = options.robots || defaultRobots
+  const canonical = options.canonical || toAbsoluteUrl(window.location.pathname)
+  const robots = options.robots || 'index,follow'
 
   document.title = options.title
   upsertMetaByName('description', options.description)
-  upsertMetaByName('keywords', options.keywords || defaultKeywords)
+  upsertMetaByName('keywords', options.keywords || '')
   upsertMetaByName('robots', robots)
 
   upsertMetaByProperty('og:site_name', brandName)
@@ -92,45 +79,18 @@ function applySeo(options: SeoOptions): void {
   upsertCanonical(canonical)
 }
 
-function restoreDefaults(): void {
-  if (typeof document === 'undefined') {
-    return
-  }
-
-  const configStore = useConfigStore()
-  const brandName = configStore.brandName?.trim() || 'Incudal'
-  const brandSubtitle = configStore.brandSubtitle?.trim() || '基于 Incus 的低价 NAT VPS'
-  const brandLogoUrl = toAbsoluteUrl(configStore.brandLogoUrl?.trim() || '/incudal_logo.webp')
-  const title = defaultTitle.replace(/Incudal/g, brandName)
-  const description = defaultDescription || brandSubtitle
-
+export function applyPrivateSeo(title: string): void {
   document.title = title
-  upsertMetaByName('description', description)
-  upsertMetaByName('keywords', defaultKeywords)
-  upsertMetaByName('robots', defaultRobots)
-  upsertMetaByProperty('og:site_name', brandName)
-  upsertMetaByProperty('og:type', 'website')
-  upsertMetaByProperty('og:title', title)
-  upsertMetaByProperty('og:description', description)
-  upsertMetaByProperty('og:url', window.location.href)
-  upsertMetaByProperty('og:image', brandLogoUrl)
-  upsertMetaByName('twitter:card', 'summary_large_image')
-  upsertMetaByName('twitter:title', title)
-  upsertMetaByName('twitter:description', description)
-  upsertMetaByName('twitter:image', brandLogoUrl)
-  upsertCanonical(defaultCanonical || window.location.href)
+  upsertMetaByName('robots', 'noindex,nofollow')
+  document.head.querySelectorAll(
+    'meta[property^="og:"], meta[name^="twitter:"], meta[name="description"], meta[name="keywords"], link[rel="canonical"]'
+  ).forEach(element => element.remove())
 }
 
 export function usePageSeo(options: MaybeRefOrGetter<SeoOptions>): void {
+  const route = useRoute()
+  const page = route.name
   watchEffect(() => {
-    if (typeof window === 'undefined') {
-      return
-    }
-
-    applySeo(toValue(options))
-  })
-
-  onUnmounted(() => {
-    restoreDefaults()
+    if (typeof window !== 'undefined' && page === route.name) applyPublicSeo(toValue(options))
   })
 }

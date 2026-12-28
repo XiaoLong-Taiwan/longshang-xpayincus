@@ -71,6 +71,11 @@ const releaseHint = computed(() => {
     default: return ''
   }
 })
+const failedUpdate = computed(() => {
+  if (busy.value || tasksError.value || tasksLoading.value || taskPage.value !== 1) return null
+  const latestTask = history.value?.tasks[0]
+  return latestTask?.status === 'failed' ? latestTask : null
+})
 const canInstall = computed(() => hostReady.value && check.value?.repositoryAvailable === true &&
   check.value.releaseStatus === 'newer' && check.value.updateAvailable)
 
@@ -273,9 +278,21 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <section v-if="failedUpdate" class="card space-y-2 p-5 text-sm">
+      <p>{{ t('opsUX.updateFailed') }}</p>
+      <a href="#update-history" class="underline" @click="selectTask(failedUpdate?.id ?? null)">{{ t('panelUpdate.history') }}</a>
+    </section>
+    <section v-else-if="!busy && !tasksError && !tasksLoading && history && releaseState === 'newer' && canManage && (compose || canInstall)" class="card space-y-3 p-5 text-sm">
+      <h2 class="font-semibold text-themed">{{ t('opsUX.updateSteps') }}</h2>
+      <ol class="list-decimal space-y-2 pl-5 text-themed-secondary">
+        <li>{{ t('opsUX.updateBackup') }} <RouterLink class="underline" :to="{ name: 'admin-panel-backups' }">{{ t('panelBackup.title') }}</RouterLink></li>
+        <li>{{ t(compose ? 'opsUX.updateCompose' : 'opsUX.updateNative') }}</li>
+        <li>{{ t('opsUX.updateVerify') }}</li>
+      </ol>
+    </section>
     <section v-if="compose" class="card flex flex-col gap-3 p-5 text-sm">
-      <p>{{ t('panelUpdate.compose') }}</p>
-      <div class="flex flex-wrap items-center gap-3">
+      <p>{{ t('opsUX.composeMode') }}</p>
+      <div v-if="!busy && canManage && releaseState === 'newer' && !tasksError && !tasksLoading && !failedUpdate" class="flex flex-wrap items-center gap-3">
         <code class="break-all rounded-lg bg-themed-secondary px-3 py-2">{{ command }}</code>
         <button class="btn btn-secondary btn-sm" @click="copyCommand">{{ t('common.copy') }}</button>
       </div>
@@ -370,7 +387,7 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <section class="grid gap-4 xl:grid-cols-[minmax(300px,440px)_minmax(0,1fr)]">
+    <section id="update-history" class="grid gap-4 xl:grid-cols-[minmax(300px,440px)_minmax(0,1fr)]">
       <div class="card min-w-0 overflow-hidden" :aria-busy="tasksLoading">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-themed px-5 py-4">
           <h2 class="text-lg font-semibold text-themed">{{ t('panelUpdate.history') }}</h2>
