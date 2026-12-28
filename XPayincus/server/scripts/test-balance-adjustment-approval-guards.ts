@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { en, zhCN, zhTW } from '../../client/src/locales/adminOrders.js'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
@@ -69,10 +70,18 @@ assert.ok(adminApi.includes('getBalanceAdjustmentRequests'), 'admin api must exp
 assert.ok(adminApi.includes('approveBalanceAdjustmentRequest'), 'admin api must expose approval execute')
 assert.ok(adminApi.includes('rejectBalanceAdjustmentRequest'), 'admin api must expose approval reject')
 
-assert.ok(adminOrdersView.includes('调账审批'), 'admin order center must render approval task list')
+assert.ok(adminOrdersView.includes("t('adminOrders.approvals')") && zhCN.approvals === '调账审批', 'admin order center must render approval task list')
 assert.ok(adminOrdersView.includes('requestPageSize = 7'), 'approval task list must be capped to seven rows per page')
-assert.ok(adminOrdersView.includes('提交调账审批'), 'order detail must submit approval request')
-assert.ok(adminOrdersView.includes('通过并执行'), 'approval list must expose execute action')
+assert.ok(adminOrdersView.includes("t('adminOrders.submitAdjustment')") && zhCN.submitAdjustment === '提交调账审批', 'order detail must submit approval request')
+assert.ok(adminOrdersView.includes("t('adminOrders.approve')") && zhCN.approve === '通过并执行', 'approval list must expose execute action')
 assert.ok(!adminOrdersView.includes('api.admin.adjustUserBalance'), 'order center must not directly mutate balance')
 
+assert.ok(
+  adminOrdersView.includes("request.requestType === 'refund' && request.sourceType === 'recharge'") &&
+    adminOrdersView.includes('-Math.abs(request.amount)') &&
+    adminOrdersView.match(/formatMoney\(balanceChange\(request\)\)/g)?.length === 2 &&
+    adminOrdersView.includes("t('adminOrders.rechargeAdjustHint')") &&
+    en.rechargeAdjustHint.includes('reduce the balance') && zhTW.rechargeAdjustHint.includes('扣減帳戶餘額'),
+  'both approval layouts and the form must explain the debit for recharge refunds'
+)
 console.log('balance adjustment approval guards passed')

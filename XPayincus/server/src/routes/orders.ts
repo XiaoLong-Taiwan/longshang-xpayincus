@@ -402,8 +402,9 @@ async function listAdminOrders(options: {
   createdTo?: Date
 }) {
   const take = options.page * options.pageSize
-  const includeRecharge = !options.type || options.type === 'recharge'
-  const includeBilling = !options.type || options.type === 'instance_billing'
+  const includeRecharge = (!options.type || options.type === 'recharge') && !options.billingType
+  const includeBilling = (!options.type || options.type === 'instance_billing')
+    && (!options.status || options.status === 'completed' || options.status === 'refunded')
   const createdAt = buildCreatedAtWhere(options.createdFrom, options.createdTo)
   const billingOrderId = parseBillingOrderKeyword(options.keyword)
   const keywordUserIds = options.keyword && options.includeUser
@@ -433,7 +434,8 @@ async function listAdminOrders(options: {
   }
   const billingWhere: Prisma.InstanceBillingRecordWhereInput = {
     userId: options.userId,
-    type: options.billingType,
+    type: options.billingType ?? (options.status === 'refunded' ? 'refund'
+      : options.status === 'completed' ? { not: 'refund' } : undefined),
     createdAt,
     ...(options.keyword ? {
       OR: [
@@ -459,7 +461,7 @@ async function listAdminOrders(options: {
     includeRecharge
       ? prisma.rechargeRecord.findMany({
           where: rechargeWhere,
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take,
           include: {
             provider: { select: { id: true, name: true, type: true } },
@@ -470,7 +472,7 @@ async function listAdminOrders(options: {
     includeBilling
       ? prisma.instanceBillingRecord.findMany({
           where: billingWhere,
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take,
           include: {
             instance: {

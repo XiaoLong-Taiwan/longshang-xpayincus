@@ -1,3 +1,5 @@
+import { zhTW as adminOrders } from './adminOrders'
+import { zhTW as reconciliation } from './reconciliation'
 import { zhTW as cardCenter } from './cardCenter'
 import { zhTW as orderCenter } from './orderCenter'
 // 繁體中文（台灣）語言檔案
@@ -7,6 +9,8 @@ import en from './en'
 const zhTW = {
     orderCenter,
     cardCenter,
+    reconciliation,
+    adminOrders,
     listControls: { pagination: '分頁', total: '共 {count} 筆' },
     operations: {
         provisioningRetry: '重試交付', retrying: '正在重試…', retrySuccess: '交付重試已排入佇列。', requestId: '請求 ID', provisioningRetryConfirm: '已核實實例與遠端資源歸屬，確定繼續此交付任務？已完成的建機與帳務不會重新執行。',

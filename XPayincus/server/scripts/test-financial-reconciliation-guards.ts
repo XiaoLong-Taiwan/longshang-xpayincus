@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
+import { en, zhCN, zhTW } from '../../client/src/locales/reconciliation.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -66,10 +70,109 @@ assert.ok(adminApi.includes("responseType: 'blob'"), 'CSV download must use auth
 assert.ok(!userApi.includes('reconciliation'), 'user API must not expose financial reconciliation')
 
 assert.ok(billingView.includes("'reconciliation'"), 'admin billing UI must include reconciliation tab')
-assert.ok(billingView.includes('日对账工作台'), 'admin UI must render reconciliation workspace')
+assert.ok(billingView.includes("t('reconciliation.title')") && zhCN.title === '日对账工作台', 'admin UI must render a localized workspace')
 assert.ok(billingView.includes('runFinancialReconciliation'), 'admin UI must run reconciliation')
 assert.ok(billingView.includes('saveReconciliationItem'), 'admin UI must handle difference status')
 assert.ok(billingView.includes('exportFinancialReconciliation'), 'admin UI must expose CSV export')
-assert.ok(billingView.includes('导出内容已脱敏'), 'admin UI must state export redaction boundary')
+assert.ok(billingView.includes("t('reconciliation.redaction')") && zhCN.redaction.includes('导出内容已脱敏'), 'admin UI must state export redaction boundary')
+assert.ok(billingView.includes('v-else-if="reconciliationError"') && billingView.includes("t('common.retry')"))
+assert.ok(billingView.includes('v-for="item in reconciliationItems"') && billingView.includes(':total="reconciliation.items.length"'))
+for (const messages of [en, zhCN, zhTW]) {
+  for (const category of ['statuses', 'summary', 'types', 'sources', 'exports'] as const) {
+    assert.deepEqual(Object.keys(messages[category]).sort(), Object.keys(zhCN[category]).sort())
+    assert.ok(Object.values(messages[category]).every(Boolean))
+  }
+  assert.ok(messages.redaction && messages.loadFailed && messages.runFailed && messages.saveFailed)
+}
+
+// Run the real reactive handlers against controllable requests, including a slow response for an old date.
+const requireClient = createRequire(new URL('../../client/package.json', import.meta.url))
+const { ref, computed } = requireClient('vue')
+const state = billingView.slice(billingView.indexOf('const reconciliationDate ='), billingView.indexOf('// 操作弹窗'))
+const handlers = billingView.slice(billingView.indexOf('function reconciliationItemChanged('), billingView.indexOf('async function syncRechargeRecord('))
+const fixture = ts.transpile(state + '\n' + handlers + `
+  ;({ load: loadFinancialReconciliation, run: runFinancialReconciliation, save: saveReconciliationItem,
+      download: exportFinancialReconciliation, data: reconciliation, date: reconciliationDate,
+      loading: reconciliationLoading, error: reconciliationError, drafts: reconciliationDrafts,
+      page: reconciliationPage, visible: reconciliationItems })
+`, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None })
+const reads: Array<{ date?: string; resolve: (data: unknown) => void; reject: () => void }> = []
+const downloads: string[] = []
+const notices: string[] = []
+let writes = 0
+let runs = 0
+let failSave = false
+const runFor = (date: string) => ({
+  date, status: 'discrepancy',
+  items: Array.from({ length: 12 }, (_, i) => ({ id: i + 1, note: null, status: 'discrepancy' }))
+})
+const admin = {
+  getFinancialReconciliation: ({ date }: { date?: string }) => new Promise((resolve, reject) => reads.push({ date, resolve, reject })),
+  runFinancialReconciliation: async (date: string) => { runs++; return { run: runFor(date) } },
+  updateFinancialReconciliationItem: async (id: number, item: object) => {
+    writes++
+    if (failSave) throw new Error('private diagnostic')
+    return { item: { id, ...item }, runStatus: 'discrepancy' }
+  },
+  exportFinancialReconciliationCsv: async () => new Blob()
+}
+const ui = runInNewContext(fixture, {
+  ref, computed, api: { admin }, t: (key: string) => key,
+  toast: { error: (key: string) => notices.push(key), success: (key: string) => notices.push(key) },
+  URL, document: { body: { appendChild() {} }, createElement: () => ({
+    download: '', click() { downloads.push(this.download) }, remove() {}
+  }) }
+})
+const day = '2026-12-01'
+const initial = ui.load()
+assert.equal(reads[0].date, undefined, 'the server selects the default business date')
+reads[0].resolve({ date: day, run: runFor(day) })
+await initial
+assert.equal(ui.date.value, day)
+assert.equal(ui.visible.value.length, 10)
+ui.page.value = 2
+assert.equal(ui.visible.value.length, 2)
+ui.drafts.value[1].status = 'confirmed'
+ui.drafts.value[2].note = 'unsubmitted'
+const save = ui.save(ui.data.value.items[0])
+const duplicateSave = ui.save(ui.data.value.items[0])
+const changeDuringSave = ui.load('2026-12-03')
+assert.equal(reads.length, 1)
+await Promise.all([save, duplicateSave, changeDuringSave])
+assert.equal(writes, 1, 'reject duplicate saves')
+assert.equal(ui.date.value, day, 'do not change the date during a mutation')
+assert.equal(ui.data.value.items[0].status, 'confirmed')
+assert.equal(ui.drafts.value[2].note, 'unsubmitted', 'saving one row must preserve all other drafts')
+failSave = true
+await ui.save(ui.data.value.items[1])
+assert.equal(ui.drafts.value[2].note, 'unsubmitted')
+assert.equal(notices.at(-1), 'reconciliation.saveFailed')
+await Promise.all([ui.run(), ui.run()])
+assert.equal(runs, 1)
+assert.equal(ui.drafts.value[2].note, 'unsubmitted')
+await Promise.all([ui.download('orders'), ui.download('orders')])
+assert.deepEqual(downloads, [`xpayincus-reconciliation-${day}-orders.csv`])
+
+const slow = ui.load('2026-12-02')
+assert.equal(ui.data.value, null)
+const latest = ui.load('2026-12-03')
+await ui.load('2026-12-03')
+assert.equal(reads.length, 3)
+reads[2].reject()
+await latest
+reads[1].resolve({ date: reads[1].date, run: runFor(reads[1].date!) })
+await slow
+assert.equal(ui.data.value, null, 'an old response cannot replace a failed query for a different date')
+assert.equal(ui.error.value, 'loadFailed')
+assert.equal(ui.loading.value, false)
+const retry = ui.load()
+assert.equal(reads[3].date, '2026-12-03')
+reads[3].resolve({ date: reads[3].date, run: null })
+await retry
+assert.equal(ui.error.value, null, 'a completed empty query is distinct from a failure')
+await ui.load('')
+await ui.run()
+assert.equal(reads.length, 4)
+assert.equal(runs, 1, 'an empty date must not submit the default business date')
 
 console.log('financial reconciliation guards passed')

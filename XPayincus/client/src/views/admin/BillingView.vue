@@ -4,12 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api, {
   type FinancialReconciliationItem,
-  type FinancialReconciliationItemType,
   type FinancialReconciliationRun,
   type FinancialReconciliationStatus
 } from '@/api/admin'
 import { useToast } from '@/stores/toast'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import ListPagination from '@/components/ListPagination.vue'
+import { formatDate as formatReviewDate, formatMoney as formatReviewMoney } from '@/utils/formatters'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import BillingOverviewIcon from '@/components/admin/BillingOverviewIcon.vue'
@@ -62,7 +63,7 @@ interface BatchPriceUpdatePreview {
 const router = useRouter()
 const route = useRoute()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toast = useToast()
 
 // Tab 切换
@@ -187,14 +188,28 @@ const rechargeRecordsTotal = ref(0)
 const rechargeRecordsFilter = ref('')
 const syncingRecordId = ref<number | null>(null)
 
-const reconciliationDate = ref(new Date().toISOString().slice(0, 10))
+// The API supplies the initial business date, including when UTC is still on yesterday.
+const reconciliationDate = ref<string>()
 const reconciliation = ref<FinancialReconciliationRun | null>(null)
 const reconciliationLoading = ref(false)
 const reconciliationRunning = ref(false)
 const reconciliationSavingId = ref<number | null>(null)
 const reconciliationExporting = ref<string | null>(null)
-const reconciliationNotes = ref<Record<number, string>>({})
-const reconciliationStatusDrafts = ref<Record<number, FinancialReconciliationStatus>>({})
+const reconciliationError = ref<'loadFailed' | 'runFailed' | null>(null)
+const reconciliationLocked = computed(() =>
+  reconciliationRunning.value || reconciliationSavingId.value !== null || reconciliationExporting.value !== null
+)
+const reconciliationBusy = computed(() => reconciliationLoading.value || reconciliationLocked.value)
+const reconciliationDrafts = ref<Record<number, { note: string; status: FinancialReconciliationStatus }>>({})
+const reconciliationSummaryKeys = ['recharge', 'balanceLogs', 'instanceBilling', 'approvedAdjustments', 'hostingIncome'] as const
+const reconciliationExports = ['orders', 'balance_logs', 'hosting_income', 'adjustments'] as const
+const reconciliationPage = ref(1)
+const reconciliationPageSize = 10
+const reconciliationItems = computed(() => {
+  const first = (reconciliationPage.value - 1) * reconciliationPageSize
+  return reconciliation.value?.items.slice(first, first + reconciliationPageSize) ?? []
+})
+let reconciliationRequest = 0
 
 // 操作弹窗
 const showActionModal = ref(false)
@@ -539,7 +554,7 @@ function loadTabData(tab: BillingTab) {
   if (tab === 'rechargeRecords' && rechargeRecords.value.length === 0) {
     loadRechargeRecords()
   }
-  if (tab === 'reconciliation' && !reconciliation.value) {
+  if (tab === 'reconciliation' && (!reconciliation.value || reconciliationError.value)) {
     loadFinancialReconciliation()
   }
 }
@@ -619,82 +634,117 @@ async function loadRechargeRecords() {
   }
 }
 
-async function loadFinancialReconciliation() {
+function reconciliationItemChanged(item: FinancialReconciliationItem): boolean {
+  const draft = reconciliationDrafts.value[item.id]
+  return !!draft && (draft.status !== item.status || draft.note.trim() !== (item.note ?? ''))
+}
+
+function setReconciliationRun(run: FinancialReconciliationRun | null) {
+  // Item IDs are unique across business dates. Keep only unsaved edits between loads.
+  for (const item of reconciliation.value?.items ?? []) {
+    if (!reconciliationItemChanged(item)) delete reconciliationDrafts.value[item.id]
+  }
+  for (const item of run?.items ?? []) {
+    reconciliationDrafts.value[item.id] ??= { note: item.note ?? '', status: item.status }
+  }
+  reconciliation.value = run
+  reconciliationPage.value = 1
+}
+
+async function loadFinancialReconciliation(date = reconciliationDate.value) {
+  if (reconciliationLocked.value || (reconciliationLoading.value && date === reconciliationDate.value)) return
+  const request = ++reconciliationRequest
+  reconciliationError.value = null
+  if (date !== reconciliationDate.value) {
+    setReconciliationRun(null)
+    reconciliationDate.value = date
+  }
+  if (date === '') {
+    reconciliationLoading.value = false
+    return
+  }
   reconciliationLoading.value = true
   try {
-    const res = await api.admin.getFinancialReconciliation({ date: reconciliationDate.value })
-    reconciliation.value = res.run
-    syncReconciliationDrafts()
-  } catch (err: any) {
-    toast.error('加载财务对账失败: ' + err.message)
+    const res = await api.admin.getFinancialReconciliation({ date })
+    if (request !== reconciliationRequest) return
+    if (!res.date || (date && res.date !== date) || (res.run && res.run.date !== res.date)) {
+      reconciliationError.value = 'loadFailed'
+      return
+    }
+    reconciliationDate.value = res.date
+    setReconciliationRun(res.run)
+  } catch {
+    if (request === reconciliationRequest) reconciliationError.value = 'loadFailed'
   } finally {
-    reconciliationLoading.value = false
+    if (request === reconciliationRequest) reconciliationLoading.value = false
   }
 }
 
 async function runFinancialReconciliation() {
-  if (reconciliationRunning.value) return
+  const date = reconciliationDate.value
+  if (!date || reconciliationBusy.value || reconciliationError.value) return
   reconciliationRunning.value = true
   try {
-    const res = await api.admin.runFinancialReconciliation(reconciliationDate.value)
-    reconciliation.value = res.run
-    syncReconciliationDrafts()
-    toast.success('财务对账已完成')
-  } catch (err: any) {
-    toast.error('运行财务对账失败: ' + err.message)
+    const res = await api.admin.runFinancialReconciliation(date)
+    if (res.run.date !== date) {
+      reconciliationError.value = 'runFailed'
+      return
+    }
+    setReconciliationRun(res.run)
+    toast.success(t('reconciliation.completed'))
+  } catch {
+    reconciliationError.value = 'runFailed'
   } finally {
     reconciliationRunning.value = false
   }
 }
 
-function syncReconciliationDrafts() {
-  const notes: Record<number, string> = {}
-  const statuses: Record<number, FinancialReconciliationStatus> = {}
-  for (const item of reconciliation.value?.items || []) {
-    notes[item.id] = item.note || ''
-    statuses[item.id] = item.status
-  }
-  reconciliationNotes.value = notes
-  reconciliationStatusDrafts.value = statuses
-}
-
 async function saveReconciliationItem(item: FinancialReconciliationItem) {
-  if (reconciliationSavingId.value) return
+  const run = reconciliation.value
+  if (!run || run.date !== reconciliationDate.value || reconciliationBusy.value || reconciliationError.value) return
+  const index = run.items.findIndex(current => current.id === item.id)
+  if (index < 0 || !reconciliationItemChanged(item)) return
+  const draft = reconciliationDrafts.value[item.id]
   reconciliationSavingId.value = item.id
   try {
     const res = await api.admin.updateFinancialReconciliationItem(item.id, {
-      status: reconciliationStatusDrafts.value[item.id] || item.status,
-      note: reconciliationNotes.value[item.id] || null
+      status: draft.status,
+      note: draft.note.trim() || null
     })
-    if (reconciliation.value) {
-      reconciliation.value.status = res.runStatus
-      const index = reconciliation.value.items.findIndex(current => current.id === item.id)
-      if (index >= 0) reconciliation.value.items[index] = res.item
+    if (res.item.id !== item.id) {
+      toast.error(t('reconciliation.saveFailed'))
+      return
     }
-    syncReconciliationDrafts()
-    toast.success('差异项已更新')
-  } catch (err: any) {
-    toast.error('更新差异项失败: ' + err.message)
+    run.status = res.runStatus
+    run.items[index] = res.item
+    reconciliationDrafts.value[item.id] = { note: res.item.note ?? '', status: res.item.status }
+    toast.success(t('reconciliation.saved'))
+  } catch {
+    toast.error(t('reconciliation.saveFailed'))
   } finally {
     reconciliationSavingId.value = null
   }
 }
 
-async function exportFinancialReconciliation(type: 'orders' | 'balance_logs' | 'hosting_income' | 'adjustments') {
-  if (reconciliationExporting.value) return
+async function exportFinancialReconciliation(type: typeof reconciliationExports[number]) {
+  const date = reconciliationDate.value
+  if (!date || reconciliation.value?.date !== date || reconciliationBusy.value || reconciliationError.value) return
   reconciliationExporting.value = type
   try {
-    const blob = await api.admin.exportFinancialReconciliationCsv(reconciliationDate.value, type)
-    const url = URL.createObjectURL(blob)
+    const blob = await api.admin.exportFinancialReconciliationCsv(date, type)
     const link = document.createElement('a')
-    link.href = url
-    link.download = `xpayincus-reconciliation-${reconciliationDate.value}-${type}.csv`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    URL.revokeObjectURL(url)
-  } catch (err: any) {
-    toast.error('导出失败: ' + err.message)
+    const url = URL.createObjectURL(blob)
+    try {
+      link.href = url
+      link.download = `xpayincus-reconciliation-${date}-${type}.csv`
+      document.body.appendChild(link)
+      link.click()
+    } finally {
+      link.remove()
+      URL.revokeObjectURL(url)
+    }
+  } catch {
+    toast.error(t('reconciliation.exportFailed'))
   } finally {
     reconciliationExporting.value = null
   }
@@ -1111,16 +1161,6 @@ function formatSignedPercent(value: number | null): string {
   return `${value > 0 ? '+' : ''}${rounded}%`
 }
 
-function getReconciliationStatusLabel(status: FinancialReconciliationStatus): string {
-  const labels: Record<FinancialReconciliationStatus, string> = {
-    normal: '正常',
-    discrepancy: '差异',
-    confirmed: '已确认',
-    ignored: '已忽略'
-  }
-  return labels[status] || status
-}
-
 function getReconciliationStatusBadge(status: FinancialReconciliationStatus): string {
   const map: Record<FinancialReconciliationStatus, string> = {
     normal: 'badge-success',
@@ -1129,34 +1169,6 @@ function getReconciliationStatusBadge(status: FinancialReconciliationStatus): st
     ignored: 'badge-ghost'
   }
   return map[status] || ''
-}
-
-function getReconciliationItemTypeLabel(type: FinancialReconciliationItemType): string {
-  const labels: Record<FinancialReconciliationItemType, string> = {
-    recharge_missing_balance_log: '成功充值未入账',
-    orphan_balance_log: '流水缺少来源',
-    delivered_instance_missing_billing: '交付缺少扣费',
-    approved_adjustment_missing_balance_log: '审批缺少流水'
-  }
-  return labels[type] || type
-}
-
-function getReconciliationExportLabel(type: string): string {
-  const labels: Record<string, string> = {
-    orders: '订单',
-    balance_logs: '余额流水',
-    hosting_income: '托管收益',
-    adjustments: '调账审批'
-  }
-  return labels[type] || type
-}
-
-function getSummaryMoney(key: 'recharge' | 'balanceLogs' | 'instanceBilling' | 'approvedAdjustments' | 'hostingIncome'): number {
-  return Number(reconciliation.value?.summary?.[key]?.amount || 0)
-}
-
-function getSummaryCount(key: 'recharge' | 'balanceLogs' | 'instanceBilling' | 'approvedAdjustments' | 'hostingIncome'): number {
-  return Number(reconciliation.value?.summary?.[key]?.count || 0)
 }
 
 function calculateRatio(part: number, total: number): number {
@@ -2429,84 +2441,87 @@ function copyToClipboard(text: string) {
       <div class="card p-5">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h2 class="text-base font-semibold text-themed">日对账工作台</h2>
-            <p class="mt-1 text-sm text-themed-muted">按业务日汇总充值、余额流水、实例扣费、退款审批和托管收益。</p>
+            <h2 class="text-base font-semibold text-themed">{{ t('reconciliation.title') }}</h2>
+            <p class="mt-1 text-sm text-themed-muted">{{ t('reconciliation.description') }}</p>
           </div>
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <label class="block">
-              <span class="label">对账日期</span>
+          <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+            <label class="block min-w-0">
+              <span class="label">{{ t('reconciliation.date') }}</span>
               <input
-                v-model="reconciliationDate"
+                :value="reconciliationDate"
                 type="date"
-                class="input min-w-[180px]"
-                @change="loadFinancialReconciliation"
+                required
+                class="input min-w-0 w-full"
+                :disabled="reconciliationLocked"
+                @input="loadFinancialReconciliation(($event.target as HTMLInputElement).value)"
               />
             </label>
-            <button class="btn btn-ghost" :disabled="reconciliationLoading" @click="loadFinancialReconciliation">
-              刷新
+            <button class="btn btn-ghost" :disabled="reconciliationBusy || reconciliationDate === ''" @click="loadFinancialReconciliation()">
+              {{ t('common.refresh') }}
             </button>
-            <button class="btn btn-primary" :disabled="reconciliationRunning" @click="runFinancialReconciliation">
-              {{ reconciliationRunning ? '对账中...' : '运行对账' }}
+            <button class="btn btn-primary" :disabled="reconciliationBusy || !reconciliationDate || !!reconciliationError" @click="runFinancialReconciliation">
+              {{ reconciliationRunning ? t('reconciliation.running') : t('reconciliation.run') }}
             </button>
           </div>
         </div>
       </div>
 
-      <div v-if="reconciliationLoading" class="grid gap-4 md:grid-cols-4">
-        <div v-for="i in 4" :key="`reconciliation-loading-${i}`" class="card h-28 animate-pulse p-4">
-          <div class="h-4 w-20 rounded bg-themed-secondary"></div>
-          <div class="mt-5 h-7 w-28 rounded bg-themed-secondary"></div>
-        </div>
+      <div v-if="reconciliationLoading || reconciliationRunning" role="status" class="card flex items-center justify-center gap-3 p-8">
+        <LoadingSpinner />
+        {{ reconciliationRunning ? t('reconciliation.running') : t('common.loading') }}
+      </div>
+      <div v-else-if="reconciliationError" role="alert" class="card flex flex-wrap items-center justify-between gap-3 p-5">
+        <span class="text-red-600 dark:text-red-400">{{ t(`reconciliation.${reconciliationError}`) }}</span>
+        <button class="btn btn-secondary" @click="loadFinancialReconciliation()">{{ t('common.retry') }}</button>
+      </div>
+      <div v-else-if="!reconciliationDate" class="card p-8 text-center text-themed-muted" role="status">
+        {{ t('reconciliation.chooseDate') }}
       </div>
 
       <template v-else-if="reconciliation">
-        <div class="grid gap-4 md:grid-cols-5">
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div class="card p-4">
-            <div class="text-xs text-themed-muted">对账状态</div>
+            <div class="text-xs text-themed-muted">{{ t('reconciliation.status') }}</div>
             <div class="mt-3">
               <span :class="['badge', getReconciliationStatusBadge(reconciliation.status)]">
-                {{ getReconciliationStatusLabel(reconciliation.status) }}
+                {{ t(`reconciliation.statuses.${reconciliation.status}`) }}
               </span>
             </div>
             <div class="mt-3 text-xs text-themed-muted">{{ reconciliation.date }}</div>
           </div>
-          <div class="card p-4">
-            <div class="text-xs text-themed-muted">成功充值</div>
-            <div class="mt-2 font-mono text-xl font-semibold tabular-nums text-themed">{{ formatMoney(getSummaryMoney('recharge')) }}</div>
-            <div class="mt-1 text-xs text-themed-muted">{{ formatCount(getSummaryCount('recharge')) }} 笔</div>
+          <div v-for="key in reconciliationSummaryKeys" :key="key" class="card min-w-0 p-4">
+            <div class="text-xs text-themed-muted">{{ t(`reconciliation.summary.${key}`) }}</div>
+            <div class="mt-2 break-all font-mono text-xl font-semibold tabular-nums text-themed">
+              ¥{{ formatReviewMoney(reconciliation.summary?.[key]?.amount ?? 0, locale) }}
+            </div>
+            <div class="mt-1 text-xs text-themed-muted">
+              {{ t('reconciliation.records', { count: (reconciliation.summary?.[key]?.count ?? 0).toLocaleString(locale) }) }}
+            </div>
           </div>
-          <div class="card p-4">
-            <div class="text-xs text-themed-muted">余额流水</div>
-            <div class="mt-2 font-mono text-xl font-semibold tabular-nums text-themed">{{ formatMoney(getSummaryMoney('balanceLogs')) }}</div>
-            <div class="mt-1 text-xs text-themed-muted">{{ formatCount(getSummaryCount('balanceLogs')) }} 条</div>
-          </div>
-          <div class="card p-4">
-            <div class="text-xs text-themed-muted">实例扣费</div>
-            <div class="mt-2 font-mono text-xl font-semibold tabular-nums text-themed">{{ formatMoney(getSummaryMoney('instanceBilling')) }}</div>
-            <div class="mt-1 text-xs text-themed-muted">{{ formatCount(getSummaryCount('instanceBilling')) }} 条</div>
-          </div>
-          <div class="card p-4">
-            <div class="text-xs text-themed-muted">差异项</div>
-            <div class="mt-2 font-mono text-xl font-semibold tabular-nums text-themed">{{ formatCount(reconciliation.summary?.discrepancies?.total || 0) }}</div>
-            <div class="mt-1 text-xs text-themed-muted">重跑不会重复写入</div>
+          <div class="card p-4 xl:col-span-2">
+            <div class="text-xs text-themed-muted">{{ t('reconciliation.discrepancies') }}</div>
+            <div class="mt-2 font-mono text-xl font-semibold tabular-nums text-themed">
+              {{ (reconciliation.summary?.discrepancies?.total ?? 0).toLocaleString(locale) }}
+            </div>
+            <div class="mt-1 text-xs text-themed-muted">{{ t('reconciliation.rerunHint') }}</div>
           </div>
         </div>
 
         <div class="card p-5">
           <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <h3 class="text-base font-semibold text-themed">CSV 导出</h3>
-              <p class="mt-1 text-sm text-themed-muted">导出内容已脱敏，不包含回调原文、支付密钥、token 或密码。</p>
+              <h3 class="text-base font-semibold text-themed">{{ t('reconciliation.exportTitle') }}</h3>
+              <p class="mt-1 text-sm text-themed-muted">{{ t('reconciliation.redaction') }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button
-                v-for="type in ['orders', 'balance_logs', 'hosting_income', 'adjustments']"
+                v-for="type in reconciliationExports"
                 :key="type"
                 class="btn btn-sm btn-ghost"
-                :disabled="!!reconciliationExporting"
-                @click="exportFinancialReconciliation(type as 'orders' | 'balance_logs' | 'hosting_income' | 'adjustments')"
+                :disabled="reconciliationBusy"
+                @click="exportFinancialReconciliation(type)"
               >
-                {{ reconciliationExporting === type ? '导出中...' : `导出${getReconciliationExportLabel(type)}` }}
+                {{ reconciliationExporting === type ? t('reconciliation.exporting') : t(`reconciliation.exports.${type}`) }}
               </button>
             </div>
           </div>
@@ -2514,55 +2529,87 @@ function copyToClipboard(text: string) {
 
         <div class="card overflow-hidden">
           <div class="border-b border-themed p-5">
-            <h3 class="text-base font-semibold text-themed">差异处理</h3>
-            <p class="mt-1 text-sm text-themed-muted">差异项可确认或忽略，备注和处理人会保留。</p>
+            <h3 class="text-base font-semibold text-themed">{{ t('reconciliation.review') }}</h3>
+            <p class="mt-1 text-sm text-themed-muted">{{ t('reconciliation.reviewHint') }}</p>
           </div>
-          <div v-if="reconciliation.items.length === 0" class="p-10 text-center">
-            <div class="text-base font-medium text-themed">没有发现差异</div>
-            <div class="mt-1 text-sm text-themed-muted">当前日期对账结果正常。</div>
+          <div v-if="reconciliation.items.length === 0" class="p-10 text-center text-themed" role="status">
+            {{ t('reconciliation.noDifferences') }}
           </div>
           <div v-else class="divide-y divide-themed">
-            <div v-for="item in reconciliation.items" :key="item.id" class="grid gap-4 p-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div v-for="item in reconciliationItems" :key="item.id" class="grid gap-4 p-5 xl:grid-cols-[minmax(0,1fr)_320px]">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span :class="['badge', getReconciliationStatusBadge(item.status)]">{{ getReconciliationStatusLabel(item.status) }}</span>
-                  <span class="badge badge-ghost">{{ getReconciliationItemTypeLabel(item.itemType) }}</span>
+                  <span :class="['badge', getReconciliationStatusBadge(item.status)]">
+                    {{ t(`reconciliation.statuses.${item.status}`) }}
+                  </span>
                   <span class="text-xs text-themed-muted">#{{ item.id }}</span>
                 </div>
-                <div class="mt-3 text-sm font-medium text-themed">{{ item.title }}</div>
-                <div class="mt-2 grid gap-2 text-sm text-themed-muted sm:grid-cols-2 lg:grid-cols-4">
-                  <div>用户：{{ item.user?.username || item.userId || '-' }}</div>
-                  <div>来源：{{ item.sourceType }} {{ item.sourceId || '' }}</div>
-                  <div>金额：{{ item.amount !== null ? formatMoney(item.amount) : '-' }}</div>
-                  <div>处理人：{{ item.handledBy?.username || '-' }}</div>
-                </div>
-                <pre class="mt-3 max-h-28 overflow-auto rounded bg-themed-secondary p-3 text-xs text-themed-muted">{{ item.detail }}</pre>
+                <div class="mt-3 text-sm font-medium text-themed">{{ t(`reconciliation.types.${item.itemType}`) }}</div>
+                <dl class="mt-3 grid gap-3 break-words text-sm text-themed sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <dt class="text-xs text-themed-muted">{{ t('common.user') }}</dt>
+                    <dd>{{ item.user?.username || item.userId || '-' }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-themed-muted">{{ t('reconciliation.source') }}</dt>
+                    <dd>{{ t(`reconciliation.sources.${item.sourceType}`) }} {{ item.sourceId || '' }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-themed-muted">{{ t('reconciliation.amount') }}</dt>
+                    <dd>{{ item.amount !== null ? '¥' + formatReviewMoney(item.amount, locale) : '-' }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-themed-muted">{{ t('reconciliation.handledBy') }}</dt>
+                    <dd>{{ item.handledBy?.username || '-' }}</dd>
+                    <dd v-if="item.handledAt" class="text-xs text-themed-muted">{{ formatReviewDate(item.handledAt, locale) }}</dd>
+                  </div>
+                </dl>
+                <details class="mt-3 rounded-lg bg-themed-secondary p-3 text-xs text-themed-muted">
+                  <summary class="cursor-pointer">{{ t('common.details') }}</summary>
+                  <p class="mt-2 break-all">{{ item.title }}</p>
+                  <pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all">{{ item.detail }}</pre>
+                </details>
               </div>
-              <div class="space-y-3">
+              <div class="min-w-0 space-y-3">
                 <label class="block">
-                  <span class="label">处理状态</span>
-                  <select v-model="reconciliationStatusDrafts[item.id]" class="input w-full">
-                    <option value="discrepancy">差异</option>
-                    <option value="confirmed">已确认</option>
-                    <option value="ignored">已忽略</option>
+                  <span class="label">{{ t('reconciliation.decision') }}</span>
+                  <select v-model="reconciliationDrafts[item.id].status" class="input w-full" :disabled="reconciliationSavingId === item.id">
+                    <option value="discrepancy">{{ t('reconciliation.statuses.discrepancy') }}</option>
+                    <option value="confirmed">{{ t('reconciliation.statuses.confirmed') }}</option>
+                    <option value="ignored">{{ t('reconciliation.statuses.ignored') }}</option>
                   </select>
                 </label>
                 <label class="block">
-                  <span class="label">处理备注</span>
-                  <textarea v-model="reconciliationNotes[item.id]" class="input w-full" rows="3" maxlength="500" placeholder="填写处理结论或忽略原因"></textarea>
+                  <span class="label">{{ t('reconciliation.note') }}</span>
+                  <textarea
+                    v-model="reconciliationDrafts[item.id].note"
+                    class="input w-full"
+                    rows="3"
+                    maxlength="500"
+                    :disabled="reconciliationSavingId === item.id"
+                    :placeholder="t('reconciliation.noteHint')"
+                  ></textarea>
                 </label>
-                <button class="btn btn-primary w-full" :disabled="reconciliationSavingId === item.id" @click="saveReconciliationItem(item)">
-                  {{ reconciliationSavingId === item.id ? '保存中...' : '保存处理结果' }}
+                <button class="btn btn-primary w-full" :disabled="reconciliationBusy || !reconciliationItemChanged(item)" @click="saveReconciliationItem(item)">
+                  {{ reconciliationSavingId === item.id ? t('common.saving') : t('reconciliation.save') }}
                 </button>
               </div>
             </div>
+            <ListPagination
+              v-if="reconciliation.items.length > reconciliationPageSize"
+              class="px-5"
+              :page="reconciliationPage"
+              :page-size="reconciliationPageSize"
+              :total="reconciliation.items.length"
+              :disabled="reconciliationBusy"
+              @change="reconciliationPage = $event"
+            />
           </div>
         </div>
       </template>
-
-      <div v-else class="card p-10 text-center">
-        <div class="text-base font-medium text-themed">还没有生成这一天的对账结果</div>
-        <div class="mt-1 text-sm text-themed-muted">点击“运行对账”生成日对账任务。</div>
+      <div v-else class="card p-10 text-center" role="status">
+        <div class="text-base font-medium text-themed">{{ t('reconciliation.noRun') }}</div>
+        <div class="mt-1 text-sm text-themed-muted">{{ t('reconciliation.noRunHint') }}</div>
       </div>
     </div>
 

@@ -90,12 +90,12 @@ const adminOrderView = readFileSync(resolve(root, 'client/src/views/admin/Orders
 assert.ok(adminOrderView.includes('function completeRecharge()'), 'admin order center must expose manual recharge completion action')
 assert.ok(adminOrderView.includes('function failRecharge()'), 'admin order center must expose manual recharge failure action')
 assert.ok(adminOrderView.includes('function adjustBalance()'), 'admin order center must expose manual adjustment action')
-assert.ok(adminOrderView.includes('调账原因') && adminOrderView.includes('失败原因'), 'manual order actions must require visible reasons')
+assert.ok(adminOrderView.includes("t('adminOrders.adjustReason')") && adminOrderView.includes("t('orderCenter.failure')"), 'manual order actions must require visible reasons')
 assert.ok(adminOrderView.includes('api.admin.completeRechargeOrder') && adminOrderView.includes('api.admin.failRechargeOrder'), 'recharge order actions must reuse existing audited APIs')
 assert.ok(adminOrderView.includes('api.admin.createBalanceAdjustmentRequest'), 'order balance adjustment must create approval request instead of direct mutation')
 assert.ok(adminOrderView.includes('api.admin.approveBalanceAdjustmentRequest') && adminOrderView.includes('api.admin.rejectBalanceAdjustmentRequest'), 'order center must expose approval and rejection actions')
 assert.ok(!adminOrderView.includes('api.admin.adjustUserBalance'), 'order center must not directly mutate user balance from order detail')
-assert.ok(adminOrderView.includes('提交调账审批') && adminOrderView.includes('通过并执行'), 'order center must use approval-oriented UI wording')
+assert.ok(adminOrderView.includes("t('adminOrders.submitAdjustment')") && adminOrderView.includes("t('adminOrders.approve')"), 'order center must use approval-oriented UI wording')
 assert.ok(
   adminOrderView.match(/class="space-y-3 p-4 lg:hidden"/g)?.length === 2 &&
     adminOrderView.match(/class="hidden overflow-hidden lg:block"/g)?.length === 2 &&
@@ -109,9 +109,15 @@ assert.ok(
   adminOrderView.includes('@click="openDetail(order)"') &&
     adminOrderView.includes('@click="rejectAdjustmentRequest(request)"') &&
     adminOrderView.includes('@click="approveAdjustmentRequest(request)"') &&
-    adminOrderView.includes('@click="goPage(page - 1)"') &&
-    adminOrderView.includes('@click="goRequestPage(requestPage - 1)"'),
+    adminOrderView.match(/<ListPagination /g)?.length === 2 &&
+    adminOrderView.includes('@change="goPage"') &&
+    adminOrderView.includes('@change="goRequestPage"'),
   'responsive admin order center must preserve detail, approval, and pagination actions'
 )
 
+assert.ok(adminOrderView.includes('v-dialog-focus') && adminOrderView.includes('@keydown.esc.stop="closeDetail"') &&
+  adminOrderView.includes('if (sequence !== detailSequence) return') &&
+  adminOrderView.includes('!detailLoading && !detailError'), 'stale or unavailable details must not enable manual billing actions')
+assert.ok(ordersRoute.includes("options.status === 'completed' || options.status === 'refunded'") &&
+  ordersRoute.includes("options.status === 'completed' ? { not: 'refund' }"), 'mixed admin filters must exclude unrelated bills')
 console.log('order center guards passed')

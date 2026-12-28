@@ -2,11 +2,15 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/api/admin'
+import { useI18n } from 'vue-i18n'
+import ListPagination from '@/components/ListPagination.vue'
+import { formatDate, formatMoney as formatAmount } from '@/utils/formatters'
 
 type OrderSourceType = 'recharge' | 'instance_billing'
 type OrderOperationStatus = 'pending_review' | 'confirmed' | 'compensated' | 'closed'
 
 const route = useRoute()
+const { t, locale } = useI18n()
 
 interface OrderOperationCase {
   id: number
@@ -100,6 +104,10 @@ const adjustmentRequests = ref<BalanceAdjustmentRequest[]>([])
 const loading = ref(false)
 const requestLoading = ref(false)
 const detailLoading = ref(false)
+const detailError = ref(false)
+let detailSequence = 0
+let orderSequence = 0
+let requestSequence = 0
 const error = ref('')
 const requestError = ref('')
 const page = ref(1)
@@ -133,68 +141,72 @@ const operationCreateRefundRequest = ref(false)
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const requestTotalPages = computed(() => Math.max(1, Math.ceil(requestTotal.value / requestPageSize)))
 
-const typeOptions = [
-  { value: '', label: '全部类型' },
-  { value: 'recharge', label: '余额充值' },
-  { value: 'instance_billing', label: '实例账单' }
-]
+const typeOptions = computed(() => [
+  { value: '', label: t('orderCenter.allTypes') },
+  { value: 'recharge', label: t('orderCenter.recharge') },
+  { value: 'instance_billing', label: t('orderCenter.billing') }
+])
 
-const statusOptions = computed(() => {
-  if (type.value === 'instance_billing') {
-    return [
-      { value: '', label: '全部状态' },
-      { value: 'newPurchase', label: '新购' },
-      { value: 'renew', label: '续费' },
-      { value: 'upgrade', label: '升级' },
-      { value: 'downgrade', label: '降级' },
-      { value: 'refund', label: '退款' },
-      { value: 'transfer_fee', label: '转移手续费' }
-    ]
-  }
+const billingTypes = ['newPurchase', 'renew', 'upgrade', 'downgrade', 'refund', 'transfer_fee']
+const statusOptions = computed(() => [
+  { value: '', label: t('orderCenter.allStatuses') },
+  ...(type.value === 'instance_billing'
+    ? billingTypes.map(value => ({ value, label: t(`orderCenter.${value}`) }))
+    : [
+        { value: 'pending', label: t('orderCenter.pending') },
+        { value: 'paid', label: t('orderCenter.paid') },
+        { value: 'completed', label: t('adminOrders.completed') },
+        { value: 'failed', label: t('adminOrders.failed') },
+        { value: 'cancelled', label: t('adminOrders.cancelled') },
+        { value: 'refunded', label: t('adminOrders.refunded') }
+      ])
+])
 
-  return [
-    { value: '', label: '全部状态' },
-    { value: 'pending', label: '待支付' },
-    { value: 'paid', label: '处理中' },
-    { value: 'completed', label: '已完成' },
-    { value: 'failed', label: '失败' },
-    { value: 'cancelled', label: '已取消' },
-    { value: 'refunded', label: '已退款' }
-  ]
-})
+const requestStatusOptions = computed(() => [
+  { value: 'pending', label: t('adminOrders.pending') },
+  { value: 'approved', label: t('adminOrders.approved') },
+  { value: 'rejected', label: t('adminOrders.rejected') },
+  { value: '', label: t('common.all') }
+])
 
-const requestStatusOptions = [
-  { value: 'pending', label: '待审核' },
-  { value: 'approved', label: '已通过' },
-  { value: 'rejected', label: '已驳回' },
-  { value: '', label: '全部' }
-]
-
-const operationStatusOptions: Array<{ value: OrderOperationStatus; label: string }> = [
-  { value: 'pending_review', label: '待核查' },
-  { value: 'confirmed', label: '已确认' },
-  { value: 'compensated', label: '已补偿' },
-  { value: 'closed', label: '已关闭' }
-]
+const operationStatusOptions = computed(() => [
+  { value: 'pending_review', label: t('adminOrders.pendingReview') },
+  { value: 'confirmed', label: t('adminOrders.confirmed') },
+  { value: 'compensated', label: t('adminOrders.compensated') },
+  { value: 'closed', label: t('adminOrders.closed') }
+])
 
 function formatMoney(value: number | null | undefined): string {
-  return `¥${Number(value || 0).toFixed(2)}`
+  return value == null ? '-' : `¥${formatAmount(value, locale.value)}`
 }
 
 function formatTime(value: string | null | undefined): string {
-  if (!value) return '-'
-  return new Date(value).toLocaleString('zh-CN', { hour12: false })
+  return formatDate(value, locale.value)
 }
 
 function statusLabel(order: AdminOrderItem): string {
+  const statusValue = order.sourceType === 'recharge' ? order.rawStatus : order.status
   const labels: Record<string, string> = {
-    completed: '已完成',
-    pending: '待处理',
-    failed: '失败',
-    cancelled: '已取消',
-    refunded: '已退款'
+    completed: t('adminOrders.completed'),
+    pending: t('orderCenter.pending'),
+    paid: t('orderCenter.paid'),
+    failed: t('adminOrders.failed'),
+    cancelled: t('adminOrders.cancelled'),
+    refunded: t('adminOrders.refunded')
   }
-  return labels[order.status] || order.rawStatus
+  return labels[statusValue] || order.rawStatus
+}
+
+function orderTitle(order: AdminOrderItem) {
+  return order.sourceType === 'instance_billing' && billingTypes.includes(order.rawStatus)
+    ? t(`orderCenter.${order.rawStatus}`) : sourceLabel(order.sourceType)
+}
+
+function balanceChange(request: BalanceAdjustmentRequest) {
+  if (request.balanceLog) return request.balanceLog.amount
+  // Approval reclaims the credited balance for recharge refunds.
+  return request.requestType === 'refund' && request.sourceType === 'recharge'
+    ? -Math.abs(request.amount) : request.amount
 }
 
 function statusClass(statusValue: string): string {
@@ -206,13 +218,8 @@ function statusClass(statusValue: string): string {
 }
 
 function operationStatusLabel(statusValue: string | null | undefined): string {
-  const labels: Record<string, string> = {
-    pending_review: '待核查',
-    confirmed: '已确认',
-    compensated: '已补偿',
-    closed: '已关闭'
-  }
-  return statusValue ? labels[statusValue] || statusValue : '未登记'
+  if (!statusValue) return t('adminOrders.notRegistered')
+  return operationStatusOptions.value.find(item => item.value === statusValue)?.label ?? statusValue
 }
 
 function operationStatusClass(statusValue: string | null | undefined): string {
@@ -223,21 +230,18 @@ function operationStatusClass(statusValue: string | null | undefined): string {
   return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
 }
 
-function sourceLabel(sourceType: OrderSourceType): string {
-  return sourceType === 'recharge' ? '充值订单' : '实例账单'
+function sourceLabel(sourceType: string | null): string {
+  if (sourceType === 'recharge') return t('orderCenter.recharge')
+  if (sourceType === 'instance_billing') return t('orderCenter.billing')
+  return sourceType || '-'
 }
 
 function adjustmentTypeLabel(requestType: string): string {
-  return requestType === 'refund' ? '退款补偿' : '人工调账'
+  return requestType === 'refund' ? t('adminOrders.refundRequest') : t('adminOrders.manualRequest')
 }
 
 function adjustmentStatusLabel(statusValue: string): string {
-  const labels: Record<string, string> = {
-    pending: '待审核',
-    approved: '已通过',
-    rejected: '已驳回'
-  }
-  return labels[statusValue] || statusValue
+  return requestStatusOptions.value.find(item => item.value === statusValue)?.label ?? statusValue
 }
 
 function adjustmentStatusClass(statusValue: string): string {
@@ -267,15 +271,16 @@ function instanceName(order: AdminOrderItem): string {
 function parsedUserId(): number | undefined {
   const trimmed = userId.value.trim()
   if (!/^[1-9]\d*$/.test(trimmed)) return undefined
-  return Number(trimmed)
+  const id = Number(trimmed)
+  return Number.isSafeInteger(id) && id <= 2147483647 ? id : undefined
 }
 
 function syncOperationForm(order: AdminOrderItem) {
   const operationCase = order.operationCase
   operationStatus.value = operationCase?.status || 'pending_review'
-  operationReason.value = operationCase?.reason || (order.sourceType === 'recharge'
-    ? `充值订单 ${order.orderNo} 待核查`
-    : `实例账单 ${order.orderNo} 待核查`)
+  operationReason.value = operationCase?.reason || t('adminOrders.pendingNote', {
+    source: sourceLabel(order.sourceType), order: order.orderNo
+  })
   operationResult.value = operationCase?.result || ''
   operationRefundAmount.value = operationCase?.refundAmount ? String(operationCase.refundAmount) : ''
   operationCreateRefundRequest.value = false
@@ -287,9 +292,18 @@ const hasPendingRefundRequest = computed(() => {
 })
 
 async function loadOrders() {
+  const sequence = ++orderSequence
   loading.value = true
   error.value = ''
   try {
+    if (userId.value.trim() && !parsedUserId()) {
+      error.value = t('adminOrders.invalidUser')
+      return
+    }
+    if (createdFrom.value && createdTo.value && createdFrom.value > createdTo.value) {
+      error.value = t('orderCenter.badDates')
+      return
+    }
     const res = await api.orders.list({
       page: page.value,
       pageSize: pageSize.value,
@@ -297,19 +311,21 @@ async function loadOrders() {
       status: status.value || undefined,
       userId: parsedUserId(),
       keyword: keyword.value.trim() || undefined,
-      createdFrom: createdFrom.value || undefined,
-      createdTo: createdTo.value || undefined
+      createdFrom: createdFrom.value ? new Date(`${createdFrom.value}T00:00:00`).toISOString() : undefined,
+      createdTo: createdTo.value ? new Date(`${createdTo.value}T23:59:59.999`).toISOString() : undefined
     })
+    if (sequence !== orderSequence) return
     orders.value = res.orders as AdminOrderItem[]
     total.value = res.total
   } catch (err: any) {
-    error.value = err?.message || '订单加载失败'
+    if (sequence === orderSequence) error.value = err?.message || t('orderCenter.loadFailed')
   } finally {
-    loading.value = false
+    if (sequence === orderSequence) loading.value = false
   }
 }
 
-async function loadAdjustmentRequests() {
+async function loadAdjustmentRequests(): Promise<void> {
+  const sequence = ++requestSequence
   requestLoading.value = true
   requestError.value = ''
   try {
@@ -318,16 +334,23 @@ async function loadAdjustmentRequests() {
       pageSize: requestPageSize,
       status: requestStatus.value || undefined
     })
+    if (sequence !== requestSequence) return
     adjustmentRequests.value = res.requests as BalanceAdjustmentRequest[]
     requestTotal.value = res.total
+    if (requestPage.value > requestTotalPages.value) {
+      requestPage.value = requestTotalPages.value
+      await loadAdjustmentRequests()
+    }
   } catch (err: any) {
-    requestError.value = err?.message || '调账审批任务加载失败'
+    if (sequence === requestSequence) requestError.value = err?.message || t('adminOrders.approvalError')
   } finally {
-    requestLoading.value = false
+    if (sequence === requestSequence) requestLoading.value = false
   }
 }
 
 async function openDetail(order: AdminOrderItem) {
+  const sequence = ++detailSequence
+  detailError.value = false
   selectedOrder.value = order
   actionMessage.value = ''
   actionError.value = ''
@@ -335,20 +358,29 @@ async function openDetail(order: AdminOrderItem) {
   completeActualAmount.value = order.actualAmount ? String(order.actualAmount) : ''
   failReason.value = order.failReason || ''
   adjustmentAmount.value = ''
-  adjustmentRemark.value = order.sourceType === 'recharge'
-    ? `订单 ${order.orderNo} 人工处理`
-    : `账单 ${order.orderNo} 人工处理`
+  adjustmentRemark.value = t('adminOrders.manualNote', {
+    source: sourceLabel(order.sourceType), order: order.orderNo
+  })
   syncOperationForm(order)
   detailLoading.value = true
   try {
     const res = await api.orders.detail(order.sourceType, order.sourceId)
+    if (sequence !== detailSequence) return
     selectedOrder.value = res.order as AdminOrderItem
     completeTradeNo.value = selectedOrder.value.tradeNo || ''
     completeActualAmount.value = selectedOrder.value.actualAmount ? String(selectedOrder.value.actualAmount) : ''
     syncOperationForm(selectedOrder.value)
+  } catch {
+    if (sequence === detailSequence) detailError.value = true
   } finally {
-    detailLoading.value = false
+    if (sequence === detailSequence) detailLoading.value = false
   }
+}
+
+function closeDetail() {
+  if (actionLoading.value) return
+  detailSequence++
+  selectedOrder.value = null
 }
 
 function parseActionAmount(value: string): number | null {
@@ -370,8 +402,12 @@ function parseOptionalPositiveAmount(value: string): number | undefined | null {
 async function refreshSelectedOrder() {
   if (!selectedOrder.value) return
   const current = selectedOrder.value
-  const res = await api.orders.detail(current.sourceType, current.sourceId)
-  selectedOrder.value = res.order as AdminOrderItem
+  try {
+    const res = await api.orders.detail(current.sourceType, current.sourceId)
+    selectedOrder.value = res.order as AdminOrderItem
+  } catch {
+    detailError.value = true
+  }
   await loadOrders()
 }
 
@@ -379,7 +415,7 @@ async function completeRecharge() {
   if (!selectedOrder.value || !canCompleteRecharge.value) return
   const actualAmount = parseOptionalPositiveAmount(completeActualAmount.value)
   if (actualAmount === null) {
-    actionError.value = '实际入账金额必须是大于 0 的金额，最多两位小数'
+    actionError.value = t('adminOrders.amountInvalid')
     return
   }
 
@@ -387,15 +423,15 @@ async function completeRecharge() {
   actionMessage.value = ''
   actionError.value = ''
   try {
-    const result = await api.admin.completeRechargeOrder(
+    await api.admin.completeRechargeOrder(
       selectedOrder.value.orderNo,
       completeTradeNo.value.trim() || undefined,
       actualAmount
     )
-    actionMessage.value = result.message || '订单已手动完成'
+    actionMessage.value = t('adminOrders.completeSuccess')
     await refreshSelectedOrder()
   } catch (err: any) {
-    actionError.value = err?.message || '手动完成失败'
+    actionError.value = err?.message || t('adminOrders.completeError')
   } finally {
     actionLoading.value = false
   }
@@ -405,7 +441,7 @@ async function failRecharge() {
   if (!selectedOrder.value || !canFailRecharge.value) return
   const reason = failReason.value.trim()
   if (!reason) {
-    actionError.value = '请填写失败原因'
+    actionError.value = t('adminOrders.failureRequired')
     return
   }
 
@@ -413,11 +449,11 @@ async function failRecharge() {
   actionMessage.value = ''
   actionError.value = ''
   try {
-    const result = await api.admin.failRechargeOrder(selectedOrder.value.orderNo, reason)
-    actionMessage.value = result.message || '订单已标记失败'
+    await api.admin.failRechargeOrder(selectedOrder.value.orderNo, reason)
+    actionMessage.value = t('adminOrders.markFailedSuccess')
     await refreshSelectedOrder()
   } catch (err: any) {
-    actionError.value = err?.message || '标记失败失败'
+    actionError.value = err?.message || t('adminOrders.markFailedError')
   } finally {
     actionLoading.value = false
   }
@@ -428,11 +464,11 @@ async function adjustBalance() {
   const amount = parseActionAmount(adjustmentAmount.value)
   const remark = adjustmentRemark.value.trim()
   if (amount === null) {
-    actionError.value = '调账金额必须是非 0 金额，最多两位小数；退款/补款填正数，扣款填负数'
+    actionError.value = t('adminOrders.adjustmentInvalid')
     return
   }
   if (!remark) {
-    actionError.value = '请填写调账原因'
+    actionError.value = t('adminOrders.adjustmentRequired')
     return
   }
 
@@ -448,14 +484,14 @@ async function adjustBalance() {
       sourceId: selectedOrder.value.sourceId,
       orderNo: selectedOrder.value.orderNo
     })
-    actionMessage.value = `${result.message}：#${result.request.id}`
+    actionMessage.value = t('adminOrders.adjustmentSubmitted', { id: result.request.id })
     adjustmentAmount.value = ''
     requestStatus.value = 'pending'
     requestPage.value = 1
     await loadAdjustmentRequests()
     await refreshSelectedOrder()
   } catch (err: any) {
-    actionError.value = err?.message || '调账申请提交失败'
+    actionError.value = err?.message || t('adminOrders.adjustmentError')
   } finally {
     actionLoading.value = false
   }
@@ -466,20 +502,20 @@ async function saveOperationCase() {
   const reason = operationReason.value.trim()
   const result = operationResult.value.trim()
   if (!reason) {
-    actionError.value = '请填写运营处理原因'
+    actionError.value = t('adminOrders.reasonRequired')
     return
   }
   const refundAmount = parseOptionalPositiveAmount(operationRefundAmount.value)
   if (operationCreateRefundRequest.value && refundAmount === undefined) {
-    actionError.value = '勾选退款登记时必须填写退款金额'
+    actionError.value = t('adminOrders.refundRequired')
     return
   }
   if (refundAmount === null) {
-    actionError.value = '退款金额必须是大于 0 的金额，最多两位小数'
+    actionError.value = t('adminOrders.refundInvalid')
     return
   }
   if (operationCreateRefundRequest.value && hasPendingRefundRequest.value) {
-    actionError.value = '该订单已有待审核退款审批，不能重复登记'
+    actionError.value = t('adminOrders.pendingRefund')
     return
   }
 
@@ -494,43 +530,45 @@ async function saveOperationCase() {
       refundAmount,
       createRefundRequest: operationCreateRefundRequest.value
     })
-    actionMessage.value = response.message || '订单运营处理记录已保存'
+    actionMessage.value = response.adjustmentRequest
+      ? t('adminOrders.adjustmentSubmitted', { id: response.adjustmentRequest.id })
+      : t('adminOrders.caseSaved')
     operationCreateRefundRequest.value = false
     requestStatus.value = 'pending'
     requestPage.value = 1
     await loadAdjustmentRequests()
     await refreshSelectedOrder()
   } catch (err: any) {
-    actionError.value = err?.message || '订单运营处理保存失败'
+    actionError.value = err?.message || t('adminOrders.caseSaveError')
   } finally {
     actionLoading.value = false
   }
 }
 
 async function approveAdjustmentRequest(request: BalanceAdjustmentRequest) {
-  if (request.status !== 'pending') return
+  if (request.status !== 'pending' || reviewLoadingId.value !== null) return
   reviewLoadingId.value = request.id
   requestError.value = ''
   try {
-    await api.admin.approveBalanceAdjustmentRequest(request.id, `订单中心审批通过 #${request.id}`)
+    await api.admin.approveBalanceAdjustmentRequest(request.id, t('adminOrders.approvedNote', { id: request.id }))
     await loadAdjustmentRequests()
     await loadOrders()
   } catch (err: any) {
-    requestError.value = err?.message || '审批通过失败'
+    requestError.value = err?.message || t('adminOrders.approvalFailed')
   } finally {
     reviewLoadingId.value = null
   }
 }
 
 async function rejectAdjustmentRequest(request: BalanceAdjustmentRequest) {
-  if (request.status !== 'pending') return
+  if (request.status !== 'pending' || reviewLoadingId.value !== null) return
   reviewLoadingId.value = request.id
   requestError.value = ''
   try {
-    await api.admin.rejectBalanceAdjustmentRequest(request.id, `订单中心驳回 #${request.id}`)
+    await api.admin.rejectBalanceAdjustmentRequest(request.id, t('adminOrders.rejectedNote', { id: request.id }))
     await loadAdjustmentRequests()
   } catch (err: any) {
-    requestError.value = err?.message || '驳回失败'
+    requestError.value = err?.message || t('adminOrders.rejectFailed')
   } finally {
     reviewLoadingId.value = null
   }
@@ -579,42 +617,45 @@ onMounted(() => {
   <div class="kawaii-page space-y-5 animate-fade-in">
     <header class="page-header">
       <div>
-        <h1 class="page-title text-themed">订单中心</h1>
-        <p class="mt-1 text-sm text-themed-muted">统一查看充值订单、实例新购、续费、升级和退款账单。</p>
+        <h1 class="page-title text-themed">{{ t('orderCenter.title') }}</h1>
+        <p class="mt-1 text-sm text-themed-muted">{{ t('orderCenter.description') }}</p>
       </div>
       <button class="btn btn-secondary btn-sm shrink-0" :disabled="loading" @click="loadOrders">
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
-        刷新
+        {{ t('common.refresh') }}
       </button>
     </header>
 
     <section class="card p-4">
       <div class="flex flex-wrap items-center gap-3">
-        <select v-model="type" class="input w-full sm:w-40" @change="status = ''; applyFilters()">
+        <select v-model="type" :aria-label="t('adminOrders.type')" class="input w-full sm:w-40" @change="status = ''; applyFilters()">
           <option v-for="item in typeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
-        <select v-model="status" class="input w-full sm:w-40" @change="applyFilters">
+        <select v-model="status" :aria-label="t('common.status')" class="input w-full sm:w-40" @change="applyFilters">
           <option v-for="item in statusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
-        <input v-model="userId" class="input w-full font-mono tabular-nums sm:w-36" placeholder="用户 ID" @keyup.enter="applyFilters" />
+        <input v-model="userId" inputmode="numeric" :aria-label="t('adminOrders.userId')" class="input w-full font-mono tabular-nums sm:w-36" :placeholder="t('adminOrders.userId')" @keyup.enter="applyFilters" />
         <div class="relative w-full sm:min-w-[220px] sm:flex-1">
           <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-themed-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
-          <input v-model="keyword" class="input w-full pl-9" placeholder="订单号、交易号、用户名、实例名" @keyup.enter="applyFilters" />
+          <input v-model="keyword" maxlength="128" :aria-label="t('adminOrders.keyword')" class="input w-full pl-9" :placeholder="t('adminOrders.keyword')" @keyup.enter="applyFilters" />
         </div>
-        <input v-model="createdFrom" class="input w-full sm:w-40" type="date" title="开始日期" @change="applyFilters" />
-        <input v-model="createdTo" class="input w-full sm:w-40" type="date" title="结束日期" @change="applyFilters" />
+        <input v-model="createdFrom" class="input w-full sm:w-40" type="date" :aria-label="t('operations.from')" :title="t('operations.from')" @change="applyFilters" />
+        <input v-model="createdTo" class="input w-full sm:w-40" type="date" :aria-label="t('operations.to')" :title="t('operations.to')" @change="applyFilters" />
+        <button class="btn btn-primary" :disabled="loading" @click="applyFilters">{{ t('common.search') }}</button>
         <button class="btn btn-secondary" @click="clearFilters">
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
-          重置
+          {{ t('common.reset') }}
         </button>
       </div>
     </section>
 
-    <div v-if="error" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">{{ error }}</div>
+    <div v-if="error" role="alert" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">{{ error }}
+      <button class="btn btn-secondary btn-sm" @click="loadOrders">{{ t('common.retry') }}</button>
+    </div>
 
-    <section class="card overflow-hidden">
-      <div v-if="loading" class="p-8 text-center text-sm text-themed-muted">正在加载订单...</div>
-      <div v-else-if="orders.length === 0" class="p-8 text-center text-sm text-themed-muted">暂无订单记录</div>
+    <section v-if="!error" class="card overflow-hidden">
+      <div v-if="loading" role="status" class="p-8 text-center text-sm text-themed-muted">{{ t('common.loading') }}</div>
+      <div v-else-if="orders.length === 0" class="p-8 text-center text-sm text-themed-muted">{{ t('orderCenter.empty') }}</div>
       <template v-else>
         <div class="space-y-3 p-4 lg:hidden">
           <button
@@ -626,28 +667,28 @@ onMounted(() => {
           >
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
-                <div class="font-semibold text-themed">{{ order.title }}</div>
+                <div class="font-semibold text-themed">{{ orderTitle(order) }}</div>
                 <div class="mt-1 break-all font-mono text-xs text-themed-muted">{{ order.orderNo }}</div>
               </div>
               <span :class="['badge border shrink-0', statusClass(order.status)]">{{ statusLabel(order) }}</span>
             </div>
             <div class="mt-3 grid gap-2 text-xs text-themed-muted sm:grid-cols-2">
-              <div class="rounded-md bg-themed-secondary p-2">
-                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">用户</div>
+              <div class="rounded-lg bg-themed-secondary p-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">{{ t('common.user') }}</div>
                 <div class="mt-1 text-themed">{{ order.user?.username || `#${order.userId}` }}</div>
                 <div class="mt-1 break-all">{{ order.user?.email || '-' }}</div>
               </div>
-              <div class="rounded-md bg-themed-secondary p-2">
-                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">金额</div>
+              <div class="rounded-lg bg-themed-secondary p-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.amount') }}</div>
                 <div class="mt-1 font-mono font-medium tabular-nums text-themed">{{ formatMoney(order.amount) }}</div>
                 <div class="mt-1">{{ sourceLabel(order.sourceType) }}</div>
               </div>
-              <div class="rounded-md bg-themed-secondary p-2">
-                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">关联实例</div>
+              <div class="rounded-lg bg-themed-secondary p-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">{{ t('operations.instance') }}</div>
                 <div class="mt-1 text-themed">{{ instanceName(order) }}</div>
               </div>
-              <div class="rounded-md bg-themed-secondary p-2">
-                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">时间</div>
+              <div class="rounded-lg bg-themed-secondary p-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.time') }}</div>
                 <div class="mt-1 font-mono tabular-nums text-themed">{{ formatTime(order.createdAt) }}</div>
               </div>
             </div>
@@ -662,20 +703,20 @@ onMounted(() => {
           <table class="w-full table-fixed divide-y divide-themed">
           <thead class="bg-themed-tertiary">
             <tr>
-              <th class="w-[18%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">订单</th>
-              <th class="w-[12%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">用户</th>
-              <th class="w-[10%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">类型</th>
-              <th class="w-[10%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">金额</th>
-              <th class="w-[10%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">状态</th>
-              <th class="w-[14%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">关联实例</th>
-              <th class="w-[16%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">时间</th>
-              <th class="w-[10%] px-4 py-2.5 text-right text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">操作</th>
+              <th class="w-[18%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('orderCenter.order') }}</th>
+              <th class="w-[12%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('common.user') }}</th>
+              <th class="w-[10%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.type') }}</th>
+              <th class="w-[10%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.amount') }}</th>
+              <th class="w-[10%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('common.status') }}</th>
+              <th class="w-[14%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('operations.instance') }}</th>
+              <th class="w-[16%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.time') }}</th>
+              <th class="w-[10%] px-4 py-2.5 text-right text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('common.actions') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-themed">
             <tr v-for="order in orders" :key="order.id" class="text-[13px] text-themed transition-colors hover:bg-themed-hover [&>td]:break-words">
               <td class="px-4 py-3">
-                <div class="font-medium text-themed">{{ order.title }}</div>
+                <div class="font-medium text-themed">{{ orderTitle(order) }}</div>
                 <div class="font-mono text-xs text-themed-muted">{{ order.orderNo }}</div>
               </td>
               <td class="px-4 py-3">
@@ -696,7 +737,7 @@ onMounted(() => {
               <td class="px-4 py-3 text-themed-muted">{{ instanceName(order) }}</td>
               <td class="px-4 py-3 font-mono tabular-nums text-themed-muted">{{ formatTime(order.createdAt) }}</td>
               <td class="px-4 py-3 text-right">
-                <button class="btn btn-sm btn-secondary" @click="openDetail(order)">详情</button>
+                <button class="btn btn-sm btn-secondary max-w-full whitespace-normal" @click="openDetail(order)">{{ t('common.details') }}</button>
               </td>
             </tr>
           </tbody>
@@ -704,42 +745,32 @@ onMounted(() => {
         </div>
       </template>
 
-      <div class="flex items-center justify-between border-t border-themed px-4 py-3 text-sm text-themed-muted">
-        <span>共 <span class="font-mono tabular-nums">{{ total }}</span> 条记录</span>
-        <div class="flex items-center gap-2">
-          <button class="btn btn-sm btn-secondary" :disabled="page <= 1" @click="goPage(page - 1)">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>
-            上一页
-          </button>
-          <span class="font-mono tabular-nums">{{ page }} / {{ totalPages }}</span>
-          <button class="btn btn-sm btn-secondary" :disabled="page >= totalPages" @click="goPage(page + 1)">
-            下一页
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg>
-          </button>
-        </div>
-      </div>
+      <ListPagination class="border-t border-themed px-4" :page="page" :total="total"
+        :page-size="pageSize" :disabled="loading" @change="goPage" />
     </section>
 
     <section class="card overflow-hidden">
       <div class="flex flex-col gap-3 border-b border-themed p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 class="text-base font-semibold text-themed">调账审批</h2>
-          <p class="mt-1 text-sm text-themed-muted">订单退款、补款和扣款先进入审批任务，通过后才会写入余额日志。</p>
+          <h2 class="text-base font-semibold text-themed">{{ t('adminOrders.approvals') }}</h2>
+          <p class="mt-1 text-sm text-themed-muted">{{ t('adminOrders.approvalsHint') }}</p>
         </div>
         <div class="flex items-center gap-2">
-          <select v-model="requestStatus" class="input w-32" @change="applyRequestFilters">
+          <select v-model="requestStatus" :aria-label="t('adminOrders.approvals')" class="input w-32" @change="applyRequestFilters">
             <option v-for="item in requestStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
           </select>
           <button class="btn btn-secondary btn-sm shrink-0" :disabled="requestLoading" @click="loadAdjustmentRequests">
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
-            刷新
+            {{ t('common.refresh') }}
           </button>
         </div>
       </div>
 
-      <div v-if="requestError" class="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">{{ requestError }}</div>
-      <div v-if="requestLoading" class="p-6 text-center text-sm text-themed-muted">正在加载审批任务...</div>
-      <div v-else-if="adjustmentRequests.length === 0" class="p-6 text-center text-sm text-themed-muted">暂无调账审批任务</div>
+      <div v-if="requestError" role="alert" class="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">{{ requestError }}
+        <button class="btn btn-secondary btn-sm" @click="loadAdjustmentRequests">{{ t('common.retry') }}</button>
+      </div>
+      <div v-else-if="requestLoading" role="status" class="p-6 text-center text-sm text-themed-muted">{{ t('common.loading') }}</div>
+      <div v-else-if="adjustmentRequests.length === 0" class="p-6 text-center text-sm text-themed-muted">{{ t('adminOrders.noRequests') }}</div>
       <template v-else>
         <div class="space-y-3 p-4 lg:hidden">
           <div v-for="request in adjustmentRequests" :key="request.id" class="rounded-lg border border-themed bg-themed-surface p-4 text-sm">
@@ -753,31 +784,31 @@ onMounted(() => {
               </span>
             </div>
             <div class="mt-3 grid gap-2 text-xs text-themed-muted sm:grid-cols-2">
-              <div class="rounded-md bg-themed-secondary p-2">
-                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">用户</div>
+              <div class="rounded-lg bg-themed-secondary p-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">{{ t('common.user') }}</div>
                 <div class="mt-1 text-themed">{{ request.user.username }}</div>
-                <div class="mt-1">申请人 {{ request.requestedBy.username }}</div>
+                <div class="mt-1">{{ t('adminOrders.requester') }} {{ request.requestedBy.username }}</div>
               </div>
-              <div class="rounded-md bg-themed-secondary p-2">
-                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">金额</div>
-                <div class="mt-1 font-mono font-medium tabular-nums" :class="request.amount >= 0 ? 'text-green-700 dark:text-green-300' : 'text-rose-700 dark:text-rose-300'">
-                  {{ request.amount >= 0 ? '+' : '' }}{{ formatMoney(request.amount) }}
+              <div class="rounded-lg bg-themed-secondary p-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.balanceChange') }}</div>
+                <div class="mt-1 font-mono font-medium tabular-nums" :class="balanceChange(request) >= 0 ? 'text-green-700 dark:text-green-300' : 'text-rose-700 dark:text-rose-300'">
+                  {{ balanceChange(request) >= 0 ? '+' : '' }}{{ formatMoney(balanceChange(request)) }}
                 </div>
               </div>
-              <div class="rounded-md bg-themed-secondary p-2">
-                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">来源</div>
+              <div class="rounded-lg bg-themed-secondary p-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.source') }}</div>
                 <div class="mt-1 font-mono text-themed">{{ request.orderNo || '-' }}</div>
-                <div class="mt-1">{{ request.sourceType || '-' }}</div>
+                <div class="mt-1">{{ sourceLabel(request.sourceType) }}</div>
               </div>
-              <div class="rounded-md bg-themed-secondary p-2">
-                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">时间</div>
+              <div class="rounded-lg bg-themed-secondary p-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.time') }}</div>
                 <div class="mt-1 font-mono tabular-nums text-themed">{{ formatTime(request.createdAt) }}</div>
               </div>
             </div>
             <div class="mt-3 flex flex-wrap justify-end gap-2">
               <template v-if="request.status === 'pending'">
-                <button class="btn btn-sm btn-danger" :disabled="reviewLoadingId === request.id" @click="rejectAdjustmentRequest(request)">驳回</button>
-                <button class="btn btn-sm btn-primary" :disabled="reviewLoadingId === request.id" @click="approveAdjustmentRequest(request)">通过并执行</button>
+                <button class="btn btn-sm btn-danger max-w-full whitespace-normal" :disabled="reviewLoadingId !== null" @click="rejectAdjustmentRequest(request)">{{ t('adminOrders.reject') }}</button>
+                <button class="btn btn-sm btn-primary max-w-full whitespace-normal" :disabled="reviewLoadingId !== null" @click="approveAdjustmentRequest(request)">{{ t('adminOrders.approve') }}</button>
               </template>
               <span v-else class="text-xs text-themed-muted">{{ request.reviewedBy?.username || '-' }}</span>
             </div>
@@ -787,13 +818,13 @@ onMounted(() => {
           <table class="w-full table-fixed divide-y divide-themed">
           <thead class="bg-themed-tertiary">
             <tr>
-              <th class="w-[20%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">申请</th>
-              <th class="w-[14%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">用户</th>
-              <th class="w-[12%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">金额</th>
-              <th class="w-[16%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">来源</th>
-              <th class="w-[12%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">状态</th>
-              <th class="w-[16%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">时间</th>
-              <th class="w-[10%] px-4 py-2.5 text-right text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">操作</th>
+              <th class="w-[17%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.request') }}</th>
+              <th class="w-[14%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('common.user') }}</th>
+              <th class="w-[12%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.balanceChange') }}</th>
+              <th class="w-[14%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.source') }}</th>
+              <th class="w-[12%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('common.status') }}</th>
+              <th class="w-[14%] px-4 py-2.5 text-left text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.time') }}</th>
+              <th class="w-[17%] px-4 py-2.5 text-right text-[11px] font-mono font-medium uppercase tracking-wider text-themed-faint">{{ t('common.actions') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-themed">
@@ -804,14 +835,14 @@ onMounted(() => {
               </td>
               <td class="px-4 py-3">
                 <div class="text-themed">{{ request.user.username }}</div>
-                <div class="text-xs text-themed-muted">申请人 {{ request.requestedBy.username }}</div>
+                <div class="text-xs text-themed-muted">{{ t('adminOrders.requester') }} {{ request.requestedBy.username }}</div>
               </td>
-              <td class="px-4 py-3 font-mono font-medium tabular-nums" :class="request.amount >= 0 ? 'text-green-700 dark:text-green-300' : 'text-rose-700 dark:text-rose-300'">
-                {{ request.amount >= 0 ? '+' : '' }}{{ formatMoney(request.amount) }}
+              <td class="px-4 py-3 font-mono font-medium tabular-nums" :class="balanceChange(request) >= 0 ? 'text-green-700 dark:text-green-300' : 'text-rose-700 dark:text-rose-300'">
+                {{ balanceChange(request) >= 0 ? '+' : '' }}{{ formatMoney(balanceChange(request)) }}
               </td>
               <td class="px-4 py-3 text-themed-muted">
                 <div class="font-mono">{{ request.orderNo || '-' }}</div>
-                <div class="text-xs">{{ request.sourceType || '-' }}</div>
+                <div class="text-xs">{{ sourceLabel(request.sourceType) }}</div>
               </td>
               <td class="px-4 py-3">
                 <span :class="['badge border', adjustmentStatusClass(request.status)]">
@@ -820,9 +851,9 @@ onMounted(() => {
               </td>
               <td class="px-4 py-3 font-mono tabular-nums text-themed-muted">{{ formatTime(request.createdAt) }}</td>
               <td class="px-4 py-3 text-right">
-                <div v-if="request.status === 'pending'" class="flex justify-end gap-2">
-                  <button class="btn btn-sm btn-danger" :disabled="reviewLoadingId === request.id" @click="rejectAdjustmentRequest(request)">驳回</button>
-                  <button class="btn btn-sm btn-primary" :disabled="reviewLoadingId === request.id" @click="approveAdjustmentRequest(request)">通过并执行</button>
+                <div v-if="request.status === 'pending'" class="flex flex-wrap justify-end gap-2">
+                  <button class="btn btn-sm btn-danger max-w-full whitespace-normal" :disabled="reviewLoadingId !== null" @click="rejectAdjustmentRequest(request)">{{ t('adminOrders.reject') }}</button>
+                  <button class="btn btn-sm btn-primary max-w-full whitespace-normal" :disabled="reviewLoadingId !== null" @click="approveAdjustmentRequest(request)">{{ t('adminOrders.approve') }}</button>
                 </div>
                 <span v-else class="text-xs text-themed-muted">{{ request.reviewedBy?.username || '-' }}</span>
               </td>
@@ -832,69 +863,62 @@ onMounted(() => {
         </div>
       </template>
 
-      <div class="flex items-center justify-between border-t border-themed px-4 py-3 text-sm text-themed-muted">
-        <span>共 <span class="font-mono tabular-nums">{{ requestTotal }}</span> 条审批</span>
-        <div class="flex items-center gap-2">
-          <button class="btn btn-sm btn-secondary" :disabled="requestPage <= 1" @click="goRequestPage(requestPage - 1)">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>
-            上一页
-          </button>
-          <span class="font-mono tabular-nums">{{ requestPage }} / {{ requestTotalPages }}</span>
-          <button class="btn btn-sm btn-secondary" :disabled="requestPage >= requestTotalPages" @click="goRequestPage(requestPage + 1)">
-            下一页
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg>
-          </button>
-        </div>
-      </div>
+      <ListPagination v-if="!requestError" class="border-t border-themed px-4" :page="requestPage" :total="requestTotal"
+        :page-size="requestPageSize" :disabled="requestLoading" @change="goRequestPage" />
     </section>
 
-    <div v-if="selectedOrder" class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm" @click.self="selectedOrder = null">
-      <aside class="order-drawer-panel h-full w-full max-w-xl overflow-y-auto bg-themed-surface p-6 shadow-2xl">
+    <div v-if="selectedOrder" class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm" @click.self="closeDetail">
+      <aside v-dialog-focus role="dialog" aria-modal="true" aria-labelledby="admin-order-title" @keydown.esc.stop="closeDetail"
+        class="order-drawer-panel rounded-lg break-words h-full w-full max-w-xl overflow-y-auto bg-themed-surface p-6 shadow-2xl">
         <div class="flex items-start justify-between gap-4">
           <div class="min-w-0">
-            <h2 class="text-xl font-semibold text-themed">{{ selectedOrder.title }}</h2>
+            <h2 id="admin-order-title" class="text-xl font-semibold text-themed">{{ orderTitle(selectedOrder) }}</h2>
             <p class="mt-1 break-all font-mono text-sm text-themed-muted">{{ selectedOrder.orderNo }}</p>
           </div>
-          <button class="btn btn-ghost btn-sm shrink-0" @click="selectedOrder = null">
+          <button class="btn btn-ghost btn-sm shrink-0" :aria-label="t('common.close')" :disabled="actionLoading" @click="closeDetail">
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
           </button>
         </div>
 
-        <div v-if="detailLoading" class="mt-6 text-sm text-themed-muted">正在加载详情...</div>
+        <div v-if="detailLoading" role="status" class="mt-6 text-sm text-themed-muted">{{ t('common.loading') }}</div>
+        <div v-else-if="detailError" class="mt-6 flex flex-wrap items-center gap-3" role="alert">
+          {{ t('orderCenter.detailFailed') }}
+          <button class="btn btn-secondary" @click="openDetail(selectedOrder)">{{ t('common.retry') }}</button>
+        </div>
         <dl v-else class="mt-6 grid gap-3 text-sm">
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">用户</dt><dd class="col-span-2 text-themed">{{ selectedOrder.user?.username || `#${selectedOrder.userId}` }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">状态</dt><dd class="col-span-2 text-themed">{{ statusLabel(selectedOrder) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">金额</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.amount) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">实际到账</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ selectedOrder.actualAmount === null ? '-' : formatMoney(selectedOrder.actualAmount) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">手续费</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.fee) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">支付渠道</dt><dd class="col-span-2 text-themed">{{ selectedOrder.provider?.name || selectedOrder.paymentMethod || '-' }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('common.user') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.user?.username || `#${selectedOrder.userId}` }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('common.status') }}</dt><dd class="col-span-2 text-themed">{{ statusLabel(selectedOrder) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('adminOrders.amount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.amount) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ selectedOrder.status === 'pending' ? t('adminOrders.estimated') : t('adminOrders.credited') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ selectedOrder.actualAmount === null ? '-' : formatMoney(selectedOrder.actualAmount) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('adminOrders.fee') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.fee) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('adminOrders.channel') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.provider?.name || (selectedOrder.paymentMethod === 'balance' ? t('adminOrders.balance') : selectedOrder.paymentMethod) || '-' }}</dd></div>
           <div v-if="selectedOrder.providerStatusSummary" class="grid grid-cols-3 gap-3">
-            <dt class="text-xs uppercase tracking-wider text-themed-faint">Provider 摘要</dt>
+            <dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('adminOrders.summary') }}</dt>
             <dd class="col-span-2 text-themed">
-              <div>原始状态：{{ selectedOrder.providerStatusSummary.rawStatus }}</div>
-              <div>交易号：<span class="font-mono">{{ selectedOrder.providerStatusSummary.tradeNo || '-' }}</span></div>
-              <div>回调时间：<span class="font-mono tabular-nums">{{ formatTime(selectedOrder.providerStatusSummary.callbackAt) }}</span></div>
+              <div>{{ t('adminOrders.rawStatus') }} {{ selectedOrder.providerStatusSummary.rawStatus }}</div>
+              <div>{{ t('orderCenter.tradeNo') }} <span class="font-mono">{{ selectedOrder.providerStatusSummary.tradeNo || '-' }}</span></div>
+              <div>{{ t('adminOrders.callbackAt') }} <span class="font-mono tabular-nums">{{ formatTime(selectedOrder.providerStatusSummary.callbackAt) }}</span></div>
             </dd>
           </div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">交易号</dt><dd class="col-span-2 break-all font-mono text-themed">{{ selectedOrder.tradeNo || '-' }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">关联实例</dt><dd class="col-span-2 text-themed">{{ instanceName(selectedOrder) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">账期</dt><dd class="col-span-2 text-themed">{{ selectedOrder.months ? `${selectedOrder.months} 个月` : '-' }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">开始时间</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatTime(selectedOrder.periodStart) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">结束时间</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatTime(selectedOrder.periodEnd) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">创建时间</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatTime(selectedOrder.createdAt) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">完成时间</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatTime(selectedOrder.completedAt) }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">失败原因</dt><dd class="col-span-2 text-themed">{{ selectedOrder.failReason || '-' }}</dd></div>
-          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">备注</dt><dd class="col-span-2 text-themed">{{ selectedOrder.remark || '-' }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('orderCenter.tradeNo') }}</dt><dd class="col-span-2 break-all font-mono text-themed">{{ selectedOrder.tradeNo || '-' }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('operations.instance') }}</dt><dd class="col-span-2 text-themed">{{ instanceName(selectedOrder) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('orderCenter.period') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.months ? t('orderCenter.months', { months: selectedOrder.months }) : '-' }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('orderCenter.start') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatTime(selectedOrder.periodStart) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('orderCenter.end') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatTime(selectedOrder.periodEnd) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('common.createdAt') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatTime(selectedOrder.createdAt) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('adminOrders.completedAt') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatTime(selectedOrder.completedAt) }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('orderCenter.failure') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.failReason || '-' }}</dd></div>
+          <div class="grid grid-cols-3 gap-3"><dt class="text-xs uppercase tracking-wider text-themed-faint">{{ t('orderCenter.remark') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.remark || '-' }}</dd></div>
         </dl>
 
-        <div v-if="actionMessage" class="mt-5 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700 dark:border-green-500/20 dark:bg-green-500/10 dark:text-green-300">{{ actionMessage }}</div>
-        <div v-if="actionError" class="mt-5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">{{ actionError }}</div>
+        <div v-if="actionMessage" role="status" class="mt-5 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700 dark:border-green-500/20 dark:bg-green-500/10 dark:text-green-300">{{ actionMessage }}</div>
+        <div v-if="actionError" role="alert" class="mt-5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">{{ actionError }}</div>
 
-        <section class="mt-6 border-t border-themed pt-5">
+        <section v-if="!detailLoading && !detailError" class="mt-6 border-t border-themed pt-5">
           <div class="flex items-center justify-between gap-3">
             <div>
-              <h3 class="text-base font-semibold text-themed">订单运营处理</h3>
-              <p class="mt-1 text-sm text-themed-muted">登记争议状态和人工退款申请。退款登记只创建调账审批，不会直接修改余额。</p>
+              <h3 class="text-base font-semibold text-themed">{{ t('adminOrders.caseTitle') }}</h3>
+              <p class="mt-1 text-sm text-themed-muted">{{ t('adminOrders.caseHint') }}</p>
             </div>
             <span :class="['badge border shrink-0', operationStatusClass(selectedOrder.operationCase?.status)]">
               {{ operationStatusLabel(selectedOrder.operationCase?.status) }}
@@ -903,11 +927,11 @@ onMounted(() => {
 
           <div v-if="selectedOrder.operationCase" class="mt-4 rounded-lg border border-themed bg-themed-secondary p-3 text-sm">
             <div class="grid gap-2 text-themed-muted">
-              <div>最近处理：{{ selectedOrder.operationCase.updatedBy?.username || selectedOrder.operationCase.createdBy?.username || '-' }} · <span class="font-mono tabular-nums">{{ formatTime(selectedOrder.operationCase.updatedAt) }}</span></div>
-              <div>处理原因：<span class="text-themed">{{ selectedOrder.operationCase.reason }}</span></div>
-              <div v-if="selectedOrder.operationCase.result">处理结果：<span class="text-themed">{{ selectedOrder.operationCase.result }}</span></div>
+              <div>{{ t('adminOrders.lastUpdate') }} {{ selectedOrder.operationCase.updatedBy?.username || selectedOrder.operationCase.createdBy?.username || '-' }} · <span class="font-mono tabular-nums">{{ formatTime(selectedOrder.operationCase.updatedAt) }}</span></div>
+              <div>{{ t('adminOrders.reason') }} <span class="text-themed">{{ selectedOrder.operationCase.reason }}</span></div>
+              <div v-if="selectedOrder.operationCase.result">{{ t('adminOrders.result') }} <span class="text-themed">{{ selectedOrder.operationCase.result }}</span></div>
               <div v-if="selectedOrder.operationCase.balanceAdjustmentRequest">
-                关联审批：
+                {{ t('adminOrders.relatedApproval') }}
                 <span class="text-themed"><span class="font-mono tabular-nums">#{{ selectedOrder.operationCase.balanceAdjustmentRequest.id }}</span> · {{ adjustmentTypeLabel(selectedOrder.operationCase.balanceAdjustmentRequest.requestType) }} · {{ adjustmentStatusLabel(selectedOrder.operationCase.balanceAdjustmentRequest.status) }}</span>
               </div>
             </div>
@@ -915,68 +939,71 @@ onMounted(() => {
 
           <div class="mt-4 grid gap-3">
             <label class="block text-sm">
-              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">争议状态</span>
+              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.caseStatus') }}</span>
               <select v-model="operationStatus" class="input" :disabled="actionLoading">
                 <option v-for="item in operationStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
               </select>
             </label>
             <label class="block text-sm">
-              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">处理原因</span>
-              <textarea v-model="operationReason" class="input min-h-[84px]" placeholder="写明订单异常、核查依据或退款原因" :disabled="actionLoading" />
+              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.reason') }}</span>
+              <textarea v-model="operationReason" class="input min-h-[84px]" :placeholder="t('adminOrders.reasonHint')" :disabled="actionLoading" />
             </label>
             <label class="block text-sm">
-              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">处理结果</span>
-              <textarea v-model="operationResult" class="input min-h-[72px]" placeholder="可选，例如已联系用户、等待 provider 对账、已补偿" :disabled="actionLoading" />
+              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.result') }}</span>
+              <textarea v-model="operationResult" class="input min-h-[72px]" :placeholder="t('adminOrders.resultHint')" :disabled="actionLoading" />
             </label>
             <label class="flex items-center gap-2 text-sm text-themed">
               <input v-model="operationCreateRefundRequest" type="checkbox" class="h-4 w-4 accent-primary-500" :disabled="actionLoading || hasPendingRefundRequest" />
-              <span>同时登记退款审批</span>
+              <span>{{ t('adminOrders.requestRefund') }}</span>
             </label>
             <label class="block text-sm">
-              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">退款金额</span>
-              <input v-model="operationRefundAmount" class="input font-mono tabular-nums" placeholder="勾选退款登记时必填，例如 10.00" :disabled="actionLoading || !operationCreateRefundRequest" />
+              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.refundAmount') }}</span>
+              <input v-model="operationRefundAmount" class="input font-mono tabular-nums" :placeholder="t('adminOrders.refundHint')" :disabled="actionLoading || !operationCreateRefundRequest" />
             </label>
-            <p v-if="hasPendingRefundRequest" class="text-sm text-amber-600 dark:text-amber-400">该订单已有待审核退款审批，需处理完成后才能再次登记。</p>
-            <button class="btn btn-primary justify-self-start" :disabled="actionLoading" @click="saveOperationCase">保存运营处理</button>
+            <p v-if="operationCreateRefundRequest && selectedOrder.sourceType === 'recharge'" class="text-sm text-amber-700 dark:text-amber-300">
+              {{ t('adminOrders.reclaimHint') }}
+            </p>
+            <p v-if="hasPendingRefundRequest" class="text-sm text-amber-600 dark:text-amber-400">{{ t('adminOrders.pendingRefund') }}</p>
+            <button class="btn btn-primary justify-self-start" :disabled="actionLoading" @click="saveOperationCase">{{ t('adminOrders.saveCase') }}</button>
           </div>
         </section>
 
-        <section v-if="selectedOrder.sourceType === 'recharge'" class="mt-6 border-t border-themed pt-5">
-          <h3 class="text-base font-semibold text-themed">充值订单处理</h3>
-          <p class="mt-1 text-sm text-themed-muted">仅待支付或处理中订单允许人工完成或标记失败，入账仍走原有充值完成逻辑。</p>
+        <section v-if="!detailLoading && !detailError && selectedOrder.sourceType === 'recharge'" class="mt-6 border-t border-themed pt-5">
+          <h3 class="text-base font-semibold text-themed">{{ t('adminOrders.rechargeTitle') }}</h3>
+          <p class="mt-1 text-sm text-themed-muted">{{ t('adminOrders.rechargeHint') }}</p>
           <div class="mt-4 grid gap-3">
             <label class="block text-sm">
-              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">交易号</span>
-              <input v-model="completeTradeNo" class="input font-mono" placeholder="可选，第三方交易号或线下凭证号" :disabled="!canCompleteRecharge || actionLoading" />
+              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">{{ t('orderCenter.tradeNo') }}</span>
+              <input v-model="completeTradeNo" class="input font-mono" :placeholder="t('adminOrders.tradeHint')" :disabled="!canCompleteRecharge || actionLoading" />
             </label>
             <label class="block text-sm">
-              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">实际入账金额</span>
-              <input v-model="completeActualAmount" class="input font-mono tabular-nums" placeholder="留空则按订单金额入账" :disabled="!canCompleteRecharge || actionLoading" />
+              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.creditAmount') }}</span>
+              <input v-model="completeActualAmount" class="input font-mono tabular-nums" :placeholder="t('adminOrders.creditHint')" :disabled="!canCompleteRecharge || actionLoading" />
             </label>
             <div class="flex flex-wrap gap-2">
-              <button class="btn btn-primary" :disabled="!canCompleteRecharge || actionLoading" @click="completeRecharge">手动完成并入账</button>
+              <button class="btn btn-primary" :disabled="!canCompleteRecharge || actionLoading" @click="completeRecharge">{{ t('adminOrders.complete') }}</button>
             </div>
             <label class="block text-sm">
-              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">失败原因</span>
-              <textarea v-model="failReason" class="input min-h-[84px]" placeholder="标记失败时必须填写原因" :disabled="!canFailRecharge || actionLoading" />
+              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">{{ t('orderCenter.failure') }}</span>
+              <textarea v-model="failReason" class="input min-h-[84px]" :placeholder="t('adminOrders.failureHint')" :disabled="!canFailRecharge || actionLoading" />
             </label>
-            <button class="btn btn-danger justify-self-start" :disabled="!canFailRecharge || actionLoading" @click="failRecharge">标记失败</button>
+            <button class="btn btn-danger justify-self-start" :disabled="!canFailRecharge || actionLoading" @click="failRecharge">{{ t('adminOrders.markFailed') }}</button>
           </div>
         </section>
 
-        <section class="mt-6 border-t border-themed pt-5">
-          <h3 class="text-base font-semibold text-themed">人工调账 / 退款审批</h3>
-          <p class="mt-1 text-sm text-themed-muted">用于补款、退款或扣款。正数增加用户余额，负数扣减用户余额；提交后进入审批任务，通过后才会写入余额日志。</p>
+        <section v-if="!detailLoading && !detailError" class="mt-6 border-t border-themed pt-5">
+          <h3 class="text-base font-semibold text-themed">{{ t('adminOrders.adjustTitle') }}</h3>
+          <p class="mt-1 text-sm text-themed-muted">{{ selectedOrder.sourceType === 'recharge' ? t('adminOrders.rechargeAdjustHint') : t('adminOrders.adjustHint') }}</p>
           <div class="mt-4 grid gap-3">
             <label class="block text-sm">
-              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">调账金额</span>
-              <input v-model="adjustmentAmount" class="input font-mono tabular-nums" placeholder="例如 10.00 或 -5.00" :disabled="actionLoading" />
+              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.adjustAmount') }}</span>
+              <input v-model="adjustmentAmount" class="input font-mono tabular-nums" :placeholder="t('adminOrders.adjustAmountHint')" :disabled="actionLoading" />
             </label>
             <label class="block text-sm">
-              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">调账原因</span>
-              <textarea v-model="adjustmentRemark" class="input min-h-[84px]" placeholder="必须写明订单、原因和处理结论" :disabled="actionLoading" />
+              <span class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-themed-faint">{{ t('adminOrders.adjustReason') }}</span>
+              <textarea v-model="adjustmentRemark" class="input min-h-[84px]" :placeholder="t('adminOrders.adjustReasonHint')" :disabled="actionLoading" />
             </label>
-            <button class="btn btn-primary justify-self-start" :disabled="actionLoading" @click="adjustBalance">提交调账审批</button>
+            <button class="btn btn-primary justify-self-start" :disabled="actionLoading" @click="adjustBalance">{{ t('adminOrders.submitAdjustment') }}</button>
           </div>
         </section>
       </aside>

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { en, zhCN, zhTW } from '../../client/src/locales/adminOrders.js'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
@@ -64,15 +65,15 @@ assert.ok(adminApi.includes('recordOperation'), 'admin API must expose order ope
 assert.ok(adminApi.includes("http.post(`/admin/orders/${sourceType}/${sourceId}/operation`, data)"), 'admin operation API path mismatch')
 assert.ok(!userApi.includes('/admin/orders') && !userApi.includes('recordOperation'), 'user API must not expose admin order operation route')
 
-assert.ok(adminOrdersView.includes('订单运营处理'), 'admin order detail must render operation panel')
-assert.ok(adminOrdersView.includes('同时登记退款审批'), 'admin UI must expose refund registration')
-assert.ok(adminOrdersView.includes('不会直接修改余额'), 'admin UI must make approval-only refund behavior explicit')
+assert.ok(adminOrdersView.includes("t('adminOrders.caseTitle')") && zhCN.caseTitle === '订单运营处理', 'admin order detail must render operation panel')
+assert.ok(adminOrdersView.includes("t('adminOrders.requestRefund')") && zhCN.requestRefund === '同时登记退款审批', 'admin UI must expose refund registration')
+assert.ok(adminOrdersView.includes("t('adminOrders.caseHint')") && zhCN.caseHint.includes('不会直接修改余额') && zhTW.caseHint.includes('不會直接修改餘額') && en.caseHint.includes('only after approval'), 'admin UI must make approval-only refund behavior explicit')
 assert.ok(adminOrdersView.includes('hasPendingRefundRequest'), 'admin UI must block duplicate pending refund registration')
 assert.ok(adminOrdersView.includes('keyword') && adminOrdersView.includes('createdFrom') && adminOrdersView.includes('createdTo'), 'admin order list must expose search and date filters')
 assert.ok(adminOrdersView.includes('api.orders.recordOperation'), 'admin UI must call order operation API')
 assert.ok(!adminOrdersView.includes('api.admin.adjustUserBalance'), 'admin order center must not directly mutate balance')
 
-assert.ok(!userOrdersView.includes('订单运营处理'), 'user order page must not expose admin operation panel')
+assert.ok(!userOrdersView.includes('订单运营处理') && !userOrdersView.includes('adminOrders.'), 'user order page must not expose admin operation panel')
 assert.ok(!userOrdersView.includes('退款审批'), 'user order page must not expose admin refund approval wording')
 
 console.log('order payment operations guards passed')
