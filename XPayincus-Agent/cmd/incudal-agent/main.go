@@ -19,7 +19,7 @@ import (
 	"github.com/XiaoLong-Taiwan/XPayincus-Agent/internal/upgrade"
 )
 
-var version = "v1.0.47"
+var version = "v1.0.48"
 var operationStatePath string
 
 func main() {
