@@ -1759,7 +1759,7 @@ async function handleSubmit(): Promise<void> {
                   <span>{{ pricingLabel }} <strong>{{ summaryPrice }}</strong> · {{ selectedPlan && getBillingCycleLabel(selectedPlan.billingCycle) }}</span>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <button type="button" class="btn btn-secondary" :disabled="purchaseReviewLoading || submitting" @click="reviewPurchase">{{ t('operations.review') }}</button>
+                  <button type="button" class="btn btn-secondary" :disabled="purchaseReviewLoading || submitting" @click="reviewPurchase()">{{ t('operations.review') }}</button>
                   <button type="button" class="btn btn-secondary" @click="rechargeForPurchase">{{ t('operations.recharge') }}</button>
                   <RouterLink class="btn btn-secondary" to="/tasks">{{ t('operations.title') }}</RouterLink>
                 </div>

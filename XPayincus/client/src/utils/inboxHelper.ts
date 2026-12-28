@@ -99,6 +99,7 @@ const EVENT_TYPE_CATEGORY_MAP: Record<string, MessageCategory> = {
   ticket_replied: 'ticket',
   ticket_status_changed: 'ticket',
   ticket_closed: 'ticket',
+  ticket_auto_closed: 'ticket',
   
   // 系统公告
   system_announcement: 'system',
@@ -253,10 +254,11 @@ export function getMessageRoute(message: InboxMessage): string | null {
       
     case 'ticket':
       // 工单相关 - 跳转到工单页面
-      if (data.ticketId) {
-        return ticketsPath(String(data.ticketId))
+      if (!/^[1-9]\d*$/.test(String(data.ticketId)) || !Number.isSafeInteger(Number(data.ticketId))) return ticketsPath()
+      if (/^[1-9]\d*$/.test(String(data.messageId)) && Number.isSafeInteger(Number(data.messageId))) {
+        return ticketsPath(String(data.ticketId)) + '&message=' + String(data.messageId)
       }
-      return ticketsPath()
+      return ticketsPath(String(data.ticketId))
   }
   
   return null

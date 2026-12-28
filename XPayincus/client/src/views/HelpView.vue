@@ -4,11 +4,25 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { parseMarkdown } from '@/utils/markdown'
-import { helpPath } from '@/utils/app-paths'
+import { helpPath, ticketsPath, loginPath } from '@/utils/app-paths'
+import { useConfigStore } from '@/stores/config'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
 const router = useRouter()
 const { locale, t } = useI18n()
+const auth = useAuthStore()
+const config = useConfigStore()
+const feedback = ref<'solved' | 'support'>()
+const related = ref<HelpArticle[]>([])
+let articleSequence = 0
+const contact = computed(() => {
+  const email = config.loaded && config.footerContactEmail?.trim()
+  if (email && /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(email)) return 'mailto:' + email
+  const telegram = config.loaded && config.footerTelegramLink?.trim()
+  if (telegram && /^https:\/\/t\.me\/[A-Za-z0-9_+-]+$/.test(telegram)) return telegram
+  return ''
+})
 
 // 列表视图
 interface HelpArticle {
@@ -73,6 +87,7 @@ function isHelpArticleNotFoundError(err: unknown): boolean {
 }
 
 onMounted(async (): Promise<void> => {
+  void config.loadPublicConfig()
   // 并行加载分类配置和分类列表
   await Promise.all([loadCategoryConfig(), loadCategories()])
   
@@ -99,6 +114,7 @@ watch(() => route.params.slug, async (newSlug) => {
   if (newSlug) {
     await loadArticle(newSlug as string)
   } else {
+    articleSequence++
     currentArticle.value = null
     articleLoaded.value = false
     await loadArticles()
@@ -146,19 +162,37 @@ async function loadArticles(): Promise<void> {
 }
 
 async function loadArticle(slug: string): Promise<void> {
+  const current = ++articleSequence
+  feedback.value = route.hash === '#support' ? 'support' : undefined
+  related.value = []
   articleLoading.value = true
   articleLoaded.value = false
   articleError.value = ''
   try {
-    const response = await api.help.getBySlug(slug)
+    if (!slug || slug.length > 200 || /[/?#\\]/.test(slug) || slug === '.' || slug === '..') {
+      currentArticle.value = null
+      articleError.value = t('help.articleNotFound')
+      return
+    }
+    const response = await api.help.getBySlug(encodeURIComponent(slug))
+    if (current !== articleSequence) return
     currentArticle.value = (response as { article?: HelpArticle }).article || null
+    if (currentArticle.value) {
+      void api.help.list({ category: currentArticle.value.category, page: 1, pageSize: 4 }).then(res => {
+        if (current !== articleSequence) return
+        const result = res as unknown as { articles?: HelpArticle[] }
+        related.value = (result.articles || []).filter(item => item.slug !== slug).slice(0, 3)
+      }).catch(() => { /* Related reading is optional. */ })
+    }
   } catch (err) {
-    console.error('Failed to load article:', err)
+    if (current !== articleSequence) return
     articleError.value = isHelpArticleNotFoundError(err) ? t('help.articleNotFound') : t('help.loadFailed')
     currentArticle.value = null
   } finally {
-    articleLoading.value = false
-    articleLoaded.value = true
+    if (current === articleSequence) {
+      articleLoading.value = false
+      articleLoaded.value = true
+    }
   }
 }
 
@@ -411,6 +445,28 @@ function formatDate(dateStr: string | null | undefined): string {
         <!-- Article Content -->
         <div v-else class="card p-6 md:p-8">
           <div class="markdown-body" v-html="articleHtml"></div>
+          <footer v-if="currentArticle" id="support" class="mt-8 space-y-4 border-t border-themed pt-5 text-sm [overflow-wrap:anywhere]">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold">{{ t('serviceUX.helpful') }}</span>
+              <button type="button" class="btn btn-secondary" :aria-pressed="feedback === 'solved'" @click="feedback = 'solved'">{{ t('serviceUX.solved') }}</button>
+              <button type="button" class="btn btn-secondary" :aria-pressed="feedback === 'support'" @click="feedback = 'support'">{{ t('serviceUX.needHelp') }}</button>
+            </div>
+            <RouterLink v-if="feedback === 'solved'" class="inline-block underline" :to="helpPath()">{{ t('help.backToHelp') }}</RouterLink>
+            <div v-else-if="feedback === 'support'" class="flex flex-wrap items-center gap-3">
+              <RouterLink v-if="!auth.isAuthenticated && config.ticketEnabled" class="btn btn-primary"
+                :to="{ path: loginPath(), query: { redirect: route.path + '#support' } }">{{ t('serviceUX.loginHelp') }}</RouterLink>
+              <RouterLink v-else-if="config.loaded && config.ticketEnabled && !auth.isAdmin" class="btn btn-primary"
+                :to="{ path: ticketsPath(), query: { compose: '1', article: currentArticle.slug } }">{{ t('tickets.createTicket') }}</RouterLink>
+              <span v-else-if="!config.ticketEnabled">{{ t('serviceUX.ticketDisabled') }}</span>
+              <a v-if="contact" class="underline" :href="contact" rel="noreferrer">{{ t('serviceUX.contact') }}</a>
+              <button v-else-if="!config.loaded" class="btn btn-secondary" @click="config.loadPublicConfig()">{{ t('common.retry') }}</button>
+            </div>
+            <div v-if="related.length" class="space-y-2">
+              <h2 class="font-semibold">{{ t('serviceUX.related') }}</h2>
+              <RouterLink v-for="article in related" :key="article.id" class="block underline"
+                :to="{ name: 'help-article', params: { slug: article.slug } }">{{ article.title }}</RouterLink>
+            </div>
+          </footer>
         </div>
       </template>
     </div>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onActivated, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { useConfigStore } from '@/stores/config'
+import { inboxPath, isAdminEntry } from '@/utils/app-paths'
 import { useThemeStore } from '@/stores/theme'
 import { useInboxStore } from '@/stores/inbox'
 import { useToast } from '@/stores/toast'
@@ -29,6 +31,23 @@ const themeStore = useThemeStore()
 const inboxStore = useInboxStore()
 const toast = useToast()
 const authStore = useAuthStore()
+const config = useConfigStore()
+const canReopen = computed(() => !isAdminEntry && (!!config.popupAnnouncement || (!!config.popupPromoPackage && !!config.popupPromoImageUrl)))
+const marking = ref(new Set<number>())
+const failed = ref(false)
+let sequence = 0
+let previousMessage = 0
+function reopenAnnouncement() {
+  window.dispatchEvent(new Event('reopen-announcement'))
+}
+onActivated(async () => {
+  if (!previousMessage) return
+  await nextTick()
+  const button = document.getElementById('inbox-message-' + previousMessage)
+  button?.focus({ preventScroll: true })
+  button?.scrollIntoView({ block: 'nearest' })
+  previousMessage = 0
+})
 
 // 消息列表
 const messages = ref<InboxMessage[]>([])
@@ -76,6 +95,7 @@ const filteredMessages = computed(() => {
 
 // 加载消息列表
 async function loadMessages() {
+  const current = ++sequence
   loading.value = true
   try {
     const res = await api.inbox.list({
@@ -83,26 +103,34 @@ async function loadMessages() {
       pageSize: pageSize.value,
       isRead: filter.value === 'unread' ? false : undefined
     })
+    if (current !== sequence) return
+    failed.value = false
     messages.value = res.messages
     total.value = res.total
-  } catch (err) {
-    console.error('Failed to load inbox messages:', err)
-    toast.error(t('common.error'))
+  } catch {
+    if (current === sequence) failed.value = true
   } finally {
-    loading.value = false
-    loaded.value = true
+    if (current === sequence) {
+      loading.value = false
+      loaded.value = true
+    }
   }
 }
 
 // 标记单条已读
 async function markAsRead(message: InboxMessage) {
-  if (message.isRead) return
+  if (message.isRead || marking.value.has(message.id)) return
+  marking.value.add(message.id)
   try {
     await api.inbox.markAsRead(message.id)
-    message.isRead = true
-    inboxStore.decrementUnread()
+    if (!message.isRead) {
+      message.isRead = true
+      inboxStore.decrementUnread()
+    }
   } catch {
-    // 静默失败
+    toast.error(t('serviceUX.messageFailed'))
+  } finally {
+    marking.value.delete(message.id)
   }
 }
 
@@ -163,9 +191,12 @@ function setCategoryFilter(category: MessageCategory | 'all') {
 
 // 点击消息 - 标记已读并跳转
 async function handleMessageClick(message: InboxMessage) {
+  if (marking.value.has(message.id)) return
   await markAsRead(message)
+  if (route.path !== inboxPath()) return
   const targetRoute = getMessageRoute(message)
   if (targetRoute) {
+    previousMessage = message.id
     router.push(targetRoute)
   }
 }
@@ -200,7 +231,7 @@ onMounted(() => {
 
 // 路由变化时刷新
 watch(() => route.path, () => {
-  if (route.path === '/inbox') {
+  if (route.path === inboxPath()) {
     inboxStore.refresh()
   }
 })
@@ -214,7 +245,8 @@ watch(() => route.path, () => {
         <h1 class="page-title">{{ t('inbox.title') }}</h1>
         <p class="page-description">{{ t('inbox.description') }}</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <button v-if="canReopen" class="btn btn-secondary btn-sm" @click="reopenAnnouncement">{{ t('serviceUX.reopen') }}</button>
         <!-- 清空已读 -->
         <button
           class="btn btn-secondary btn-sm"
@@ -301,6 +333,10 @@ watch(() => route.path, () => {
         <p class="mt-3 text-sm text-themed-muted">{{ t('common.loading') }}</p>
       </div>
 
+      <div v-else-if="failed" role="alert" class="flex flex-wrap items-center gap-3 p-5 text-sm">
+        {{ t('common.error') }}
+        <button class="btn btn-secondary" :disabled="loading" @click="loadMessages">{{ t('common.retry') }}</button>
+      </div>
       <!-- 无消息 -->
       <div v-else-if="messages.length === 0" class="px-8 py-14 text-center">
         <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-themed-secondary">
@@ -342,7 +378,9 @@ watch(() => route.path, () => {
           </div>
 
           <!-- 内容 -->
-          <div class="min-w-0 flex-1" @click="handleMessageClick(message)">
+          <div :id="'inbox-message-' + message.id" class="min-w-0 flex-1 [overflow-wrap:anywhere]" role="button" tabindex="0"
+            :aria-busy="marking.has(message.id)" @click="handleMessageClick(message)"
+            @keydown.enter.prevent="handleMessageClick(message)" @keydown.space.prevent="handleMessageClick(message)">
             <div class="flex flex-wrap items-center gap-2">
               <!-- 类别标签 -->
               <span

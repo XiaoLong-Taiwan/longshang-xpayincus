@@ -239,6 +239,8 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
         if (host && host.user.role !== 'admin') {
           // 用户托管节点：发送通知给节点所有者
           await sendNotification(host.userId, 'ticket_created', {
+            ticketId: result.ticketId,
+            messageId: result.messageId,
             username: user.username,
             subject,
             hostName: host.name,
@@ -249,6 +251,8 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
           const adminIds = await getAllAdminUserIds()
           for (const adminId of adminIds) {
             await sendNotification(adminId, 'ticket_created', {
+              ticketId: result.ticketId,
+              messageId: result.messageId,
               username: user.username,
               subject,
               hostName: host?.name || '系统',
@@ -542,6 +546,7 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
     }
 
     await sendNotification(ticket.userId, 'ticket_replied', {
+      ticketId,
       subject: ticket.subject,
       hostName: ticket.host?.name || '系统',
       message: content,
@@ -659,6 +664,8 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
         if (access.isOwner) {
           // 宿主机所有者或管理员回复，通知工单创建用户
           await sendNotification(ticket.userId, 'ticket_replied', {
+            ticketId,
+            messageId: message.id,
             subject: ticket.subject,
             hostName: ticket.host?.name || '系统',
             replyFrom: user.username
@@ -668,6 +675,8 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
           if (isHostedTicket) {
             // 托管实例的工单：通知宿主机所有者
             await sendNotification(hostedTicketHost!.userId, 'ticket_replied', {
+              ticketId,
+              messageId: message.id,
               subject: ticket.subject,
               hostName: ticket.host?.name || '系统',
               replyFrom: user.username
@@ -677,6 +686,8 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
             const adminIds = await getAllAdminUserIds()
             for (const adminId of adminIds) {
               await sendNotification(adminId, 'ticket_replied', {
+                ticketId,
+                messageId: message.id,
                 subject: ticket.subject,
                 hostName: ticket.host?.name || '系统',
                 replyFrom: user.username
@@ -791,6 +802,7 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
     // 发送通知给用户
     try {
       await sendNotification(ticket.userId, 'ticket_status_changed', {
+        ticketId,
         subject: ticket.subject,
         hostName: ticket.host?.name || '系统',
         newStatus: status
@@ -853,6 +865,7 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
         if (isHostedTicket) {
           // 托管实例的工单：通知宿主机所有者
           await sendNotification(hostedTicketHost!.userId, 'ticket_closed', {
+            ticketId,
             subject: ticket.subject,
             hostName: ticket.host?.name || '系统',
             closedBy: user.username
@@ -862,6 +875,7 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
           const adminIds = await getAllAdminUserIds()
           for (const adminId of adminIds) {
             await sendNotification(adminId, 'ticket_closed', {
+              ticketId,
               subject: ticket.subject,
               hostName: ticket.host?.name || '系统',
               closedBy: user.username
@@ -871,6 +885,7 @@ export default async function ticketsRoutes(fastify: FastifyInstance) {
       } else {
         // 宿主机所有者或管理员关闭工单，通知工单创建用户
         await sendNotification(ticket.userId, 'ticket_closed', {
+          ticketId,
           subject: ticket.subject,
           hostName: ticket.host?.name || '系统',
           closedBy: user.username

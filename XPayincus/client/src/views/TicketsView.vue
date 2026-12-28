@@ -9,11 +9,11 @@ import { useConfigStore } from '@/stores/config'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import InstanceDisplayIcon from '@/components/InstanceDisplayIcon.vue'
-import InstanceSelector from '@/components/InstanceSelector.vue'
+import TicketInstancePicker from '@/components/tickets/TicketInstancePicker.vue'
 import TicketImageLightbox from '@/components/tickets/TicketImageLightbox.vue'
 import TicketImageUploader from '@/components/tickets/TicketImageUploader.vue'
 import TicketInstanceOwnerCard from '@/components/tickets/TicketInstanceOwnerCard.vue'
-import { ticketsPath } from '@/utils/app-paths'
+import { ticketsPath, inboxPath } from '@/utils/app-paths'
 import { useReveal } from '@/composables/useReveal'
 import type {
   Ticket,
@@ -23,7 +23,7 @@ import type {
   TicketPriority,
   TicketCategory,
   TicketObjectLinkType,
-  TicketSupportContext,  InstanceWithDetails
+  TicketSupportContext
 } from '@/types/api'
 
 const { t } = useI18n()
@@ -68,7 +68,12 @@ type TicketQueueFilter = 'all' | 'pending' | 'due_soon' | 'overdue' | 'waiting_u
 const statusFilter = ref<StatusFilterType>('active')
 const hostFilter = ref<number | ''>('')
 const hostTicketSourceFilter = ref<HostTicketSourceType>('all')
-const queueFilter = ref<TicketQueueFilter>('all')
+const queueFilter = ref<TicketQueueFilter>(ticketQueue(route.query.queue))
+
+function ticketQueue(value: unknown): TicketQueueFilter {
+  const queues: TicketQueueFilter[] = ['pending', 'due_soon', 'overdue', 'waiting_user', 'waiting_internal']
+  return authStore.isAdmin && queues.includes(value as TicketQueueFilter) ? value as TicketQueueFilter : 'all'
+}
 
 // Detail data
 const selectedTicket = ref<Ticket | null>(null)
@@ -92,7 +97,6 @@ const linkSubmitting = ref(false)
 const messagesPage = ref(1)
 const messagesPageSize = ref(100)
 const messagesTotal = ref(0)
-const messagesTotalPages = computed(() => Math.ceil(messagesTotal.value / messagesPageSize.value))
 const messagesLoadingMore = ref(false)
 
 // Reply
@@ -110,28 +114,23 @@ const createForm = ref({
 })
 const creating = ref(false)
 const createAttachments = ref<File[]>([])
-const availableInstances = ref<InstanceWithDetails[]>([])
-const instancesLoading = ref(false)
+const picker = ref<InstanceType<typeof TicketInstancePicker>>()
+const replyDrafts = new Map<number, { content: string; files: File[] }>()
+const unavailable = ref(false)
+const sendFailed = ref(false)
+const articleIncluded = ref(false)
+const fromNotification = computed(() => route.query.id != null || route.query.from === 'inbox')
+let detailSequence = 0
+let listSequence = 0
+let attachmentSequence = 0
+let supportSequence = 0
+let composeSequence = 0
+let accountSequence = 0
+let previousTicket = 0
 const attachmentObjectUrls = ref<Record<number, string>>({})
 const attachmentLoadingIds = ref<Record<number, boolean>>({})
 const lightboxOpen = ref(false)
 const lightboxStartIndex = ref(0)
-
-// 将实例列表转换为 InstanceSelector 组件需要的格式
-const formattedInstances = computed(() => {
-  return availableInstances.value.map(inst => ({
-    id: inst.id,
-    name: inst.name,
-    status: inst.status,
-    instanceType: (inst.instanceType || 'container') as 'vm' | 'container',
-    host: {
-      id: inst.host?.id ?? 0,
-      name: inst.host?.name ?? '',
-      location: inst.host?.location ?? null,
-      countryCode: inst.host?.country_code ?? 'us'
-    }
-  }))
-})
 
 // Statuses and priorities
 const statuses: TicketStatus[] = ['open', 'in_progress', 'resolved', 'closed']
@@ -182,6 +181,7 @@ const lightboxImages = computed(() => {
 })
 
 function revokeAttachmentUrls(): void {
+  attachmentSequence++
   for (const url of Object.values(attachmentObjectUrls.value)) {
     URL.revokeObjectURL(url)
   }
@@ -194,6 +194,7 @@ async function ensureAttachmentObjectUrl(attachment: TicketMessageAttachment): P
     return
   }
 
+  const sequence = attachmentSequence
   attachmentLoadingIds.value = {
     ...attachmentLoadingIds.value,
     [attachment.id]: true
@@ -201,16 +202,19 @@ async function ensureAttachmentObjectUrl(attachment: TicketMessageAttachment): P
 
   try {
     const blob = await api.tickets.getAttachmentContent(attachment.id)
+    if (sequence !== attachmentSequence) return
     attachmentObjectUrls.value = {
       ...attachmentObjectUrls.value,
       [attachment.id]: URL.createObjectURL(blob)
     }
-  } catch (error) {
-    console.error('Failed to load ticket attachment:', error)
+  } catch {
+    // The individual thumbnail remains a retry button.
   } finally {
-    const nextLoadingIds = { ...attachmentLoadingIds.value }
-    delete nextLoadingIds[attachment.id]
-    attachmentLoadingIds.value = nextLoadingIds
+    if (sequence === attachmentSequence) {
+      const nextLoadingIds = { ...attachmentLoadingIds.value }
+      delete nextLoadingIds[attachment.id]
+      attachmentLoadingIds.value = nextLoadingIds
+    }
   }
 }
 
@@ -225,8 +229,30 @@ function openAttachmentLightbox(attachmentId: number): void {
   lightboxOpen.value = true
 }
 
+function clearPrivateState() {
+  accountSequence++
+  listSequence++
+  composeSequence++
+  resetDetailState()
+  resetCreateForm()
+  replyDrafts.clear()
+  tickets.value = []
+  total.value = 0
+  pendingCount.value = { userTickets: 0, hostTickets: 0, total: 0, isHostOwner: false }
+  searchQuery.value = ''
+  previousTicket = 0
+  viewMode.value = 'list'
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+}
+function sessionChanged(event: StorageEvent) {
+  if (event.key === 'token' || event.key == null) clearPrivateState()
+}
+watch(() => authStore.user?.id, (id, old) => {
+  if (old != null && id !== old) clearPrivateState()
+}, { flush: 'sync' })
 onBeforeUnmount(() => {
-  revokeAttachmentUrls()
+  window.removeEventListener('storage', sessionChanged)
+  clearPrivateState()
 })
 
 // 管理员或拥有节点的用户可以查看收到的工单
@@ -293,6 +319,8 @@ function buildTicketsQuery(options: {
     query.tab = targetTab
   }
 
+  if (targetTab === 'host' && authStore.isAdmin && queueFilter.value !== 'all') query.queue = queueFilter.value
+
   if (options.ticketId) {
     query.ticket = String(options.ticketId)
   }
@@ -304,7 +332,20 @@ function buildTicketsQuery(options: {
   return query
 }
 
+function rememberReply() {
+  const id = selectedTicket.value?.id
+  if (!id) return
+  if (replyContent.value || replyAttachments.value.length) {
+    replyDrafts.set(id, { content: replyContent.value, files: replyAttachments.value })
+  } else replyDrafts.delete(id)
+}
+
 function resetDetailState() {
+  detailSequence++
+  supportSequence++
+  sendFailed.value = false
+  messagesLoadingMore.value = false
+  messagesLoading.value = false
   selectedTicket.value = null
   messages.value = []
   replyContent.value = ''
@@ -326,6 +367,8 @@ function resetDetailState() {
 }
 
 function resetCreateForm() {
+  articleIncluded.value = false
+  sendFailed.value = false
   createForm.value = {
     instanceId: null,
     subject: '',
@@ -349,91 +392,140 @@ async function navigateToList(replace = false): Promise<void> {
   }
 }
 
+async function latestReply(notification = false) {
+  await nextTick()
+  if (route.path !== ticketsPath() || !selectedTicket.value) return
+  const linked = notification && typeof route.query.message === 'string'
+    ? messages.value.find(message => message.ticketId === selectedTicket.value?.id && String(message.id) === route.query.message)
+    : undefined
+  const incoming = [...messages.value].reverse().find(message => message.senderId !== authStore.user?.id)
+  const id = linked?.id ?? incoming?.id ?? messages.value.at(-1)?.id
+  const target = document.getElementById('reply-' + id)
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'nearest' })
+}
+
 async function openTicketDetail(ticketId: number): Promise<void> {
+  rememberReply()
+  resetDetailState()
+  const sequence = ++detailSequence
+  unavailable.value = false
   viewMode.value = 'detail'
   messagesLoading.value = true
-  supportContext.value = null
-  messagesPage.value = 1
-  revokeAttachmentUrls()
-  messages.value = []
-  selectedTicket.value = selectedTicket.value?.id === ticketId ? selectedTicket.value : ({ id: ticketId } as Ticket)
-
   try {
-    const [detailRes, messagesRes] = await Promise.all([
+    const [detailRes, first] = await Promise.all([
       api.tickets.get(ticketId),
       api.tickets.getMessages(ticketId, { page: 1, pageSize: messagesPageSize.value })
     ])
+    if (sequence !== detailSequence) return
+    // The API sorts oldest first. Start on the final page, then load older messages on demand.
+    const last = first.totalPages > 1
+      ? await api.tickets.getMessages(ticketId, { page: first.totalPages, pageSize: first.pageSize })
+      : first
+    if (sequence !== detailSequence) return
     selectedTicket.value = detailRes.ticket
     isOwner.value = detailRes.isOwner
     isCreator.value = detailRes.isCreator
-    messages.value = messagesRes.messages
-    messagesTotal.value = messagesRes.total
-    await ensureMessageAttachmentUrls(messagesRes.messages)
-    if (authStore.isAdmin) {
-      await loadSupportContext(ticketId)
-    }
-  } catch (error: any) {
-    toast.error(error?.message || t('common.error'))
-    await navigateToList(true)
-  } finally {
+    messages.value = last.messages
+    messagesPage.value = last.page
+    messagesPageSize.value = last.pageSize
+    messagesTotal.value = last.total
+    const draft = replyDrafts.get(ticketId)
+    replyContent.value = draft?.content ?? ''
+    replyAttachments.value = draft?.files ?? []
     messagesLoading.value = false
+    void ensureMessageAttachmentUrls(last.messages)
+    if (authStore.isAdmin) void loadSupportContext(ticketId)
+    if (fromNotification.value) await latestReply(true)
+  } catch {
+    if (sequence !== detailSequence) return
+    unavailable.value = true
+    viewMode.value = 'list'
+  } finally {
+    if (sequence === detailSequence) messagesLoading.value = false
   }
 }
 
 async function loadSupportContext(ticketId = selectedTicket.value?.id): Promise<void> {
   if (!authStore.isAdmin || !ticketId) return
+  const current = ++supportSequence
   supportContextLoading.value = true
   try {
-    supportContext.value = await api.tickets.getSupportContext(ticketId)
+    const context = await api.tickets.getSupportContext(ticketId)
+    if (current !== supportSequence || selectedTicket.value?.id !== ticketId) return
+    supportContext.value = context
     selectedTicket.value = supportContext.value.ticket
   } catch (error: any) {
     toast.error(error?.message || t('common.error'))
   } finally {
-    supportContextLoading.value = false
+    if (current === supportSequence) supportContextLoading.value = false
   }
 }
 
-async function openCreateView(): Promise<void> {
+async function openCreateView() {
+  const current = ++composeSequence
+  rememberReply()
+  resetDetailState()
   viewMode.value = 'create'
-  resetCreateForm()
-  if (availableInstances.value.length === 0) {
-    await loadAvailableInstances()
+  const id = route.query.instanceId
+  if (typeof id === 'string' && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))) {
+    createForm.value.instanceId = Number(id)
+  }
+  const slug = route.query.article
+  if (typeof slug !== 'string' || !slug || slug.length > 200 || /[/?#\\]/.test(slug) || slug === '.' || slug === '..') return
+  try {
+    const response = await api.help.getBySlug(encodeURIComponent(slug)) as unknown as { article?: { title: string; slug: string } }
+    if (current !== composeSequence || response.article?.slug !== slug || viewMode.value !== 'create') return
+    const url = new URL(router.resolve({ name: 'help-article', params: { slug } }).href, location.origin).href
+    const form = createForm.value
+    if (!form.subject.trim()) form.subject = response.article.title.slice(0, 200)
+    const reference = t('serviceUX.articleRef') + ' · ' + url
+    if (!form.content.includes(url) && form.content.length + reference.length + 2 <= 5000) {
+      form.content = form.content ? form.content + '\n\n' + reference : reference + '\n\n'
+    }
+    articleIncluded.value = form.content.includes(url)
+  } catch {
+    if (current === composeSequence) toast.error(t('help.loadFailed'))
   }
 }
 
 async function syncViewFromRoute(): Promise<void> {
+  if (route.path !== ticketsPath()) return
   const targetTab = normalizeTab(route.query.tab ?? getDefaultTab())
   if (activeTab.value !== targetTab) {
     activeTab.value = targetTab
-    await loadTickets(true)
+    void loadTickets(true)
   }
-
-  const ticketIdParam = route.query.ticket
+  const ticketId = route.query.ticket ?? route.query.id
   const compose = route.query.compose === '1'
-  const ticketId = typeof ticketIdParam === 'string' ? Number(ticketIdParam) : NaN
-
-  if (Number.isInteger(ticketId) && ticketId > 0) {
-    if (viewMode.value !== 'detail' || selectedTicket.value?.id !== ticketId) {
-      await openTicketDetail(ticketId)
+  unavailable.value = false
+  if (ticketId != null) {
+    if (typeof ticketId === 'string' && /^[1-9]\d*$/.test(ticketId) && Number.isSafeInteger(Number(ticketId))) {
+      if (fromNotification.value || viewMode.value !== 'detail' || selectedTicket.value?.id !== Number(ticketId)) {
+        await openTicketDetail(Number(ticketId))
+      }
+      return
     }
+    unavailable.value = true
+  }
+  if (compose && !authStore.isAdmin && configStore.ticketEnabled) {
+    await openCreateView()
     return
   }
-
-  if (compose && !authStore.isAdmin) {
-    if (viewMode.value !== 'create') {
-      await openCreateView()
-    }
-    return
-  }
-
   if (viewMode.value !== 'list') {
+    rememberReply()
     viewMode.value = 'list'
     resetDetailState()
+    await nextTick()
+    const row = document.getElementById('ticket-row-' + previousTicket)
+    row?.focus({ preventScroll: true })
+    row?.scrollIntoView({ block: 'nearest' })
   }
 }
 
 // 管理员默认显示"收到的工单"标签，拥有节点的普通用户也显示但默认显示"我的工单"
 onMounted(async () => {
+  window.addEventListener('storage', sessionChanged)
   await loadPendingCount()
   activeTab.value = normalizeTab(route.query.tab ?? getDefaultTab())
   await loadTickets()
@@ -442,14 +534,24 @@ onMounted(async () => {
 })
 
 watch(
-  () => [route.query.tab, route.query.ticket, route.query.compose],
+  () => [route.path, route.query.tab, route.query.ticket, route.query.id, route.query.message, route.query.compose, route.query.instanceId, route.query.article],
   async () => {
     if (!routeStateReady.value) return
     await syncViewFromRoute()
   }
 )
 
+watch(() => [route.path, route.query.queue], () => {
+  if (route.path === ticketsPath() && authStore.isAdmin) queueFilter.value = ticketQueue(route.query.queue)
+})
+
+function selectQueue(value: TicketQueueFilter) {
+  queueFilter.value = value
+  void navigateToList(true)
+}
+
 async function loadTickets(silent = false) {
+  const current = ++listSequence
   if (!silent) loading.value = true
   else refreshing.value = true
   
@@ -486,13 +588,16 @@ async function loadTickets(silent = false) {
       response = await api.tickets.getMyHostTickets(params as { status?: TicketStatus | 'active'; hostId?: number; search?: string; page?: number; pageSize?: number })
     }
     
+    if (current !== listSequence) return
     tickets.value = response.tickets
     total.value = response.total
   } catch (error: any) {
     toast.error(error?.message || t('common.error'))
   } finally {
-    loading.value = false
-    refreshing.value = false
+    if (current === listSequence) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 
@@ -515,8 +620,10 @@ function handlePageSizeChange(newSize: number) {
 }
 
 async function loadPendingCount() {
+  const current = accountSequence
   try {
-    pendingCount.value = await api.tickets.getPendingCount()
+    const result = await api.tickets.getPendingCount()
+    if (current === accountSequence) pendingCount.value = result
   } catch (error) {
     console.error('Failed to load pending count:', error)
   }
@@ -553,6 +660,7 @@ watch(hostTicketSourceFilter, (value) => {
 
 // Detail view
 async function viewTicket(ticket: Ticket) {
+  previousTicket = ticket.id
   await router.push({
     path: ticketsPath(),
     query: buildTicketsQuery({ tab: activeTab.value, ticketId: ticket.id })
@@ -562,22 +670,21 @@ async function viewTicket(ticket: Ticket) {
 // Load more messages
 async function loadMoreMessages() {
   if (!selectedTicket.value || messagesLoadingMore.value) return
-  if (messagesPage.value >= messagesTotalPages.value) return
-  
+  if (messagesPage.value <= 1) return
+  const current = detailSequence
   messagesLoadingMore.value = true
   try {
-    messagesPage.value++
     const res = await api.tickets.getMessages(selectedTicket.value.id, {
-      page: messagesPage.value,
-      pageSize: messagesPageSize.value
+      page: messagesPage.value - 1, pageSize: messagesPageSize.value
     })
-    messages.value.push(...res.messages)
+    if (current !== detailSequence) return
+    messagesPage.value = res.page
+    messages.value.unshift(...res.messages)
     await ensureMessageAttachmentUrls(res.messages)
-  } catch (error: any) {
-    toast.error(error?.message || t('common.error'))
-    messagesPage.value--
+  } catch {
+    if (current === detailSequence) toast.error(t('common.error'))
   } finally {
-    messagesLoadingMore.value = false
+    if (current === detailSequence) messagesLoadingMore.value = false
   }
 }
 
@@ -587,15 +694,22 @@ async function backToList() {
 
 // Reply
 async function handleReply() {
-  if (!selectedTicket.value) return
+  if (!selectedTicket.value || replying.value) return
   if (!replyContent.value.trim() && replyAttachments.value.length === 0) return
   
+  const current = detailSequence
+  const ticketId = selectedTicket.value.id
   replying.value = true
+  sendFailed.value = false
   try {
-    const res = await api.tickets.reply(selectedTicket.value.id, replyContent.value.trim(), replyAttachments.value)
+    const account = accountSequence
+    const res = await api.tickets.reply(ticketId, replyContent.value.trim(), replyAttachments.value)
+    if (account !== accountSequence) return
+    replyDrafts.delete(ticketId)
+    if (current !== detailSequence) return
     messages.value.push(res.data)
     messagesTotal.value++
-    await ensureMessageAttachmentUrls([res.data])
+    void ensureMessageAttachmentUrls([res.data])
     replyContent.value = ''
     replyAttachments.value = []
     toast.success(t('tickets.replySuccess'))
@@ -607,7 +721,10 @@ async function handleReply() {
     const container = document.getElementById('messages-container')
     if (container) container.scrollTop = container.scrollHeight
   } catch (error: any) {
-    toast.error(error?.message || t('common.error'))
+    if (current === detailSequence) {
+      sendFailed.value = true
+      toast.error(error?.message || t('common.error'))
+    }
   } finally {
     replying.value = false
   }
@@ -756,20 +873,13 @@ function openCreateForm() {
   })
 }
 
-async function loadAvailableInstances() {
-  instancesLoading.value = true
-  try {
-    const response = await api.instances.list({ pageSize: 100 }) as unknown as { instances: InstanceWithDetails[] }
-    availableInstances.value = response.instances || []
-  } catch (error: any) {
-    toast.error(error?.message || t('common.error'))
-  } finally {
-    instancesLoading.value = false
-  }
+function discardDraft() {
+  if (window.confirm(t('serviceUX.confirmDiscard'))) resetCreateForm()
 }
 
 async function submitCreate() {
-  if (!configStore.ticketEnabled) return
+  if (creating.value || !configStore.ticketEnabled) return
+  const current = accountSequence
   if (createForm.value.subject.trim().length < 2) {
     toast.error(t('tickets.subject') + ' ' + t('common.error'))
     return
@@ -780,7 +890,10 @@ async function submitCreate() {
   }
   
   creating.value = true
+  sendFailed.value = false
   try {
+    if (createForm.value.instanceId != null && !await picker.value?.verify()) return
+    if (accountSequence !== current || viewMode.value !== 'create' || route.path !== ticketsPath() || !configStore.ticketEnabled) return
     const res = await api.tickets.create({
       instanceId: createForm.value.instanceId || undefined,
       subject: createForm.value.subject.trim(),
@@ -789,14 +902,19 @@ async function submitCreate() {
       content: createForm.value.content.trim(),
       attachments: createAttachments.value
     })
+    if (current !== accountSequence) return
+    resetCreateForm()
     toast.success(t('tickets.createSuccess'))
+    if (route.path !== ticketsPath() || viewMode.value !== 'create') return
     activeTab.value = 'my'
-    await Promise.all([loadTickets(), loadPendingCount()])
-    await router.replace({
+    void Promise.all([loadTickets(), loadPendingCount()])
+    void router.replace({
       path: ticketsPath(),
       query: buildTicketsQuery({ tab: 'my', ticketId: res.ticket.id })
     })
   } catch (error: any) {
+    if (current !== accountSequence) return
+    sendFailed.value = true
     toast.error(error?.message || t('common.error'))
   } finally {
     creating.value = false
@@ -830,7 +948,7 @@ function formatDateShort(dateString: string) {
       <!-- Header -->
       <div data-reveal class="page-header">
         <div class="flex min-w-0 items-center gap-3">
-          <button v-if="viewMode !== 'list'" class="btn btn-secondary btn-sm shrink-0" @click="backToList">
+          <button v-if="viewMode !== 'list'" class="btn btn-secondary btn-sm shrink-0" :aria-label="t('serviceUX.ticketList')" @click="backToList">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
             </svg>
@@ -852,6 +970,15 @@ function formatDateShort(dateString: string) {
         </button>
       </div>
       
+      <RouterLink v-if="fromNotification" :to="inboxPath()" class="btn btn-secondary">{{ t('serviceUX.backInbox') }}</RouterLink>
+      <div v-if="unavailable" role="alert" class="flex flex-wrap items-center gap-3 text-sm">
+        {{ t('serviceUX.ticketUnavailable') }}
+        <button class="btn btn-secondary" @click="syncViewFromRoute">{{ t('common.retry') }}</button>
+        <button class="btn btn-secondary" @click="navigateToList(true)">{{ t('serviceUX.ticketList') }}</button>
+      </div>
+      <p v-if="!configStore.ticketEnabled && !authStore.isAdmin" role="status" class="text-sm">{{ t('serviceUX.ticketDisabled') }}</p>
+      <SkeletonLoader v-if="messagesLoading && !selectedTicket && viewMode === 'detail'" type="list" :count="3" />
+
       <!-- List View -->
       <template v-if="viewMode === 'list'">
         <!-- Tabs -->
@@ -949,7 +1076,7 @@ function formatDateShort(dateString: string) {
                     ? 'bg-themed-surface text-themed shadow-sm'
                     : 'text-themed-muted hover:text-themed'
                 ]"
-                @click="queueFilter = queue as TicketQueueFilter"
+                @click="selectQueue(queue as TicketQueueFilter)"
               >
                 {{ t(`tickets.support.queue.${queue}`) }}
               </button>
@@ -1007,7 +1134,7 @@ function formatDateShort(dateString: string) {
         <!-- Ticket List -->
         <template v-else>
           <div class="space-y-3">
-            <div v-for="ticket in tickets" :key="ticket.id" class="card-interactive p-4 cursor-pointer" :class="ticket.needsReply ? 'ticket-needs-reply' : ''" @click="viewTicket(ticket)">
+            <div v-for="ticket in tickets" :id="'ticket-row-' + ticket.id" :key="ticket.id" role="button" tabindex="0" @keydown.enter="viewTicket(ticket)" class="card-interactive p-4 cursor-pointer" :class="ticket.needsReply ? 'ticket-needs-reply' : ''" @click="viewTicket(ticket)">
               <div class="flex flex-col sm:flex-row sm:items-center gap-3">
                 <!-- User avatar (for host tab) -->
                 <UserAvatar
@@ -1365,9 +1492,10 @@ function formatDateShort(dateString: string) {
           </div>
           
           <!-- Messages -->
+          <button v-if="messages.length" class="btn btn-ghost btn-sm mx-4" @click="latestReply()">{{ t('serviceUX.latestReply') }}</button>
           <div id="messages-container" class="max-h-96 overflow-y-auto p-4 sm:p-6 space-y-4">
             <!-- Load More Button (at top) -->
-            <div v-if="messagesTotalPages > 1 && messagesPage < messagesTotalPages" class="flex justify-center">
+            <div v-if="messagesPage > 1" class="flex justify-center">
               <button :disabled="messagesLoadingMore" class="btn btn-secondary btn-sm" @click="loadMoreMessages">
                 <span v-if="messagesLoadingMore" class="flex items-center gap-2">
                   <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -1384,7 +1512,7 @@ function formatDateShort(dateString: string) {
               <SkeletonLoader type="list" :count="3" />
             </template>
             <template v-else>
-              <div v-for="message in messages" :key="message.id" :class="['flex gap-3', message.senderId === authStore.user?.id ? 'flex-row-reverse' : '']">
+              <div v-for="message in messages" :id="'reply-' + message.id" :key="message.id" tabindex="-1" :class="['flex gap-3', message.senderId === authStore.user?.id ? 'flex-row-reverse' : '']">
                 <UserAvatar :username="message.sender?.username || ''" :avatar-style="message.sender?.avatarStyle" :badge-id="message.sender?.avatarBadgeId || null" :size="32" />
                 <div :class="['flex-1 max-w-[80%]', message.senderId === authStore.user?.id ? 'text-right' : '']">
                   <div class="flex items-center gap-2 mb-1" :class="message.senderId === authStore.user?.id ? 'justify-end' : ''">
@@ -1410,7 +1538,7 @@ function formatDateShort(dateString: string) {
                     </button>
                   </div>
                   <div :class="['inline-block max-w-full rounded-2xl px-3.5 py-2.5 text-sm', message.senderId === authStore.user?.id ? 'bg-primary-600 text-white' : 'bg-themed-secondary text-themed']">
-                    <p v-if="message.content" class="whitespace-pre-wrap text-left">{{ message.content }}</p>
+                    <p v-if="message.content" class="whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{{ message.content }}</p>
                     <div v-if="message.attachments.length > 0" :class="['grid gap-2', message.content ? 'mt-3' : '', message.attachments.length === 1 ? 'grid-cols-1 max-w-xs' : 'grid-cols-2']">
                       <button
                         v-for="attachment in message.attachments"
@@ -1418,7 +1546,7 @@ function formatDateShort(dateString: string) {
                         type="button"
                         class="relative overflow-hidden rounded-lg border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5"
                         :title="attachment.originalName"
-                        @click="openAttachmentLightbox(attachment.id)"
+                        @click="attachmentObjectUrls[attachment.id] ? openAttachmentLightbox(attachment.id) : ensureAttachmentObjectUrl(attachment)"
                       >
                         <img
                           v-if="attachmentObjectUrls[attachment.id]"
@@ -1427,7 +1555,7 @@ function formatDateShort(dateString: string) {
                           class="h-32 w-full object-cover"
                         >
                         <div v-else class="flex h-32 w-full items-center justify-center text-xs text-themed-muted">
-                          {{ attachmentLoadingIds[attachment.id] ? t('common.loading') : t('tickets.images.loadFailed') }}
+                          {{ attachmentLoadingIds[attachment.id] ? t('common.loading') : t('tickets.images.loadFailed') + ' · ' + t('common.retry') }}
                         </div>
                       </button>
                     </div>
@@ -1446,9 +1574,10 @@ function formatDateShort(dateString: string) {
             </template>
             <template v-else>
               <div class="flex gap-3">
-                <textarea id="ticket-reply-textarea" v-model="replyContent" :placeholder="t('tickets.replyPlaceholder')" rows="3" class="input flex-1 resize-none" />
+                <textarea id="ticket-reply-textarea" v-model="replyContent" :disabled="replying" :placeholder="t('tickets.replyPlaceholder')" rows="3" class="input flex-1 resize-none" />
               </div>
               <div class="mt-4">
+                <p v-if="sendFailed" role="alert" class="mb-2 text-sm text-amber-700 dark:text-amber-300">{{ t('serviceUX.draftHeld') }}</p>
                 <TicketImageUploader v-model="replyAttachments" :disabled="replying" />
               </div>
               <div class="flex justify-end mt-3">
@@ -1465,46 +1594,35 @@ function formatDateShort(dateString: string) {
       <template v-else-if="viewMode === 'create'">
         <div class="card p-4 sm:p-6">
           <form class="space-y-6" @submit.prevent="submitCreate">
-            <!-- Instance -->
-            <div>
-              <label class="block text-sm font-medium text-themed mb-2">
-                {{ t('tickets.selectInstance') }}
-              </label>
-              <InstanceSelector
-                v-model="createForm.instanceId"
-                :instances="formattedInstances"
-                :placeholder="t('tickets.selectInstanceHint')"
-              />
-              <p v-if="availableInstances.length === 0 && !instancesLoading" class="mt-2 text-sm text-themed-muted">
-                {{ t('tickets.noInstancesHint') }}
-              </p>
-            </div>
-            
+            <TicketInstancePicker ref="picker" v-model="createForm.instanceId" :disabled="creating" />
+            <p v-if="articleIncluded" class="text-sm">{{ t('serviceUX.checkDraft') }}</p>
+            <p v-if="sendFailed" role="alert" class="text-sm text-amber-700 dark:text-amber-300">{{ t('serviceUX.draftHeld') }}</p>
+
             <!-- Subject -->
             <div>
-              <label class="block text-sm font-medium text-themed mb-2">
+              <label for="ticket-create-subject" class="block text-sm font-medium text-themed mb-2">
                 {{ t('tickets.subject') }} *
               </label>
-              <input v-model="createForm.subject" type="text" required minlength="2" maxlength="200" :placeholder="t('tickets.subjectPlaceholder')" class="input" />
+              <input id="ticket-create-subject" :disabled="creating" v-model="createForm.subject" type="text" required minlength="2" maxlength="200" :placeholder="t('tickets.subjectPlaceholder')" class="input" />
             </div>
             
             <!-- Category & Priority -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label class="block text-sm font-medium text-themed mb-2">
+                <label for="ticket-create-category" class="block text-sm font-medium text-themed mb-2">
                   {{ t('tickets.selectCategory') }}
                 </label>
-                <select v-model="createForm.category" class="input">
+                <select id="ticket-create-category" :disabled="creating" v-model="createForm.category" class="input">
                   <option v-for="cat in categories" :key="cat" :value="cat">
                     {{ t(`tickets.category.${cat}`) }}
                   </option>
                 </select>
               </div>
               <div>
-                <label class="block text-sm font-medium text-themed mb-2">
+                <label for="ticket-create-priority" class="block text-sm font-medium text-themed mb-2">
                   {{ t('tickets.selectPriority') }}
                 </label>
-                <select v-model="createForm.priority" class="input">
+                <select id="ticket-create-priority" :disabled="creating" v-model="createForm.priority" class="input">
                   <option v-for="p in priorities" :key="p" :value="p">
                     {{ t(`tickets.priority.${p}`) }}
                   </option>
@@ -1514,10 +1632,10 @@ function formatDateShort(dateString: string) {
             
             <!-- Content -->
             <div>
-              <label class="block text-sm font-medium text-themed mb-2">
+              <label for="ticket-create-content" class="block text-sm font-medium text-themed mb-2">
                 {{ t('tickets.content') }}
               </label>
-              <textarea v-model="createForm.content" maxlength="5000" rows="6" :placeholder="t('tickets.contentPlaceholder')" class="input resize-none" />
+              <textarea id="ticket-create-content" :disabled="creating" v-model="createForm.content" maxlength="5000" rows="6" :placeholder="t('tickets.contentPlaceholder')" class="input resize-none" />
             </div>
 
             <TicketImageUploader v-model="createAttachments" :disabled="creating" />
@@ -1540,11 +1658,12 @@ function formatDateShort(dateString: string) {
             </div>
             
             <!-- Submit -->
-            <div class="flex justify-end gap-3">
+            <div class="flex flex-wrap justify-end gap-3">
+              <button type="button" class="btn btn-ghost text-rose-600" :disabled="creating" @click="discardDraft">{{ t('serviceUX.clearDraft') }}</button>
               <button type="button" class="btn btn-ghost" @click="backToList">
                 {{ t('common.cancel') }}
               </button>
-              <button type="submit" :disabled="creating" class="btn btn-primary">
+              <button type="submit" :disabled="creating || !configStore.ticketEnabled" class="btn btn-primary">
                 {{ creating ? t('common.processing') : t('tickets.createTicket') }}
               </button>
             </div>

@@ -1,6 +1,32 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { dashboardPath, helpPath, isAdminEntry, loginPath } from '@/utils/app-paths'
+import { CUSTOMER_BASE_URL } from '@/utils/runtime-config'
 import { useReveal } from '@/composables/useReveal'
+
+const router = useRouter()
+const auth = useAuthStore()
+const signedIn = computed(() => auth.isAuthenticated && auth.isAdmin === isAdminEntry)
+const destination = computed(() => signedIn.value ? dashboardPath() : isAdminEntry ? loginPath() : '/')
+const previous = computed(() => {
+  const back = router.options.history.state.back
+  if (typeof back !== 'string' || !/^\/(?![\/\\])/.test(back)) return
+  const resolved = router.resolve(back)
+  if (!resolved.name || resolved.name === 'not-found' || resolved.path === destination.value ||
+    resolved.matched.some(record => record.redirect) || (resolved.meta.requiresAuth && !signedIn.value) ||
+    (resolved.meta.requiresAdmin && !auth.isAdmin) || (resolved.meta.requiresUser && auth.isAdmin)) return
+  if (resolved.meta.requiresAuth || ['portal', 'market', 'help', 'help-article'].includes(String(resolved.name))) return resolved.path
+})
+
+const publicHelp = computed(() => {
+  if (!isAdminEntry || !CUSTOMER_BASE_URL) return
+  try {
+    const url = new URL('/help', CUSTOMER_BASE_URL)
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && url.origin !== location.origin) return url.href
+  } catch { /* Unconfigured external portal. */ }
+})
 
 const revealRoot = ref<HTMLElement | null>(null)
 useReveal(revealRoot)
@@ -22,12 +48,17 @@ useReveal(revealRoot)
       <p class="nimbus-404-text">
         {{ $t('error.notFound') }}
       </p>
-      <RouterLink to="/" class="btn-primary mt-7 inline-flex">
+      <RouterLink replace :to="destination" class="btn-primary mt-7 inline-flex">
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
         </svg>
-        {{ $t('error.backHome') }}
+        {{ signedIn ? $t('serviceUX.workspace') : isAdminEntry ? $t('auth.login') : $t('error.backHome') }}
       </RouterLink>
+      <div class="mt-4 flex flex-wrap justify-center gap-3 text-sm">
+        <RouterLink v-if="previous" replace class="underline" :to="previous">{{ $t('serviceUX.previous') }}</RouterLink>
+        <RouterLink v-if="!isAdminEntry" replace class="underline" :to="helpPath()">{{ $t('serviceUX.publicHelp') }}</RouterLink>
+        <a v-else-if="publicHelp" class="underline" :href="publicHelp" rel="noreferrer">{{ $t('serviceUX.publicHelp') }}</a>
+      </div>
     </div>
   </div>
 </template>

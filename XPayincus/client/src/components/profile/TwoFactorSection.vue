@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import api from '@/api'
 
 const { t } = useI18n()
+const emit = defineEmits<{ status: [enabled: boolean] }>()
 const loading = ref(false)
 const enabled = ref(false)
 const setupMode = ref(false)
@@ -35,6 +36,7 @@ async function loadStatus() {
   try {
     const res = await api.auth.get2FAStatus()
     enabled.value = res.enabled
+    emit('status', enabled.value)
     if (res.enabled) {
       await loadRecoveryCodesStatus()
     }
@@ -77,6 +79,7 @@ async function confirmEnable() {
   try {
     await api.auth.enable2FA(verifyCode.value)
     enabled.value = true
+    emit('status', enabled.value)
     setupMode.value = false
     success.value = t('profile.twoFactorAuth.enabledSuccess')
     setTimeout(() => success.value = '', 3000)
@@ -97,6 +100,7 @@ async function confirmDisable() {
   try {
     await api.auth.disable2FA(disablePassword.value, disableCode.value)
     enabled.value = false
+    emit('status', enabled.value)
     disableMode.value = false
     disablePassword.value = ''
     disableCode.value = ''

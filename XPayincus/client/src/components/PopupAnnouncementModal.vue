@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -16,6 +16,7 @@ const authStore = useAuthStore()
 const configStore = useConfigStore()
 const themeStore = useThemeStore()
 const visible = ref(false)
+const dismissedOnce = ref('')
 const promoImageFailed = ref(false)
 const promoLightboxOpen = ref(false)
 
@@ -112,6 +113,7 @@ function shouldShowAnnouncement(): boolean {
     return false
   }
 
+  if (dismissedOnce.value === currentId) return false
   if (readStorage(FOREVER_KEY) === currentId) {
     return false
   }
@@ -129,7 +131,22 @@ function shouldShowAnnouncement(): boolean {
 }
 
 function refreshVisibility(): void {
-  visible.value = shouldShowAnnouncement()
+  const name = router.currentRoute.value.name
+  visible.value = !['wallet', 'orders', 'instance-create', 'tickets'].includes(String(name)) && shouldShowAnnouncement()
+}
+
+function handleEscape() {
+  if (promoLightboxOpen.value) promoLightboxOpen.value = false
+  else closeOnce()
+}
+
+function closeOnce() {
+  dismissedOnce.value = announcementId.value
+  visible.value = false
+}
+
+function reopen() {
+  if (authStore.isAuthenticated && authStore.user && announcementId.value) visible.value = true
 }
 
 function dismissToday(): void {
@@ -153,7 +170,7 @@ async function buyPromoPackage(): Promise<void> {
     visible.value = false
     return
   }
-  dismissToday()
+  closeOnce()
   await router.push({
     name: 'instance-create',
     query: {
@@ -165,6 +182,12 @@ async function buyPromoPackage(): Promise<void> {
 
 onMounted(() => {
   void configStore.loadPublicConfig()
+  window.addEventListener('reopen-announcement', reopen)
+})
+onBeforeUnmount(() => window.removeEventListener('reopen-announcement', reopen))
+watch(() => authStore.user?.id, () => { dismissedOnce.value = '' })
+watch(() => router.currentRoute.value.name, name => {
+  if (['wallet', 'orders', 'instance-create', 'tickets'].includes(String(name))) closeOnce()
 })
 
 watch(
@@ -205,15 +228,18 @@ watch(visible, (isVisible) => {
     >
       <div
         v-if="visible"
+        v-dialog-focus
+        @keydown.esc.stop="handleEscape"
         class="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto px-4 py-4 sm:py-6"
         role="dialog"
         aria-modal="true"
         :aria-label="t('popupAnnouncement.title')"
       >
-        <div class="absolute inset-0 bg-black/45 backdrop-blur-sm"></div>
+        <div class="absolute inset-0 bg-black/45 backdrop-blur-sm" @click="closeOnce"></div>
 
         <div
-          class="modal-content relative w-full max-w-[min(92vw,720px)] overflow-hidden rounded-2xl border md:w-auto md:max-w-[min(92vw,980px)]"
+          :inert="promoLightboxOpen"
+          class="modal-content relative max-h-[calc(100dvh-2rem)] w-full max-w-[min(92vw,720px)] overflow-y-auto rounded-2xl border md:w-auto md:max-w-[min(92vw,980px)]"
           :class="themeStore.isDark
             ? 'border-gray-800 bg-gray-950 text-gray-100'
             : 'border-gray-200 bg-white text-gray-900'"
@@ -225,8 +251,9 @@ watch(visible, (isVisible) => {
               :class="themeStore.isDark
                 ? 'border-white/10 bg-gray-950/80 text-gray-200 hover:bg-gray-900'
                 : 'border-black/10 bg-white/90 text-gray-700 hover:bg-white'"
-              :aria-label="t('common.close')"
-              @click="dismissToday"
+              :aria-label="t('serviceUX.closeOnce')"
+              :title="t('serviceUX.closeOnce')"
+              @click="closeOnce"
             >
               <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -332,7 +359,7 @@ watch(visible, (isVisible) => {
                     {{ t('popupAnnouncement.dismissToday') }}
                   </button>
                   <button type="button" class="btn-secondary w-full sm:w-auto md:w-full" @click="dismissForever">
-                    {{ t('popupAnnouncement.dismissForever') }}
+                    {{ t('serviceUX.hideVersion') }}
                   </button>
                 </div>
               </div>
@@ -373,8 +400,9 @@ watch(visible, (isVisible) => {
               class="flex flex-col-reverse gap-2 border-t px-5 py-4 sm:flex-row sm:justify-end"
               :class="themeStore.isDark ? 'border-gray-800 bg-gray-950' : 'border-gray-200 bg-gray-50'"
             >
+              <button type="button" class="btn-secondary w-full sm:w-auto" @click="closeOnce">{{ t('serviceUX.closeOnce') }}</button>
               <button type="button" class="btn-secondary w-full sm:w-auto" @click="dismissForever">
-                {{ t('popupAnnouncement.dismissForever') }}
+                {{ t('serviceUX.hideVersion') }}
               </button>
               <button type="button" class="btn-primary w-full sm:w-auto" @click="dismissToday">
                 {{ t('popupAnnouncement.dismissToday') }}
@@ -385,6 +413,8 @@ watch(visible, (isVisible) => {
 
         <div
           v-if="promoLightboxOpen && hasPromo && promoPackage && !promoImageFailed"
+          v-dialog-focus
+          @keydown.esc.stop="promoLightboxOpen = false"
           class="kawaii-theme-exempt fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-4"
           role="dialog"
           aria-modal="true"

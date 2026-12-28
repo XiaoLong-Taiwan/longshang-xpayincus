@@ -2,6 +2,7 @@ import { zhCN as catalogUX } from './catalogUX'
 import { zhCN as billingUX } from './billingUX'
 import { zhCN as instanceUX } from './instanceUX'
 import { zhCN as consoleUX } from './consoleUX'
+import { zhCN as serviceUX } from './serviceUX'
 import { zhCN as workspaceUX } from './workspaceUX'
 import { zhCN as panelBackup } from './panelBackup'
 import { zhCN as panelUpdate } from './panelUpdate'
@@ -15,6 +16,7 @@ export default {
     billingUX,
     instanceUX,
     consoleUX,
+    serviceUX,
     workspaceUX,
     cardCenter,
     orderCenter,

@@ -272,12 +272,17 @@ assert.ok(
 )
 
 assert.ok(
-  countOccurrences(adminUsersViewSource, 'class="space-y-3 lg:hidden"') >= 3 &&
-    // 其中一张桌面表已迁到带主题描边的 `hidden overflow-hidden rounded-lg border border-themed lg:block`
-    // 定宽壳（见下方单独断言），故此处旧壳计数下调为 >= 1；两张表均为定宽表+移动卡、无横向滚动。
-    countOccurrences(adminUsersViewSource, 'class="card hidden overflow-hidden lg:block"') >= 1 &&
-    adminUsersViewSource.includes('table class="w-full table-fixed"') &&
-    adminUsersViewSource.includes('table class="w-full table-fixed"') &&
+  // The account table switches on workspace width. The invite and ledger tables use viewport breakpoints.
+  countOccurrences(adminUsersViewSource, 'class="space-y-3 lg:hidden"') >= 2 &&
+    adminUsersViewSource.includes('class="users-cards"') &&
+    adminUsersViewSource.includes('class="card users-table overflow-hidden"') &&
+    adminUsersViewSource.includes('container: users / inline-size') &&
+    adminUsersViewSource.includes('.users-table { display: none; }') &&
+    adminUsersViewSource.includes('@container users (min-width: 75rem)') &&
+    adminUsersViewSource.includes('.users-cards { display: none; }') &&
+    adminUsersViewSource.includes('.users-table { display: block; }') &&
+    adminUsersViewSource.includes('class="card hidden overflow-hidden lg:block"') &&
+    countOccurrences(adminUsersViewSource, 'table class="w-full table-fixed"') >= 2 &&
     adminUsersViewSource.includes('table class="w-full table-fixed text-sm"') &&
     adminUsersViewSource.includes('class="hidden overflow-hidden rounded-lg border border-themed lg:block"') &&
     !adminUsersViewSource.includes('v-else class="card overflow-x-auto"') &&
