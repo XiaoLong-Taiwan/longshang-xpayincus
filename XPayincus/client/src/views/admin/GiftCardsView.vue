@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useActionConfirmation'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
@@ -144,7 +145,7 @@ async function updateCardStatus(card: GiftCardRecord): Promise<void> {
 }
 
 async function deleteCard(card: GiftCardRecord): Promise<void> {
-  if (!confirm(t('giftCardsAdmin.confirm.deleteOne', { code: card.codeMasked || `#${card.id}` }))) return
+  if (!await confirmAction(t('giftCardsAdmin.confirm.deleteOne', { code: card.codeMasked || `#${card.id}` }))) return
   if (changingStatus.value) return
   changingStatus.value = true
   try {
@@ -160,7 +161,7 @@ async function deleteCard(card: GiftCardRecord): Promise<void> {
 
 async function batchDisable(): Promise<void> {
   const ids = Array.from(selectedIds.value)
-  if (ids.length === 0 || !confirm(t('giftCardsAdmin.confirm.disableSelected', { count: ids.length }))) return
+  if (ids.length === 0 || !await confirmAction(t('giftCardsAdmin.confirm.disableSelected', { count: ids.length }))) return
   if (changingStatus.value) return
   changingStatus.value = true
   try {
@@ -176,7 +177,7 @@ async function batchDisable(): Promise<void> {
 
 async function batchDelete(): Promise<void> {
   const ids = Array.from(selectedIds.value)
-  if (ids.length === 0 || !confirm(t('giftCardsAdmin.confirm.deleteSelected', { count: ids.length }))) return
+  if (ids.length === 0 || !await confirmAction(t('giftCardsAdmin.confirm.deleteSelected', { count: ids.length }))) return
   if (changingStatus.value) return
   changingStatus.value = true
   try {

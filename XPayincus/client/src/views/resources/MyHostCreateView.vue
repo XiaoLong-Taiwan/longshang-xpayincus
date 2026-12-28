@@ -204,7 +204,7 @@ function closeAndGoBack() {
       <Transition name="modal">
         <div v-if="showInstallScript && installDetails" class="modal-overlay">
           <div class="modal-backdrop" @click="closeAndGoBack"></div>
-          <div class="modal-content" style="max-width: 72rem; width: 95%;">
+          <div v-dialog-focus @keydown.esc.stop="closeAndGoBack" :aria-busy="verifying" class="modal-content" style="max-width: 72rem; width: 95%;">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.hosts.installScript') }}</h3>
               <button class="text-themed-muted transition-colors hover:text-themed" :aria-label="$t('common.close')" @click="closeAndGoBack">

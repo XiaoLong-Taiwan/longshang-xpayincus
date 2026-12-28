@@ -462,7 +462,7 @@ async function submitEdit() {
       <Transition name="modal">
         <div v-if="showCreateModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showCreateModal = false"></div>
-          <div class="modal-content max-w-lg">
+          <div v-dialog-focus @keydown.esc.stop="showCreateModal = false" :aria-busy="creating" class="modal-content max-w-lg">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.hosts.storage.createTitle') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showCreateModal = false">
@@ -726,7 +726,7 @@ async function submitEdit() {
       <Transition name="modal">
         <div v-if="showEditModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showEditModal = false"></div>
-          <div class="modal-content max-w-md">
+          <div v-dialog-focus @keydown.esc.stop="showEditModal = false" :aria-busy="editing" class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.hosts.storage.editTitle') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showEditModal = false">

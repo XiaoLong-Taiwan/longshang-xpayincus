@@ -36,7 +36,7 @@ const emit = defineEmits<{
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         @click.self="emit('close')"
       >
-        <div class="modal-content !max-w-6xl w-full max-h-[calc(100vh-2rem)] overflow-hidden animate-scale-in flex flex-col">
+        <div v-dialog-focus @keydown.esc.stop="emit('close')" class="modal-content !max-w-6xl w-full max-h-[calc(100vh-2rem)] overflow-hidden animate-scale-in flex flex-col">
           <div class="modal-header relative border-b-0 pb-2">
             <div>
               <h3 class="text-lg font-semibold text-themed">{{ title }}</h3>

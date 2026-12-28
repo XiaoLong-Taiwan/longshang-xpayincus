@@ -536,7 +536,7 @@ async function handleRegister(): Promise<void> {
         <Transition name="modal">
           <div v-if="showEmailConfirmModal" class="modal-overlay">
             <div class="modal-backdrop" @click="showEmailConfirmModal = false" />
-            <div class="modal-content max-w-sm">
+            <div v-dialog-focus @keydown.esc.stop="showEmailConfirmModal = false" class="modal-content max-w-sm">
               <div class="modal-header">
                 <h3 class="modal-title">{{ $t('auth.confirmEmail') }}</h3>
                 <button

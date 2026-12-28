@@ -72,6 +72,21 @@ assert.match(create, /if \(submitting\.value \|\| !canSubmit\.value/)
 const submit = create.slice(create.indexOf('async function handleSubmit()'))
 assert(submit.indexOf('submitting.value = true') < submit.indexOf('await getCreateTurnstileToken()'))
 
+const terminalPage = read('../views/TerminalView.vue')
+const resize = terminalPage.slice(terminalPage.indexOf('function handleResize()'), terminalPage.indexOf('function cancelResize()'))
+for (const [width, height, keyboard, accessory] of [[667, 375, 0, 44], [844, 390, 165, 44], [1024, 600, 0, 0]]) {
+  const wrapper = { offsetHeight: height, clientHeight: height - 2, clientTop: 1, querySelector: () => ({ offsetHeight: accessory }) }
+  const area = { parentElement: wrapper, getBoundingClientRect: () => ({ top: 82, bottom: 144 }) }
+  const terminalMaxHeight = {}
+  const layout = load('let resizeFrame;\n' + resize + '\nexport { handleResize }', {}, {
+    document: { fullscreenElement: wrapper }, window: { visualViewport: { width, height: height - keyboard, offsetTop: 0 } },
+    viewActive: true, requestAnimationFrame: callback => callback(), terminalAreaRef: { value: area }, terminalMaxHeight,
+    nextTick: async () => {}, activeTab: {}
+  })
+  layout.handleResize()
+  assert.equal(terminalMaxHeight.value, height - keyboard - 82 - accessory - 1)
+}
+assert.match(terminalPage, /watch\(\[showAccessory, activeTabId/)
 const session = read('../components/terminal/TerminalSessionBar.vue')
 const sent = []
 const socket = () => ({ readyState: 1, send: value => sent.push(value) })

@@ -2116,7 +2116,7 @@ function _getQuotaPercent(used, limit) {
       <Transition name="modal">
         <div v-if="showGenerateModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showGenerateModal = false"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showGenerateModal = false" :aria-busy="inviteGenerating" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.generateInviteTitle') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showGenerateModal = false">
@@ -2169,7 +2169,7 @@ function _getQuotaPercent(used, limit) {
       <Transition name="modal">
         <div v-if="showInviteModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showInviteModal = false"></div>
-          <div class="modal-content" :class="{ 'max-w-lg': newInviteCodes.length > 0 }">
+          <div v-dialog-focus @keydown.esc.stop="showInviteModal = false" class="modal-content" :class="{ 'max-w-lg': newInviteCodes.length > 0 }">
             <div class="modal-header">
               <h3 class="modal-title">
                 {{ t('admin.users.inviteGenerated') }}
@@ -2219,7 +2219,7 @@ function _getQuotaPercent(used, limit) {
       <Transition name="modal">
         <div v-if="showResetPasswordModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showResetPasswordModal = false"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showResetPasswordModal = false" :aria-busy="resetPasswordLoading" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.resetPassword') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showResetPasswordModal = false">
@@ -2274,7 +2274,7 @@ function _getQuotaPercent(used, limit) {
       <Transition name="modal">
         <div v-if="showDisable2FAModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showDisable2FAModal = false"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showDisable2FAModal = false" :aria-busy="disable2FALoading" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.disable2FA') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showDisable2FAModal = false">
@@ -2305,7 +2305,7 @@ function _getQuotaPercent(used, limit) {
       <Transition name="modal">
         <div v-if="showUnbindGitHubModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showUnbindGitHubModal = false"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showUnbindGitHubModal = false" :aria-busy="unbindGitHubLoading" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.unbindGitHub') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showUnbindGitHubModal = false">
@@ -2336,7 +2336,7 @@ function _getQuotaPercent(used, limit) {
       <Transition name="modal">
         <div v-if="showLoginRecordsModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showLoginRecordsModal = false"></div>
-          <div class="modal-content max-w-2xl">
+          <div v-dialog-focus @keydown.esc.stop="showLoginRecordsModal = false" class="modal-content max-w-2xl">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.loginRecords') }} - {{ loginRecordsUser?.username }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showLoginRecordsModal = false">
@@ -2420,7 +2420,7 @@ function _getQuotaPercent(used, limit) {
       <Transition name="modal">
         <div v-if="showSendMessageModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showSendMessageModal = false"></div>
-          <div class="modal-content max-w-lg">
+          <div v-dialog-focus @keydown.esc.stop="showSendMessageModal = false" :aria-busy="sendMessageLoading" class="modal-content max-w-lg">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.sendMessageTo', { username: sendMessageUser?.username }) }}</h3>
               <button class="modal-close" @click="showSendMessageModal = false">&times;</button>
@@ -2472,7 +2472,7 @@ function _getQuotaPercent(used, limit) {
       <Transition name="modal">
         <div v-if="showBalanceModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showBalanceModal = false"></div>
-          <div class="modal-content max-w-2xl">
+          <div v-dialog-focus @keydown.esc.stop="showBalanceModal = false" :aria-busy="adjustBalanceLoading" class="modal-content max-w-2xl">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.balanceDetails') }} - {{ balanceUser?.username }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showBalanceModal = false">
@@ -2819,7 +2819,7 @@ function _getQuotaPercent(used, limit) {
       <Transition name="modal">
         <div v-if="showHostingBalanceModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showHostingBalanceModal = false"></div>
-          <div class="modal-content max-w-2xl">
+          <div v-dialog-focus @keydown.esc.stop="showHostingBalanceModal = false" :aria-busy="adjustHostingBalanceLoading" class="modal-content max-w-2xl">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('admin.users.hostingBalanceDetails') }} - {{ hostingBalanceUser?.username }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showHostingBalanceModal = false">

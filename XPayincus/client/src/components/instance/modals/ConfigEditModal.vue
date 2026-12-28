@@ -246,7 +246,7 @@ function handleClose() {
         <div class="absolute inset-0 bg-black/50"></div>
         
         <!-- Modal -->
-        <div 
+        <div v-dialog-focus @keydown.esc.stop="handleClose" :aria-busy="loading"
           class="modal-content relative w-full max-w-3xl rounded-xl shadow-xl"
           :class="themeStore.isDark ? 'bg-gray-900' : 'bg-white'"
         >

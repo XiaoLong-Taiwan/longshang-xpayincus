@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useActionConfirmation'
 import { onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -81,7 +82,9 @@ async function update(row: Row, status: 'approved' | 'processing' | 'paid' | 'fa
     toast.error(t('admin.hostingWithdrawals.reasonRequired'))
     return
   }
-  if (!window.confirm(t('admin.hostingWithdrawals.confirm', { status: t(`billingUX.w_${status}`), id: row.id }))) return
+  if (!await confirmAction(t('admin.hostingWithdrawals.confirm', { status: t(`billingUX.w_${status}`), id: row.id }))) return
+  if (!active || busyIds.value.has(row.id) || loading.value || loadFailed.value ||
+      !rows.value.some(item => item.id === row.id && item.status === row.status)) return
   busyIds.value.add(row.id)
   try {
     if (status === 'approved') {

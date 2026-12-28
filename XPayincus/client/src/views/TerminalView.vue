@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Terminal } from '@xterm/xterm'
@@ -162,6 +162,7 @@ const { compact: isMobileDevice, touch, showAccessory, toggleAccessory } = useTe
 const sessionBar = ref<InstanceType<typeof TerminalSessionBar>>()
 const accessoryBar = ref<InstanceType<typeof TerminalAccessoryBar>>()
 useResizeObserver(terminalAreaRef, handleResize)
+watch([showAccessory, activeTabId, sourceInstanceId, isMobileDevice], handleResize, { flush: 'post' })
 
 function pasteIntoTab(event: ClipboardEvent, id: string) {
     if (id !== activeTabId.value) return
@@ -990,8 +991,11 @@ function handleResize() {
         const area = terminalAreaRef.value
         const wrapper = area?.parentElement
         if (wrapper && area) {
-            const { top, bottom } = area.getBoundingClientRect()
-            const spaceBelow = wrapper.getBoundingClientRect().bottom - bottom
+            const { top } = area.getBoundingClientRect()
+            // A fullscreen wrapper always fills the viewport. Only reserve its actual controls and bottom border.
+            const accessoryHeight = wrapper.querySelector<HTMLElement>(':scope > .terminal-accessory-bar')?.offsetHeight ?? 0
+            const bottomBorder = wrapper.offsetHeight - wrapper.clientHeight - wrapper.clientTop
+            const spaceBelow = accessoryHeight + bottomBorder
             const viewportBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
             const full = document.fullscreenElement === wrapper
             const workspaceBottom = full ? viewportBottom : scrollContainer?.getBoundingClientRect().bottom ?? viewportBottom

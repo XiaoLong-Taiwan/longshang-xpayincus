@@ -79,7 +79,7 @@ async function open(role, path, locale, theme) {
         '/system-config': { configs: [{ key: 'brand_name', value: 'Demo brand' }, { key: 'footer_contact_email', value: 'first@example.invalid' }] },
         '/hosting/admin/withdrawals': {
           page: pageNumber, total: 101, pageSize, withdrawals: [{ id: (pageNumber - 1) * pageSize + 1, username: 'owner-' + pageNumber,
-            amount: 1000, target: 'test-payout', status: 'pending', createdAt: fixed, updatedAt: fixed }]
+            amount: 1000, target: 'usdt', status: 'pending', createdAt: fixed, updatedAt: fixed }]
         }
       }
       return route.fulfill({ json: data[name] || { items: [], total: 0, count: 0, definitions: [] } })
@@ -206,6 +206,16 @@ try {
     await withdrawals.page.getByText('owner-6', { exact: true }).first().waitFor()
     assert(withdrawals.requests.some(r => r.name.endsWith('/withdrawals') && r.query.status === 'pending' && r.query.page === '6'))
     await layout(withdrawals, [[320,568],[768,1024],[1280,720]])
+    const review = withdrawals.page.locator('main article fieldset button').first()
+    await review.click()
+    const confirmation = withdrawals.page.getByRole('alertdialog')
+    await confirmation.waitFor()
+    assert(await confirmation.locator('button[autofocus]').evaluate(button => document.activeElement === button))
+    assert(await withdrawals.page.locator('#app').evaluate(el => el.inert))
+    await withdrawals.page.keyboard.press('Escape')
+    await confirmation.waitFor({ state: 'hidden' })
+    assert(await review.evaluate(button => document.activeElement === button))
+    assert(!await withdrawals.page.locator('#app').evaluate(el => el.inert))
     await finish(withdrawals)
 
     const settings = await open('admin', '/admin/settings/brand', 'zh-TW', 'light')

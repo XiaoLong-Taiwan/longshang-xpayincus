@@ -217,7 +217,7 @@ onMounted(loadPools)
 
     <div v-if="showCreate" class="modal-overlay">
       <div class="modal-backdrop" @click="showCreate = false"></div>
-      <div class="modal-content max-w-2xl">
+      <div v-dialog-focus @keydown.esc.stop="showCreate = false" :aria-busy="!!actionLoading" class="modal-content max-w-2xl">
         <div class="modal-header">
           <h3 class="modal-title">{{ t('hostPublicIpv4.newPoolTitle') }}</h3>
           <button class="text-themed-muted hover:text-themed" @click="showCreate = false">×</button>

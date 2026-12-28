@@ -289,7 +289,7 @@ watch(() => props.visible, (val) => {
     <Transition name="modal">
       <div v-if="visible" class="modal-overlay">
         <div class="modal-backdrop" @click="closeModal"></div>
-        <div class="modal-content max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
+        <div v-dialog-focus @keydown.esc.stop="closeModal" :aria-busy="isSubmitting" class="modal-content max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
           <!-- 标题栏 -->
           <div class="modal-header">
             <h3 class="modal-title">{{ t('host.migrate.title') }}</h3>

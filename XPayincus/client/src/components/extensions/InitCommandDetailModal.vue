@@ -117,7 +117,7 @@ onMounted(() => {
     <Transition name="modal">
       <div v-if="visible" class="modal-overlay">
         <div class="modal-backdrop" @click="close"></div>
-        <div class="modal-content max-w-2xl">
+        <div v-dialog-focus @keydown.esc.stop="close" class="modal-content max-w-2xl">
           <!-- 头部 -->
           <div class="modal-header">
             <div class="flex items-center gap-3">

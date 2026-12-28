@@ -200,7 +200,7 @@ function close(): void {
           @click="close"
         ></div>
         
-        <div 
+        <div v-dialog-focus @keydown.esc.stop="close"
           class="modal-content relative w-full max-w-md border rounded-xl shadow-2xl"
           :class="themeStore.isDark ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200'"
         >

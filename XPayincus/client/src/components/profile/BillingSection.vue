@@ -509,7 +509,7 @@ function formatAmount() {
     <!-- 充值弹窗 -->
     <Teleport to="body">
       <div v-if="showRechargeModal" class="modal-overlay" @click.self="showRechargeModal = false">
-        <div class="modal-content max-w-sm">
+        <div v-dialog-focus @keydown.esc.stop="showRechargeModal = false" :aria-busy="rechargeLoading" class="modal-content max-w-sm">
           <div class="modal-header">
             <h3 class="modal-title">{{ $t('profile.billing.recharge') }}</h3>
             <button class="btn btn-ghost btn-sm" :aria-label="$t('common.close')" @click="showRechargeModal = false">

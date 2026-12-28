@@ -376,7 +376,7 @@ function getIntervalLabel(minutes: number): string {
       <Transition name="modal">
         <div v-if="showCreateModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showCreateModal = false"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showCreateModal = false" :aria-busy="createLoading" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('snapshot.createModal.title') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showCreateModal = false">
@@ -411,7 +411,7 @@ function getIntervalLabel(minutes: number): string {
       <Transition name="modal">
         <div v-if="showPolicyModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showPolicyModal = false"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showPolicyModal = false" :aria-busy="policyLoading" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('snapshot.policyModal.title') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showPolicyModal = false">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useActionConfirmation'
 import { ref, computed, onMounted, onActivated, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -695,7 +696,7 @@ async function savePlan(): Promise<void> {
 
 async function deletePlan(plan: PackagePlan): Promise<void> {
   if (!plansPackage.value) return
-  if (!confirm(t('resources.plans.confirmDelete', { name: plan.name }))) return
+  if (!await confirmAction(t('resources.plans.confirmDelete', { name: plan.name }))) return
 
   try {
     await api.packages.deletePlan(plansPackage.value.id, plan.id)
@@ -1124,7 +1125,7 @@ function getBillingCycleLabel(months: number): string {
       <Transition name="modal">
         <div v-if="showPlansModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showPlansModal = false"></div>
-          <div class="modal-content max-w-3xl">
+          <div v-dialog-focus @keydown.esc.stop="showPlansModal = false" class="modal-content max-w-3xl">
             <div class="modal-header">
               <div class="flex items-center gap-3">
                 <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-500/15">
@@ -1260,7 +1261,7 @@ function getBillingCycleLabel(months: number): string {
       <Transition name="modal">
         <div v-if="showPlanFormModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showPlanFormModal = false"></div>
-          <div class="modal-content max-w-2xl">
+          <div v-dialog-focus @keydown.esc.stop="showPlanFormModal = false" :aria-busy="planFormLoading" class="modal-content max-w-2xl">
             <div class="modal-header">
               <div class="flex items-center gap-3">
                 <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-500/15">

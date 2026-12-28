@@ -284,7 +284,7 @@ onUnmounted(() => {
     <Transition name="modal">
       <div v-if="show" class="modal-overlay">
         <div class="modal-backdrop" @click="closeModal" />
-        <div class="modal-content max-w-xl">
+        <div v-dialog-focus @keydown.esc.stop="closeModal" :aria-busy="submitting" class="modal-content max-w-xl">
           <div class="modal-header">
             <h3 class="modal-title">{{ modalTitle }}</h3>
             <button

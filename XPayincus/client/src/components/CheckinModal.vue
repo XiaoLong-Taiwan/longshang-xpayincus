@@ -354,7 +354,7 @@ const close = () => {
     <Transition name="modal">
       <div v-if="show" class="modal-overlay">
         <div class="modal-backdrop" @click="close" />
-        <div class="modal-content max-w-xl">
+        <div v-dialog-focus @keydown.esc.stop="close" class="modal-content max-w-xl">
           <div class="modal-header">
             <div class="flex items-center gap-2">
               <h3 class="modal-title">{{ t('checkin.title') }}</h3>

@@ -97,7 +97,7 @@ function formatCurrency(value: number): string {
       ></div>
       
       <!-- Modal -->
-      <div 
+      <div v-dialog-focus @keydown.esc.stop="close" :aria-busy="loading"
         class="relative w-full max-w-lg border rounded-xl shadow-2xl animate-fade-in max-h-[90vh] overflow-y-auto"
         :class="themeStore.isDark ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200'"
       >

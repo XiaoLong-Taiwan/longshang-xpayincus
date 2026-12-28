@@ -793,7 +793,7 @@ function getUploadTaskInfo(): string {
       <Transition name="modal">
         <div v-if="showCreateModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showCreateModal = false"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showCreateModal = false" :aria-busy="createLoading" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('backup.createModal.title') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showCreateModal = false">
@@ -832,7 +832,7 @@ function getUploadTaskInfo(): string {
       <Transition name="modal">
         <div v-if="showPolicyModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showPolicyModal = false"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showPolicyModal = false" :aria-busy="policyLoading" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('backup.policyModal.title') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showPolicyModal = false">
@@ -883,7 +883,7 @@ function getUploadTaskInfo(): string {
       <Transition name="modal">
         <div v-if="showUploadModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showUploadModal = false"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showUploadModal = false" :aria-busy="uploadLoading" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('backup.uploadModal.title') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showUploadModal = false">
@@ -942,7 +942,7 @@ function getUploadTaskInfo(): string {
       <Transition name="modal">
         <div v-if="showRestoreConfirm && restoreTargetBackup" class="modal-overlay">
           <div class="modal-backdrop" @click="!restoring && (showRestoreConfirm = false)"></div>
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="!restoring && (showRestoreConfirm = false)" :aria-busy="restoring" class="modal-content">
             <div class="modal-header">
               <h3 class="modal-title text-error">{{ t('backup.restoreModal.title') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="!restoring && (showRestoreConfirm = false)">

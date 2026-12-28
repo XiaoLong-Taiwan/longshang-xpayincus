@@ -212,7 +212,7 @@ watch(
       <div v-if="props.visible" class="modal-overlay">
         <div class="modal-backdrop" @click="emit('close')" />
 
-        <div class="modal-content !max-w-5xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+        <div v-dialog-focus @keydown.esc.stop="emit('close')" :aria-busy="actionLoading" class="modal-content !max-w-5xl w-full max-h-[88vh] flex flex-col overflow-hidden">
           <div class="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-blue-500/16 via-cyan-500/8 to-transparent pointer-events-none" />
 
           <div class="modal-header relative">

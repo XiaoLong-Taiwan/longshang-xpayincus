@@ -608,7 +608,7 @@ function formatBandwidth(bandwidth: string | null | undefined): string {
       <Transition name="modal">
         <div v-if="showSshHelpModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showSshHelpModal = false"></div>
-          <div class="modal-content max-w-md">
+          <div v-dialog-focus @keydown.esc.stop="showSshHelpModal = false" class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('instance.detail.info.sshHelpTitle') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showSshHelpModal = false">
@@ -655,7 +655,7 @@ function formatBandwidth(bandwidth: string | null | undefined): string {
       <Transition name="modal">
         <div v-if="showHostOwnerModal && instance.hostOwnerInfo" class="modal-overlay">
           <div class="modal-backdrop" @click="showHostOwnerModal = false"></div>
-          <div class="modal-content max-w-sm">
+          <div v-dialog-focus @keydown.esc.stop="showHostOwnerModal = false" class="modal-content max-w-sm">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('instance.detail.info.hostOwnerTitle') }}</h3>
               <button type="button" class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showHostOwnerModal = false">

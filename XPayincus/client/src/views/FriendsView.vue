@@ -1083,7 +1083,7 @@ onActivated(async () => {
       <Transition name="modal">
         <div v-if="showAddFriendModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showAddFriendModal = false"></div>
-          <div class="modal-content max-w-sm">
+          <div v-dialog-focus @keydown.esc.stop="showAddFriendModal = false" :aria-busy="addFriendLoading" class="modal-content max-w-sm">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('friends.addFriend') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showAddFriendModal = false">
@@ -1136,7 +1136,7 @@ onActivated(async () => {
       <Transition name="modal">
         <div v-if="showAddShareModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showAddShareModal = false"></div>
-          <div class="modal-content max-w-md">
+          <div v-dialog-focus @keydown.esc.stop="showAddShareModal = false" :aria-busy="addShareLoading" class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('friends.addShareTitle') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showAddShareModal = false">
@@ -1229,7 +1229,7 @@ onActivated(async () => {
       <Transition name="modal">
         <div v-if="showEditQuotaModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showEditQuotaModal = false"></div>
-          <div class="modal-content max-w-md">
+          <div v-dialog-focus @keydown.esc.stop="showEditQuotaModal = false" :aria-busy="editQuotaLoading" class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ t('friends.editQuotaTitle') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showEditQuotaModal = false">

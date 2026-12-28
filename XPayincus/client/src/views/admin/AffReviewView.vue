@@ -307,7 +307,7 @@ const totalPages = computed(() => Math.ceil(total.value / pageSize.value))
     <!-- 拒绝弹窗 -->
     <Teleport to="body">
       <div v-if="showRejectModal" class="modal-overlay" @click.self="showRejectModal = false">
-        <div class="modal-content max-w-md">
+        <div v-dialog-focus @keydown.esc.stop="showRejectModal = false" :aria-busy="rejectLoading" class="modal-content max-w-md">
           <div class="modal-header">
             <h3 class="modal-title">{{ $t('aff.reject') }}</h3>
             <button class="btn btn-ghost btn-sm rounded-full" :aria-label="$t('common.close')" @click="showRejectModal = false">

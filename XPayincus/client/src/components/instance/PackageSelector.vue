@@ -359,7 +359,7 @@ onBeforeUnmount(() => {
     <Transition name="modal">
       <div v-if="detailPackage" class="modal-overlay">
         <div class="modal-backdrop" @click="closePackageDetail"></div>
-        <div class="modal-content max-w-lg">
+        <div v-dialog-focus @keydown.esc.stop="closePackageDetail" class="modal-content max-w-lg">
           <div class="modal-header items-start">
             <div class="min-w-0 flex-1 pr-3">
               <h3 class="modal-title whitespace-normal break-words leading-snug">{{ detailPackage.name }}</h3>

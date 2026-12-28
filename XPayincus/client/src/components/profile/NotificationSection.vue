@@ -353,7 +353,7 @@ defineExpose({ loadNotificationChannels })
       <Transition name="modal">
         <div v-if="showHistory" class="modal-overlay" @click.self="closeHistory">
           <div class="modal-backdrop" @click="closeHistory"></div>
-          <div class="modal-content !max-w-2xl w-full max-h-[80vh] flex flex-col">
+          <div v-dialog-focus @keydown.esc.stop="closeHistory" class="modal-content !max-w-2xl w-full max-h-[80vh] flex flex-col">
             <!-- 头部 -->
             <div class="flex items-center justify-between p-4 border-b border-themed">
               <div>

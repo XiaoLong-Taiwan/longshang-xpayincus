@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import RouteErrorBoundary from '@/components/RouteErrorBoundary.vue'
+import ActionConfirmation from '@/components/ActionConfirmation.vue'
 import ConnectionNotice from '@/components/ConnectionNotice.vue'
 import ToastContainer from '@/components/ToastContainer.vue'
 import { buildApiUrl } from '@/utils/api-url'
@@ -149,6 +150,7 @@ onUnmounted(() => {
       </Transition>
     </template>
   </RouterView>
+  <ActionConfirmation />
   <ConnectionNotice />
   <ToastContainer />
 </template>

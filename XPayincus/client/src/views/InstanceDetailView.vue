@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useActionConfirmation'
 // 为 KeepAlive exclude 匹配定义组件名称
 defineOptions({
   name: 'InstanceDetailView'
@@ -1355,7 +1356,8 @@ watch(showDestroyModal, async (visible) => {
 // 异常实例快速销毁（免手续费）
 async function handleErrorDestroy(): Promise<void> {
   if (isAdminEntry || !instance.value) return
-  if (!confirm(t('instance.errorBanner.confirmDestroy'))) return
+  const current = currentInstance()
+  if (errorDestroyLoading.value || !await confirmAction(`${instance.value.name} (#${instance.value.id})\n${t('instance.errorBanner.confirmDestroy')}`) || !current()) return
   errorDestroyLoading.value = true
   try {
     const result = await customerSelfServiceApi.billing.destroyInstance(instance.value.id, { feeWaiver: 'error' })
@@ -1499,7 +1501,7 @@ async function handleAction(action: InstanceAction, force = true): Promise<void>
       startTaskPolling(response.taskId)
     }
     else if (action === 'delete') {
-      if (!confirm(t('instance.detail.actions.confirmDelete', { name: instance.value.name }))) {
+      if (!await confirmAction(t('instance.detail.actions.confirmDelete', { name: instance.value.name })) || !current()) {
         actionLoading.value = ''
         return
       }
@@ -3384,7 +3386,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
       <Transition name="modal">
         <div v-if="!isAdminEntry && showRedeemModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showRedeemModal = false"></div>
-          <div class="modal-content max-w-md">
+          <div v-dialog-focus @keydown.esc.stop="showRedeemModal = false" :aria-busy="redeemLoading" class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ $t('instance.detail.info.redeemTitle') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showRedeemModal = false">
@@ -3481,7 +3483,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
       <Transition name="modal">
         <div v-if="showRenameModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showRenameModal = false"></div>
-          <div class="modal-content max-w-md">
+          <div v-dialog-focus @keydown.esc.stop="showRenameModal = false" :aria-busy="renameLoading" class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ $t('instance.renameModal.title') }}</h3>
               <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showRenameModal = false">
@@ -3514,7 +3516,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
     <Teleport to="body">
       <div v-if="showChangePassword" class="modal-overlay">
         <div class="modal-backdrop" @click="showChangePassword = false"></div>
-        <form class="modal-content max-w-md" @submit.prevent="changeRootPassword">
+        <form v-dialog-focus @keydown.esc.stop="showChangePassword = false" :aria-busy="changePasswordLoading" class="modal-content max-w-md" @submit.prevent="changeRootPassword">
           <div class="modal-header">
             <h3 class="modal-title">{{ $t('instance.detail.password.change', 'Change password') }}</h3>
             <button type="button" class="text-themed-muted hover:text-themed" @click="showChangePassword = false">
@@ -3558,7 +3560,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
       <Transition name="modal">
         <div v-if="showCloneModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showCloneModal = false"></div>
-          <div class="modal-content max-w-md">
+          <div v-dialog-focus @keydown.esc.stop="showCloneModal = false" :aria-busy="cloneLoading" class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title">{{ $t('instance.detail.actions.clone') }}</h3>
               <button
@@ -3613,7 +3615,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
       <Transition name="modal">
         <div v-if="showSuspendModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showSuspendModal = false"></div>
-          <div class="modal-content max-w-md">
+          <div v-dialog-focus @keydown.esc.stop="showSuspendModal = false" :aria-busy="suspendLoading" class="modal-content max-w-md">
             <div class="modal-header">
               <h3 class="modal-title text-warning">{{ $t('instance.detail.actions.suspend') }}</h3>
               <button

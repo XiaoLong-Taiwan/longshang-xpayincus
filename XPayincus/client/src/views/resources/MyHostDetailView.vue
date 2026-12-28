@@ -544,7 +544,7 @@ watch([() => route.query.tab, visibleTabs], ([tab]) => {
         <Transition name="modal">
           <div v-if="showExtendModal" class="modal-overlay">
             <div class="modal-backdrop" @click="showExtendModal = false"></div>
-            <div class="modal-content max-w-md">
+            <div v-dialog-focus @keydown.esc.stop="showExtendModal = false" class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('admin.hosts.batchExtend') }}</h3>
                 <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showExtendModal = false">
@@ -594,7 +594,7 @@ watch([() => route.query.tab, visibleTabs], ([tab]) => {
         <Transition name="modal">
           <div v-if="showDeleteModal" class="modal-overlay">
             <div class="modal-backdrop" @click="showDeleteModal = false"></div>
-            <div class="modal-content max-w-md">
+            <div v-dialog-focus @keydown.esc.stop="showDeleteModal = false" class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title text-error">{{ t('admin.hosts.deleteHost') }}</h3>
                 <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showDeleteModal = false">
@@ -641,7 +641,7 @@ watch([() => route.query.tab, visibleTabs], ([tab]) => {
         <Transition name="modal">
           <div v-if="showReinstallModal" class="modal-overlay">
             <div class="modal-backdrop" @click="closeReinstallModal"></div>
-            <div class="modal-content" style="max-width: 72rem; width: 95%;">
+            <div v-dialog-focus @keydown.esc.stop="closeReinstallModal" :aria-busy="verifying" class="modal-content" style="max-width: 72rem; width: 95%;">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('admin.hosts.reinstallScript') }}</h3>
                 <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="closeReinstallModal">

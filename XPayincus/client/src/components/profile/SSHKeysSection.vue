@@ -319,7 +319,7 @@ defineExpose({ loadSSHKeys })
       <Transition name="modal">
         <div v-if="showPrivateKeyModal" class="modal-overlay">
           <div class="modal-backdrop" @click="closePrivateKeyModal"></div>
-          <div class="modal-content max-w-2xl">
+          <div v-dialog-focus @keydown.esc.stop="closePrivateKeyModal" class="modal-content max-w-2xl">
             <!-- 弹窗头部 -->
             <div class="modal-header">
               <div class="flex items-center gap-3">

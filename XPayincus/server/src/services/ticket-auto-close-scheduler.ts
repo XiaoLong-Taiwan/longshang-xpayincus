@@ -60,6 +60,7 @@ async function processTicketAutoClose(): Promise<void> {
 
         // 通知工单创建者（用户）
         await sendNotification(ticket.userId, 'ticket_auto_closed', {
+          ticketId: ticket.id,
           subject: ticket.subject,
           hostName: host?.name || '系统'
         })

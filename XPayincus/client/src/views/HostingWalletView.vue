@@ -1376,7 +1376,7 @@ onMounted(async () => {
     <Teleport to="body">
       <div v-if="showWithdrawModal" class="modal-overlay">
         <div class="modal-backdrop" @click="showWithdrawModal = false"></div>
-        <div class="modal-content max-w-md">
+        <div v-dialog-focus @keydown.esc.stop="showWithdrawModal = false" :aria-busy="withdrawing" class="modal-content max-w-md">
           <div class="modal-header">
             <h3 class="modal-title">{{ t('hostingWallet.modal.title') }}</h3>
             <button class="btn btn-ghost btn-sm" :aria-label="$t('common.close')" @click="showWithdrawModal = false">

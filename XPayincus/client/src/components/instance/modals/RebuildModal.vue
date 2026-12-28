@@ -133,7 +133,7 @@ function close(): void {
         @click="close"
       ></div>
       
-      <div 
+      <div v-dialog-focus @keydown.esc.stop="close" :aria-busy="loading"
         class="relative w-full max-w-md border rounded-xl shadow-2xl animate-fade-in"
         :class="themeStore.isDark ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200'"
       >

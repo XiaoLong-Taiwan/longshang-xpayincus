@@ -1603,7 +1603,7 @@ function goToPortConfig(id: number) {
         <Transition name="modal">
           <div v-if="showDeleteModal" class="modal-overlay">
             <div class="modal-backdrop" @click="showDeleteModal = false"></div>
-            <div class="modal-content max-w-md">
+            <div v-dialog-focus @keydown.esc.stop="showDeleteModal = false" :aria-busy="isDeleting" class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title text-error">{{ t('admin.hosts.batchDeleteTitle') }}</h3>
                 <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showDeleteModal = false">
@@ -1718,7 +1718,7 @@ function goToPortConfig(id: number) {
         <Transition name="modal">
           <div v-if="showSuspendModal" class="modal-overlay">
             <div class="modal-backdrop" @click="showSuspendModal = false"></div>
-            <div class="modal-content max-w-md">
+            <div v-dialog-focus @keydown.esc.stop="showSuspendModal = false" :aria-busy="isSuspending" class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title text-orange-500">{{ t('admin.hosts.batchSuspendTitle') }}</h3>
                 <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showSuspendModal = false">
@@ -1774,7 +1774,7 @@ function goToPortConfig(id: number) {
         <Transition name="modal">
           <div v-if="showGiftDaysModal" class="modal-overlay">
             <div class="modal-backdrop" @click="showGiftDaysModal = false"></div>
-            <div class="modal-content max-w-md">
+            <div v-dialog-focus @keydown.esc.stop="showGiftDaysModal = false" :aria-busy="isGifting" class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title text-teal-500">{{ t('host.giftDays.title') }}</h3>
                 <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showGiftDaysModal = false">
@@ -1829,7 +1829,7 @@ function goToPortConfig(id: number) {
         <Transition name="modal">
           <div v-if="showNotifyModal" class="modal-overlay">
             <div class="modal-backdrop" @click="handleCloseNotifyModal"></div>
-            <div class="modal-content max-w-lg">
+            <div v-dialog-focus @keydown.esc.stop="handleCloseNotifyModal" class="modal-content max-w-lg">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('host.notify.title') }}</h3>
                 <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="handleCloseNotifyModal">
@@ -1914,7 +1914,7 @@ function goToPortConfig(id: number) {
         <Transition name="modal">
           <div v-if="showPriceModal" class="modal-overlay">
             <div class="modal-backdrop" @click="showPriceModal = false"></div>
-            <div class="modal-content max-w-md">
+            <div v-dialog-focus @keydown.esc.stop="showPriceModal = false" class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('host.price.modalTitle') }}</h3>
                 <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showPriceModal = false">
@@ -1976,7 +1976,7 @@ function goToPortConfig(id: number) {
         <Transition name="modal">
           <div v-if="showResetTrafficModal" class="modal-overlay">
             <div class="modal-backdrop" @click="showResetTrafficModal = false"></div>
-            <div class="modal-content max-w-md">
+            <div v-dialog-focus @keydown.esc.stop="showResetTrafficModal = false" class="modal-content max-w-md">
               <div class="modal-header">
                 <h3 class="modal-title">{{ t('admin.hosts.resetTrafficTitle') }}</h3>
                 <button class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showResetTrafficModal = false">

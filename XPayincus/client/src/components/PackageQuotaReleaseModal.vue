@@ -165,7 +165,7 @@ watch(() => props.visible, (val) => {
     <Transition name="modal">
       <div v-if="visible" class="modal-overlay">
         <div class="modal-backdrop" @click="emit('close')"></div>
-        <div class="modal-content max-w-2xl">
+        <div v-dialog-focus @keydown.esc.stop="emit('close')" :aria-busy="submitting" class="modal-content max-w-2xl">
           <div class="modal-header">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl flex items-center justify-center" :class="themeStore.isDark ? 'bg-teal-500/20' : 'bg-teal-100'">

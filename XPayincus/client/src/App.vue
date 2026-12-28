@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/auth'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import RouteErrorBoundary from '@/components/RouteErrorBoundary.vue'
 import PublicSiteLayout from '@/components/public/PublicSiteLayout.vue'
+import ActionConfirmation from '@/components/ActionConfirmation.vue'
 import ConnectionNotice from '@/components/ConnectionNotice.vue'
 import ToastContainer from '@/components/ToastContainer.vue'
 import PopupAnnouncementModal from '@/components/PopupAnnouncementModal.vue'
@@ -216,6 +217,7 @@ onUnmounted(() => {
     </template>
   </RouterView>
   <PopupAnnouncementModal />
+  <ActionConfirmation />
   <ConnectionNotice />
   <ToastContainer />
 </template>

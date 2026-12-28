@@ -819,7 +819,7 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
         <div v-if="showModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showModal = false"></div>
 
-          <div class="modal-content">
+          <div v-dialog-focus @keydown.esc.stop="showModal = false" :aria-busy="formLoading" class="modal-content">
             <div class="modal-header">
               <div class="flex min-w-0 items-center gap-3">
                 <div

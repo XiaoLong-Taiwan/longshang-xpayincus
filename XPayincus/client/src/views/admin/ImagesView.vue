@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useActionConfirmation'
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
@@ -196,9 +197,11 @@ async function toggleHidden(image: SystemImage): Promise<void> {
   }
 }
 
+const deleting = ref(new Set<number>())
 // 删除镜像
 async function deleteImage(image: SystemImage): Promise<void> {
-  if (!confirm(t('admin.images.confirmDelete', { name: image.name }))) return
+  if (deleting.value.has(image.id) || !await confirmAction(t('admin.images.confirmDelete', { name: image.name }))) return
+  deleting.value.add(image.id)
   
   try {
     await api.images.delete(image.id)
@@ -206,6 +209,8 @@ async function deleteImage(image: SystemImage): Promise<void> {
     await loadImages()
   } catch (err: any) {
     toast.error(err.message || t('admin.images.deleteFailed'))
+  } finally {
+    deleting.value.delete(image.id)
   }
 }
 

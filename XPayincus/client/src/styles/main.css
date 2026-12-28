@@ -1684,3 +1684,20 @@
     transition-duration: .01ms !important;
   }
 }
+
+/* Let short landscape screens scroll the form without shrinking the actions. */
+[role="dialog"][aria-modal="true"]:not(#console-side-nav) {
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+[role="dialog"][aria-modal="true"].relative.w-full:not(.modal-content) {
+  max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+@media (max-height: 540px) {
+  .modal-overlay { align-items: stretch; }
+  .modal-content:not(.overflow-hidden) { max-height: 100%; align-self: center; }
+  .modal-content > :is(.modal-header, .modal-footer) { position: sticky; z-index: 2; background: inherit; }
+  .modal-content > .modal-header { top: 0; }
+  .modal-content > .modal-footer { bottom: 0; }
+}

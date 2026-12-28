@@ -82,7 +82,7 @@ async function handleSubmit(): Promise<void> {
       <div v-if="show" class="modal-overlay" @click.self="handleClose">
         <div class="modal-backdrop" @click="handleClose"></div>
 
-        <form class="modal-content max-w-md" @submit.prevent="handleSubmit">
+        <form v-dialog-focus @keydown.esc.stop="handleClose" class="modal-content max-w-md" @submit.prevent="handleSubmit">
           <div class="modal-header">
             <h3 class="modal-title">
               {{ t('instance.subscription.applyAffTitle') }}

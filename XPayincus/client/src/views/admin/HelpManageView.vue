@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useActionConfirmation'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
@@ -180,7 +181,7 @@ async function deleteCategory(cat: Category): Promise<void> {
     return
   }
   
-  if (!confirm(t('admin.helpManage.confirmDeleteCategory', { name: cat.name }))) return
+  if (!await confirmAction(t('admin.helpManage.confirmDeleteCategory', { name: cat.name }))) return
   
   categories.value = categories.value.filter(c => c.id !== cat.id)
   try {
@@ -304,7 +305,7 @@ async function saveArticle(): Promise<void> {
 }
 
 async function deleteArticle(article: HelpArticle): Promise<void> {
-  if (!confirm(t('admin.helpManage.confirmDelete', { title: article.title }))) return
+  if (!await confirmAction(t('admin.helpManage.confirmDelete', { title: article.title }))) return
   
   try {
     await api.help.delete(article.id)

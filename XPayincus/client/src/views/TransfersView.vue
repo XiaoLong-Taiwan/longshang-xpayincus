@@ -838,7 +838,7 @@ function getNetworkModeText(mode: string | null | undefined) {
       class="modal-overlay bg-black/50 backdrop-blur-sm"
       @click.self="showRejectModal = false"
     >
-      <div class="modal-content max-w-md">
+      <div v-dialog-focus @keydown.esc.stop="showRejectModal = false" :aria-busy="rejectLoading" class="modal-content max-w-md">
         <div class="modal-header">
           <h3 class="modal-title">{{ $t('transfer.rejectModal.title') }}</h3>
           <button class="btn btn-sm btn-ghost" :aria-label="$t('common.close')" @click="showRejectModal = false">
@@ -878,7 +878,7 @@ function getNetworkModeText(mode: string | null | undefined) {
       class="modal-overlay bg-black/50 backdrop-blur-sm"
       @click.self="showConfigModal = false"
     >
-      <div class="modal-content max-w-lg">
+      <div v-dialog-focus @keydown.esc.stop="showConfigModal = false" class="modal-content max-w-lg">
         <div class="modal-header">
           <h3 class="modal-title">{{ $t('transfer.configModal.title') }}</h3>
           <button class="btn btn-sm btn-ghost" :aria-label="$t('common.close')" @click="showConfigModal = false">
