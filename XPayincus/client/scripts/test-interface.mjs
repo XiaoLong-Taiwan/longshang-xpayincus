@@ -30,6 +30,28 @@ const product = {
     trafficLimitSpeed: '1Mbit', billingCycle: 12, setupFee: 0, slaGuarantee: null, isSoldOut: false, monthlyPrice: 100 }]
 }
 const fixed = '2026-01-01T12:00:00.000Z'
+const region = { code: 'TW', name: 'Taipei', packageIds: [10], hostCount: 1 }
+const overview = {
+  meta: { timezone: 'Asia/Taipei', dailyDays: 30, monthlyMonths: 12 },
+  users: { total: 120, dailyNewUsers: [{ label: '01/01', value: 3 }], monthlyNewUsers: [] },
+  instances: { total: 136, active: 130, paid: 121, free: 15, dailyCreatedInstances: [], monthlyCreatedInstances: [] },
+  billing: {
+    totals: { recharge: 62000, consume: 1800, aff: 34, destroyFee: 0 },
+    dailyRecharge: [], monthlyRecharge: [], dailyConsume: [], monthlyConsume: [], dailyAff: [], monthlyAff: [],
+    dailyDestroyFee: [], monthlyDestroyFee: []
+  },
+  operations: {
+    revenue: { today: 13200, yesterday: 9600, last7Days: 77800, last30Days: 244000 },
+    orders: { todayTotal: 10, todaySuccess: 9, todayFailed: 0, todayPending: 1, needsAttention: 0 },
+    users: { newToday: 3, activeToday: 42, paidTotal: 100 },
+    instances: { newToday: 4, running: 130, abnormal: 0, expiringSoon: 3 },
+    delivery: { pendingTasks: 0, failedTasks24h: 0 },
+    infrastructure: { hostsTotal: 12, hostsOnline: 12, agentsOnline: 12, agentsStale: 0 },
+    support: { openTickets: 0, unreadInboxMessages: 0, failedNotifications24h: 0, failedEmails24h: 0 },
+    risks: []
+  }
+}
+const commonSizes = [[320,568],[568,320],[768,1024],[1440,900]]
 const views = []
 async function open(role, path, locale, theme) {
   const entry = role === 'admin' || role === 'admin-visitor' ? 'admin' : 'user'
@@ -64,7 +86,22 @@ async function open(role, path, locale, theme) {
         '/system-config/public': { brandName: 'XPayincus tests', brandSubtitle: 'Interface test', registrationEnabled: true, ticketEnabled: true },
         '/auth/me': { user },
         '/packages/public': { packages: [product] },
-        '/packages/public/regions': { regions: [{ code: 'TW', name: 'Taipei', packageIds: [10], hostCount: 1 }] },
+        '/packages/public/regions': { regions: [region] },
+        '/help/category-config': { categories: [] },
+        '/help/categories': { categories: [] },
+        '/help': { articles: [{ id: 1, title: 'Choose a server', slug: 'choose', category: 'guide', updated_at: fixed }], total: 1, totalPages: 1 },
+        '/users/12': { user },
+        '/ssh-keys': { keys: [] },
+        '/vip-benefits/me': { orderDiscountPercent: 0 },
+        '/packages/hosting-zones': { zones: [] },
+        '/packages': { packages: [{ ...product, active: 1, quotaInfo: {} }] },
+        '/packages/regions': { regions: [region] },
+        '/packages/10/plans': { plans: [{ ...product.plans[0], isActive: true, price: 1200 }] },
+        '/instances/available-hosts': { hosts: [] },
+        '/admin/statistics/overview': overview,
+        '/tickets/my-hosts': { tickets: [], total: 0 },
+        '/admin/system-update/tasks': { tasks: [], total: 0, activeTaskId: null, containerDeployment: false },
+        '/admin/panel-backups': { task: { status: 'idle' }, backups: [] },
         '/inbox/unread-count': { count: 0 },
         '/inbox': { messages: [], total: 0, page: 1, pageSize: 20 },
         '/instances': { instances: [], total: 0 },
@@ -118,7 +155,14 @@ async function checkTheme(page, theme) {
     document.body.appendChild(controls)
     const card = controls.firstChild
     const primary = getComputedStyle(card.firstChild)
+    const modalWidths = ['', 'max-w-sm', 'max-w-2xl'].map(size => {
+      const dialog = document.createElement('div')
+      dialog.className = 'modal-content ' + size
+      controls.appendChild(dialog)
+      return getComputedStyle(dialog).maxWidth
+    })
     const result = {
+      modalWidths,
       scheme: getComputedStyle(root).colorScheme,
       chrome: document.querySelector('meta[name="theme-color"]').content,
       background: getComputedStyle(document.body).backgroundColor,
@@ -131,6 +175,7 @@ async function checkTheme(page, theme) {
     return result
   })
   assert.deepEqual(actual, {
+    modalWidths: ['448px', '384px', '672px'],
     scheme: theme, chrome: dark ? '#111111' : '#f5f5f5',
     background: dark ? 'rgb(17, 17, 17)' : 'rgb(245, 245, 245)',
     surface: dark ? 'rgb(25, 25, 25)' : 'rgb(255, 255, 255)',
@@ -165,6 +210,28 @@ async function checkPreferences(page) {
   assert.equal(await page.evaluate(() => localStorage.getItem('theme')), 'system')
 }
 
+async function checkOtherTab(page) {
+  const other = await page.context().newPage()
+  try {
+    await other.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><title>Preferences</title>' }))
+    await other.goto(new URL('/preferences', page.url()).href)
+    await other.evaluate(() => {
+      localStorage.setItem('theme', 'dark')
+      localStorage.setItem('locale', 'en')
+    })
+    await checkTheme(page, 'dark')
+    await page.waitForFunction(() => document.documentElement.lang === 'en')
+    await other.evaluate(() => {
+      localStorage.removeItem('theme')
+      localStorage.removeItem('locale')
+    })
+    await checkTheme(page, 'light')
+    await page.waitForFunction(() => document.documentElement.lang === 'zh-TW')
+  } finally {
+    await other.close()
+  }
+}
+
 async function checkLogin(page) {
   const password = page.locator('#login-password')
   await page.locator('label[for="login-username"]').click()
@@ -182,6 +249,7 @@ async function checkLogin(page) {
 
 async function finish(state) {
   assert.deepEqual(state.errors, [])
+  assert.doesNotMatch(await state.page.locator('body').innerText(), /\b(?:NaN|undefined)\b/)
   if (state.path !== '/admin/settings/brand') assert.deepEqual(state.writes, [], 'Unexpected write on navigation or reconnect')
   await state.context.close()
 }
@@ -197,10 +265,19 @@ try {
     await home.page.getByText(product.name, { exact: false }).first().waitFor()
     await checkTheme(home.page, 'light')
     await checkPreferences(home.page)
+    await checkOtherTab(home.page)
     await home.page.setViewportSize({ width: 320, height: 568 })
     const menu = home.page.locator('button[aria-controls="public-navigation"]')
     await menu.click()
     await home.page.locator('#public-navigation[open]').waitFor()
+    const language = home.page.locator('#public-navigation .language-selector > button')
+    await language.click()
+    await home.page.locator('#public-navigation [role=menu]').waitFor()
+    await home.page.keyboard.press('Shift+Tab')
+    assert(await language.evaluate(el => document.activeElement === el))
+    await home.page.keyboard.press('Escape')
+    assert.equal(await language.getAttribute('aria-expanded'), 'false')
+    assert(await home.page.locator('#public-navigation[open]').isVisible())
     await home.page.keyboard.press('Escape')
     await home.page.locator('#public-navigation').waitFor({ state: 'hidden' })
     await home.page.locator('.scroll-hint').click()
@@ -214,6 +291,12 @@ try {
     await market.page.getByText(product.name, { exact: false }).first().waitFor()
     await layout(market, [[320,568],[767,900],[768,1024],[1280,720]])
     await finish(market)
+
+    const help = await open('visitor', '/help', 'en', 'light')
+    await help.go()
+    await help.page.locator('.help-article-card').waitFor()
+    await layout(help, commonSizes)
+    await finish(help)
 
     const login = await open('visitor', '/login', 'zh-CN', 'light')
     await login.go()
@@ -240,6 +323,14 @@ try {
     await alert.locator('button').click()
     await alert.waitFor({ state: 'hidden' })
     assert.equal(dash.requests.filter(r => r.name === '/balance/me').length >= 2, true)
+    // The external avatar provider is offline in this fixture.
+    const account = p.locator('.account-trigger')
+    await account.locator('span[role=img]').waitFor()
+    assert.equal(await account.innerText(), 'O')
+    await account.click()
+    await p.locator('#account-options .account-logout').focus()
+    await p.keyboard.press('Tab')
+    await p.locator('#account-options').waitFor({ state: 'hidden' })
     const drawer = p.locator('button[aria-controls="console-side-nav"]:visible').first()
     await drawer.click()
     await p.locator('#console-side-nav[aria-modal="true"]').waitFor()
@@ -269,6 +360,38 @@ try {
     }
     await finish(dash)
 
+    for (const [path, selector] of [
+      ['/instances', '.card.p-12 a[href="/instances/create"]'],
+      ['/wallet', '#wallet-panel-balance .tabular-nums']
+    ]) {
+      const view = await open('user', path, 'zh-TW', 'dark')
+      await view.go()
+      await view.page.locator(selector).first().waitFor()
+      await layout(view, commonSizes)
+      await finish(view)
+    }
+
+    const purchase = await open('user', '/instances/create', 'zh-TW', 'light')
+    await purchase.go()
+    const next = purchase.page.locator('.purchase-stepper .btn-primary')
+    await next.waitFor()
+    const counts = await purchase.page.locator('.region-option .text-xs').allTextContents()
+    assert.equal(counts.length, 2)
+    assert(counts.every(count => count.includes('1')))
+    await layout(purchase, commonSizes)
+    await next.click()
+    const plan = purchase.page.locator('[role=button][aria-pressed]').filter({ hasText: 'Demo Plan' })
+    const hosts = purchase.page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname.endsWith('/instances/available-hosts') && url.searchParams.get('planId') === '11'
+    })
+    await plan.click()
+    await hosts
+    assert.equal(await plan.getAttribute('aria-pressed'), 'true')
+    assert(await next.isDisabled(), 'Purchase must stop when no hosts are available')
+    await layout(purchase, commonSizes)
+    await finish(purchase)
+
     const orders = await open('user', '/orders?type=recharge&status=pending', 'en', 'light')
     await orders.go()
     await orders.page.locator('main').waitFor()
@@ -283,6 +406,15 @@ try {
     await checkPreferences(adminLogin.page)
     await layout(adminLogin, [[320,568],[568,320],[768,1024],[1440,900]])
     await finish(adminLogin)
+
+    for (const path of ['/admin/operations', '/admin/statistics']) {
+      const view = await open('admin', path, 'en', 'dark')
+      await view.go()
+      await view.page.locator('main .nimbus-metric').first().waitFor()
+      await layout(view, commonSizes)
+      assert(!await view.page.locator('main [role=alert]').count(), path)
+      await finish(view)
+    }
 
     const logs = await open('admin', '/admin/logs?orderNo=DEMO-123', 'en', 'light')
     await logs.go()

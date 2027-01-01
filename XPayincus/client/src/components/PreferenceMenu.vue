@@ -58,13 +58,20 @@ function onFocusOut(event: FocusEvent) {
   if (event.relatedTarget instanceof Node && !root.value?.contains(event.relatedTarget)) closePanel()
 }
 
+function onEscape(event: KeyboardEvent) {
+  if (!open.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  closePanel(true)
+}
+
 onClickOutside(root, () => closePanel())
 useEventListener('resize', positionMenu)
 defineExpose({ closePanel })
 </script>
 
 <template>
-  <div ref="root" class="preference-menu" @focusout="onFocusOut">
+  <div ref="root" class="preference-menu" @focusout="onFocusOut" @keydown.esc="onEscape">
     <button
       ref="trigger" type="button" class="preference-trigger" :class="compact ? 'compact' : undefined"
       :aria-label="label" :title="options.find(item => item.value === value)?.label"
@@ -78,7 +85,6 @@ defineExpose({ closePanel })
     <div
       v-if="open" :id="menuId" ref="menu" role="menu" :aria-label="label"
       class="preference-options" :style="placement"
-      @keydown.esc.stop.prevent="closePanel(true)"
       @keydown.home.prevent="focusItem(0)"
       @keydown.end.prevent="focusItem(-1)"
     >

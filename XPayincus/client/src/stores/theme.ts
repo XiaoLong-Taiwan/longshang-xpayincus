@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { usePreferredDark } from '@vueuse/core'
+import { useEventListener, usePreferredDark } from '@vueuse/core'
 
 type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -45,6 +45,9 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   watch(resolvedTheme, applyTheme, { flush: 'sync' })
+  useEventListener('storage', event => {
+    if (event.key === 'theme' || event.key === null) mode.value = savedMode()
+  })
 
   return { mode, resolvedTheme, isDark, toggleTheme, setTheme, applyTheme, init: applyTheme }
 })

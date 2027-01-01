@@ -15,7 +15,8 @@ const brandRamp = {
   950: '#101f46'
 }
 
-const actionColor = 'color-mix(in srgb, var(--primary) calc(<alpha-value> * 100%), transparent)'
+const themeColor = name => `color-mix(in srgb, var(--${name}) calc(<alpha-value> * 100%), transparent)`
+const actionColor = themeColor('primary')
 
 // rose 在代码里被广泛用作「危险/严重/亏损」的红色语义（非装饰），
 // 因此保留为真红（与 error=#dc2626 对齐），避免被灰化后危险态静默失色。
@@ -132,9 +133,9 @@ export default {
           secondary: actionColor
         },
         primary: brandRamp,
-        success: 'var(--success)',
-        warning: 'var(--warning)',
-        error: 'var(--destructive)',
+        success: themeColor('success'),
+        warning: themeColor('warning'),
+        error: themeColor('destructive'),
         // rose 保留真红：代码里当「危险/严重/亏损」语义用（详见 dangerRamp 注释）
         rose: dangerRamp
       },

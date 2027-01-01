@@ -38,10 +38,13 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 
-// 计算总套餐数
-const totalPackageCount = computed(() => {
-  return props.regions.reduce((sum, r) => sum + r.packageCount, 0)
-})
+function countPackages(region: Region): number {
+  return Number.isSafeInteger(region.packageCount) && region.packageCount >= 0
+    ? region.packageCount
+    : region.packageIds?.length ?? 0
+}
+
+const totalPackageCount = computed(() => props.regions.reduce((sum, region) => sum + countPackages(region), 0))
 
 // 是否选中"全部"
 const isAllSelected = computed(() => props.selectedRegion === null)
@@ -111,7 +114,7 @@ function getPackageCountLabel(count: number): string {
         <FlagIcon :code="region.code" size="sm" class="shrink-0" />
         <span class="min-w-0 flex-1">
           <span class="block text-sm font-medium">{{ getRegionLabel(region.code) }}</span>
-          <span class="block text-xs text-themed-muted">{{ getPackageCountLabel(region.packageCount) }}</span>
+          <span class="block text-xs text-themed-muted">{{ getPackageCountLabel(countPackages(region)) }}</span>
         </span>
         <Check v-if="selectedRegion === region.code" :size="16" class="shrink-0 text-primary" aria-hidden="true" />
       </button>

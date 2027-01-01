@@ -123,6 +123,12 @@ function toggleUserMenu() {
   userMenuOpen.value = open
 }
 
+function onAccountFocusOut(event: FocusEvent) {
+  if (event.relatedTarget instanceof Node && !userMenuRef.value?.contains(event.relatedTarget)) {
+    userMenuOpen.value = false
+  }
+}
+
 function navigateTo(path: string) {
   router.push(path)
   userMenuOpen.value = false
@@ -213,7 +219,7 @@ onUnmounted(() => {
         <NotificationBell ref="bell" @opening="closeMenus()" />
         <LanguageSelector ref="languageSelector" @opening="closeMenus()" />
         <ThemeSelector ref="themeSelector" @opening="closeMenus()" />
-        <div ref="userMenuRef" class="relative">
+        <div ref="userMenuRef" class="relative" @focusout="onAccountFocusOut">
           <button
             type="button"
             class="kawaii-header-icon account-trigger"

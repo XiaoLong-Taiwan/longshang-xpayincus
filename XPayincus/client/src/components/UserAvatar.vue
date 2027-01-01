@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useConfigStore } from '@/stores/config'
 import { useAuthStore } from '@/stores/auth'
 import BadgeImage from '@/components/BadgeImage.vue'
@@ -21,6 +21,8 @@ const props = withDefaults(defineProps<{
 
 const configStore = useConfigStore()
 const authStore = useAuthStore()
+const failedUrl = ref('')
+const initial = computed(() => Array.from(props.username?.trim() || '')[0]?.toUpperCase() || '?')
 
 // 确保配置已加载
 onMounted(() => {
@@ -113,19 +115,22 @@ const sizeStyle = computed(() => ({
     :size="size"
     variant="avatar"
   />
-  <img 
-    v-else-if="avatarUrl"
-    :src="avatarUrl" 
+  <img
+    v-else-if="avatarUrl && failedUrl !== avatarUrl"
+    :key="avatarUrl"
+    :src="avatarUrl"
     :alt="username"
-    class="rounded-full"
+    class="shrink-0 rounded-full"
     :style="sizeStyle"
     loading="lazy"
+    @error="failedUrl = avatarUrl"
   />
-  <div 
+  <span
     v-else
-    class="rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white font-medium"
-    :style="sizeStyle"
+    class="inline-flex shrink-0 items-center justify-center rounded-full bg-accent/10 font-semibold text-primary"
+    role="img" :aria-label="username || initial"
+    :style="{ ...sizeStyle, fontSize: size * 0.5 + 'px' }"
   >
-    {{ username?.charAt(0).toUpperCase() }}
-  </div>
+    {{ initial }}
+  </span>
 </template>

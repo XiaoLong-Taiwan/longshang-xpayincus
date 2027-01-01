@@ -50,9 +50,10 @@ async function loadSummary() {
   loading.value = true
   const [updates, backups] = await Promise.allSettled([loadActiveUpdate(), api.admin.panelBackups.list()])
   updateFailed.value = updates.status === 'rejected'
-  backupFailed.value = backups.status === 'rejected'
   if (updates.status === 'fulfilled') update.value = updates.value
-  if (backups.status === 'fulfilled') backup.value = backups.value
+  const result = backups.status === 'fulfilled' ? backups.value : undefined
+  backupFailed.value = !result?.task?.status || !Array.isArray(result.backups)
+  backup.value = backupFailed.value ? undefined : result
   updated.value = new Date()
   loading.value = false
 }

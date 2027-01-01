@@ -57,6 +57,13 @@ const i18n = createI18n({
     },
 })
 
+// Another tab may have changed or cleared the preference. Avoid writing it back.
+if (typeof window !== 'undefined') {
+    window.addEventListener('storage', event => {
+        if (event.key === 'locale' || event.key === null) i18n.global.locale.value = getInitialLocale()
+    })
+}
+
 // 切換語言並儲存
 export function setLocale(newLocale: Locale): void {
     i18n.global.locale.value = newLocale

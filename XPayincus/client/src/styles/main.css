@@ -179,11 +179,15 @@
     min-height: 1.25rem;
   }
 
-  .badge-default { background: var(--secondary); color: var(--secondary-foreground); }
+  .badge-sm { @apply px-1.5; min-height: 1.125rem; }
+  .badge-default, .badge-secondary { background: var(--secondary); color: var(--secondary-foreground); }
+  .badge-ghost, .badge-muted { background: var(--muted); color: var(--muted-foreground); }
+  .badge-primary { color: var(--primary); }
+  .badge-info { color: var(--info); }
   .badge-success { color: var(--success); }
   .badge-warning { color: var(--warning); }
-  .badge-error { color: var(--destructive); }
-  .badge-success, .badge-warning, .badge-error {
+  .badge-error, .badge-danger { color: var(--destructive); }
+  .badge-primary, .badge-info, .badge-success, .badge-warning, .badge-error, .badge-danger {
     background: color-mix(in srgb, currentColor 10%, transparent);
   }
 
@@ -207,15 +211,18 @@
   .empty-state-text { @apply text-sm; color: var(--muted-foreground); }
 
   /* Theme utilities are also used in body-level overlays outside either shell. */
-  .text-themed { color: var(--foreground); }
+  .text-themed, .text-themed-primary { color: var(--foreground); }
+  .text-themed-accent { color: var(--primary); }
   .text-themed-secondary, .text-themed-muted, .text-themed-faint, .icon-themed, .icon-themed-muted {
     color: var(--muted-foreground);
   }
   .bg-themed, .bg-themed-surface { background-color: var(--card); }
+  .bg-themed-primary { background-color: var(--background); }
   .bg-themed-secondary, .bg-themed-tertiary { background-color: var(--muted); }
   .bg-themed-hover, .bg-themed-accent { background-color: var(--accent); }
-  .border-themed, .divide-themed > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
-  .border-themed-secondary { border-color: var(--border-hover); }
+  .border-themed, .border-themed-border, .border-themed-light,
+  .divide-themed > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+  .border-themed-secondary, .border-themed-hover { border-color: var(--border-hover); }
   .code-block { background-color: var(--muted); color: var(--foreground); }
 }
 
@@ -438,15 +445,18 @@
 
 .dark .modal-backdrop { @apply bg-black/60; }
 
-.modal-content {
-  @apply relative w-full max-w-md mx-auto rounded-md animate-scale-in overflow-y-auto text-sm;
-  background-color: var(--popover);
-  color: var(--popover-foreground);
-  border: 1px solid var(--border);
-  box-shadow: var(--surface-shadow);
-  max-height: min(100%, 92dvh);
-  overscroll-behavior: contain;
-  overflow-wrap: anywhere;
+/* Let each dialog override its default width and scrolling with utility classes. */
+@layer components {
+  .modal-content {
+    @apply relative w-full max-w-md mx-auto rounded-md animate-scale-in overflow-y-auto text-sm;
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    border: 1px solid var(--border);
+    box-shadow: var(--surface-shadow);
+    max-height: min(100%, 92dvh);
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+  }
 }
 
 .modal-header { @apply flex items-center justify-between gap-2 p-4; }
