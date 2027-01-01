@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { PackageOpen, SearchX } from 'lucide-vue-next'
+import { ArrowLeft, Check, PackageOpen, SearchX, Server } from 'lucide-vue-next'
 import api from '@/api'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useBrand } from '@/composables/useBrand'
@@ -315,12 +315,12 @@ function createInstance(pkg: PublicPackage): void {
 
 <template>
   <div class="kawaii-page kawaii-market-page text-themed">
-    <div class="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+    <div class="public-frame public-content pb-16 pt-6">
       <header class="mb-5">
-        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">{{ t('publicSite.market.title') }}</h1>
+        <h1 class="market-title text-2xl font-semibold tracking-tight sm:text-3xl">{{ t('publicSite.market.title') }}</h1>
         <p class="mt-2 text-sm leading-6 text-themed-muted">{{ t('publicSite.market.description') }}</p>
         <template v-if="!loading && !loadError">
-          <dl class="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+          <dl class="summary mt-4 flex flex-wrap gap-x-6 gap-y-2">
             <div v-for="card in summaryCards" :key="card.label" class="inline-flex items-baseline gap-2">
               <dt class="text-sm text-themed-muted">{{ card.label }}</dt>
               <dd class="font-semibold tabular-nums">{{ card.value }}</dd>
@@ -331,9 +331,9 @@ function createInstance(pkg: PublicPackage): void {
       </header>
       <MarketStockAlerts ref="stockAlerts" :regions="regions" :selected-region="selectedRegion" @details="viewDetails" />
 
-      <div class="border-y border-themed py-4">
+      <div class="filters">
         <div class="grid items-end gap-3 md:grid-cols-2 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)]">
-          <div class="flex flex-wrap gap-1 rounded-xl border border-themed p-1 md:col-span-2 lg:col-span-1">
+          <div role="group" :aria-label="t('publicSite.market.summary.source')" class="flex min-w-0 flex-wrap gap-1.5 md:col-span-2 lg:col-span-1">
             <button v-for="item in sources" :key="item.key" type="button" class="source-tab" :aria-pressed="item.key === packageSource" @click="switchSource(item.key)">
               {{ item.label }}
             </button>
@@ -368,7 +368,7 @@ function createInstance(pkg: PublicPackage): void {
           </label>
         </div>
         <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          <label class="inline-flex min-h-11 items-center gap-2">
+          <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 md:min-h-8">
             <input v-model="filters.stock" type="checkbox" @change="filtersChanged" />{{ t('catalogUX.onlyStock') }}
           </label>
           <button type="button" class="btn btn-secondary" @click="resetFilters">{{ t('common.reset') }}</button>
@@ -389,13 +389,13 @@ function createInstance(pkg: PublicPackage): void {
       </div>
       <CatalogComparison v-if="!loading && !loadError && !comparisonError" class="mt-5" />
 
-      <div v-if="loadError" role="alert" class="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-themed p-4 text-sm">
+      <div v-if="loadError" role="alert" class="mt-6 flex flex-wrap items-center gap-3 rounded-md border border-themed bg-themed-surface p-4 text-sm">
         <span>{{ t('catalogUX.loadError') }}</span>
         <button class="btn btn-secondary" type="button" @click="restoreRoute(true)">{{ t('common.retry') }}</button>
       </div>
       <div v-else-if="loading" role="status" class="mt-7 grid gap-4 md:grid-cols-2">
         <span class="sr-only">{{ t('common.loading') }}</span>
-        <div v-for="index in 4" :key="index" class="kawaii-skeleton h-56 rounded-xl motion-safe:animate-pulse"></div>
+        <div v-for="index in 4" :key="index" class="kawaii-skeleton h-56 rounded-md motion-safe:animate-pulse"></div>
       </div>
       <div v-else-if="packages.length === 0" class="empty">
         <PackageOpen :size="36" aria-hidden="true" />
@@ -419,16 +419,23 @@ function createInstance(pkg: PublicPackage): void {
               aria-controls="market-detail"
               @click="selectPackage(pkg)"
             >
-              <span class="flex flex-wrap items-center gap-2 text-xs font-medium text-themed-muted">
-                <span>{{ pkg.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }}</span>
-                <span>{{ pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}</span>
-                <span class="status ml-auto" :class="{ 'sold-out': pkg.soldOut }">{{ pkg.soldOut ? t('publicSite.market.soldOut') : t('operations.available') }}</span>
+              <span class="flex items-center gap-3">
+                <span class="product-icon"><Server :size="20" aria-hidden="true" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="block font-mono text-[15px] font-semibold leading-snug">{{ pkg.name }}</span>
+                  <span class="mt-1 block text-xs text-themed-muted">
+                    {{ pkg.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }} · {{ pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}
+                  </span>
+                </span>
+                <Check v-if="selectedPackage?.id === pkg.id" class="shrink-0 text-[color:var(--primary)]" :size="17" aria-hidden="true" />
               </span>
-              <span class="mt-4 text-lg font-bold">{{ pkg.name }}</span>
-              <span class="mt-1 font-semibold tabular-nums">{{ startingPrice(pkg) }}</span>
+              <span class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <span class="font-semibold tabular-nums">{{ startingPrice(pkg) }}</span>
+                <span class="status" :class="{ 'sold-out': pkg.soldOut }">{{ pkg.soldOut ? t('publicSite.market.soldOut') : t('operations.available') }}</span>
+              </span>
               <span class="mt-2 line-clamp-2 text-sm leading-6 text-themed-muted">{{ pkg.description || t('publicSite.portal.packageFallback') }}</span>
               <span class="mt-3 flex flex-wrap gap-2 text-xs">
-                <span v-for="region in getPackageRegions(pkg)" :key="region.code" class="inline-flex items-center gap-1.5">
+                <span v-for="region in getPackageRegions(pkg)" :key="region.code" class="region">
                   <FlagIcon :code="region.code" class="h-3 w-4" />
                   {{ regionLabel(region.code) }}
                 </span>
@@ -438,7 +445,7 @@ function createInstance(pkg: PublicPackage): void {
                   <span>{{ pkg.isPaid ? t('publicSite.market.planCount', { count: pkg.plans.length }) : t('publicSite.market.customConfigTitle') }}</span>
                   <span>{{ network(pkg) }}</span>
                 </span>
-                <span v-if="pkg.plans[0]" class="mt-2 block text-xs leading-5 text-themed-muted">
+                <span v-if="pkg.plans[0]" class="specs mt-2 block text-xs leading-5 text-themed-muted">
                   {{ pkg.plans[0].name }} · CPU {{ cpu(pkg.plans[0].cpu) }} · {{ capacity(pkg.plans[0].memory) }} RAM · {{ capacity(pkg.plans[0].disk) }} · {{ traffic(pkg.plans[0].trafficLimit) }}
                 </span>
               </span>
@@ -455,23 +462,23 @@ function createInstance(pkg: PublicPackage): void {
         </div>
 
         <aside v-if="selectedPackage" id="market-detail" ref="detail" tabindex="-1" class="detail">
-          <button class="btn btn-secondary mb-4" type="button" @click="returnToList">{{ t('catalogUX.backList') }}</button>
+          <button class="btn btn-ghost btn-sm mb-4" type="button" @click="returnToList"><ArrowLeft :size="14" aria-hidden="true" /> {{ t('catalogUX.backList') }}</button>
           <div class="flex flex-wrap items-center gap-2 text-sm text-themed-muted">
             <span>{{ selectedPackage.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }}</span>
             <span>{{ selectedPackage.instance_type === 'vm' ? 'KVM' : 'LXC' }}</span>
             <span>{{ network(selectedPackage) }}</span>
             <span class="status" :class="{ 'sold-out': selectedSoldOut }">{{ selectedSoldOut ? t('publicSite.market.soldOut') : t('operations.available') }}</span>
           </div>
-          <h2 class="mt-3 text-2xl font-bold">{{ selectedPackage.name }}</h2>
+          <h2 class="mt-3 text-xl font-semibold tracking-tight">{{ selectedPackage.name }}</h2>
           <p class="mt-2 text-sm leading-6 text-themed-muted">{{ selectedPackage.description || t('publicSite.portal.packageFallback') }}</p>
           <div v-if="getPackageRegions(selectedPackage).length" class="mt-3 flex flex-wrap gap-3 text-sm">
-            <span v-for="region in getPackageRegions(selectedPackage)" :key="region.code" class="inline-flex items-center gap-1.5">
+            <span v-for="region in getPackageRegions(selectedPackage)" :key="region.code" class="region">
               <FlagIcon :code="region.code" class="h-3 w-4" />{{ regionLabel(region.code) }}
             </span>
           </div>
           <template v-if="selectedPackage.isPaid">
             <h3 class="mt-5 font-semibold">{{ t('publicSite.market.plansTitle') }}</h3>
-            <div class="mt-3 space-y-3">
+            <div class="mt-3 space-y-2">
               <button v-for="plan in selectedPackage.plans" :key="plan.id" type="button" class="plan" :aria-pressed="selectedPlan?.id === plan.id" @click="selectPlan(plan.id)">
                 <span class="flex flex-wrap items-baseline justify-between gap-2 font-semibold">
                   <span>{{ plan.name }}</span>
@@ -510,17 +517,17 @@ function createInstance(pkg: PublicPackage): void {
             <button type="button" class="btn btn-secondary mt-4 w-full" :disabled="comparison.keys.length >= 4 || selectedCompared" @click="addComparison">
               {{ selectedCompared ? t('catalogUX.added') : t('operations.addCompare') }} ({{ comparison.keys.length }}/4)
             </button>
-            <a v-if="comparison.plans.length && !comparisonError" href="#catalog-comparison" class="flex min-h-11 items-center justify-center text-sm underline underline-offset-4">{{ t('catalogUX.resume', { count: comparison.plans.length }) }}</a>
+            <a v-if="comparison.plans.length && !comparisonError" href="#catalog-comparison" class="flex min-h-11 items-center justify-center text-sm text-[color:var(--primary)] underline underline-offset-4">{{ t('catalogUX.resume', { count: comparison.plans.length }) }}</a>
           </div>
           <button
-            v-if="selectedSoldOut && selectedPlan" type="button" class="btn btn-primary mt-4 w-full"
+            v-if="selectedSoldOut && selectedPlan" type="button" class="btn btn-primary btn-lg mt-4 w-full"
             :disabled="stockAlerts?.subscribed(selectedPackage, selectedPlan)"
             @click="stockAlerts?.open(selectedPackage, selectedPlan)"
           >
             {{ stockAlerts?.subscribed(selectedPackage, selectedPlan) ? t('catalogUX.subscribed') : t('publicSite.market.stockSubscribe') }}
           </button>
           <button
-            v-else type="button" class="btn btn-primary mt-4 w-full"
+            v-else type="button" class="btn btn-primary btn-lg mt-4 w-full"
             :disabled="selectedPackage.soldOut || (selectedPackage.isPaid && !selectedPlan)"
             @click="createInstance(selectedPackage)"
           >
@@ -535,49 +542,93 @@ function createInstance(pkg: PublicPackage): void {
 
 <style scoped>
 .kawaii-market-page { overflow-wrap: anywhere; }
-.kawaii-market-page::before { content: none !important; }
-.source-tab {
-  flex: 1 0 auto;
-  min-height: 40px;
-  padding: .4rem .65rem;
-  font-size: .875rem;
-  font-weight: 600;
-  border-radius: .625rem;
+.market-title { font-weight: 600; letter-spacing: -.025em; }
+.summary dd { color: var(--primary); }
+.filters, .product, .plan, .detail, .selection-strip, .empty {
+  min-width: 0;
+  padding: clamp(1rem, 1.6vw, 1.25rem);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--surface-shadow);
 }
-.source-tab[aria-pressed=true] { background: var(--kawaii-text); color: var(--kawaii-bg); }
+.filters label { min-width: 0; }
+.source-tab {
+  flex: 1 1 auto;
+  min-height: 2rem;
+  padding: .25rem .625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: .875rem;
+  font-weight: 500;
+}
+.source-tab:hover { background: var(--muted); }
+.source-tab[aria-pressed=true] {
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+  color: var(--primary);
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .source-tab { min-height: 2.75rem; }
+}
 .empty {
   display: grid;
   justify-items: center;
   gap: 1rem;
   padding: 2rem;
-  border: 1px dashed var(--kawaii-line-strong);
-  border-radius: 1rem;
   margin-top: 1.5rem;
+  border-style: dashed;
   text-align: center;
+  color: var(--muted-foreground);
 }
 .product, .plan, .detail {
-  min-width: 0;
-  padding: clamp(1rem, 2vw, 1.4rem);
-  border-radius: 1rem;
-  border: 1px solid var(--kawaii-line-strong);
-  background: var(--kawaii-surface);
   text-align: left;
-  scroll-margin-top: 6rem;
+  scroll-margin-top: calc(var(--site-header-height) + 1rem);
+}
+.product, .plan {
+  transition: border-color .15s, box-shadow .15s, background-color .15s;
 }
 .product { display: flex; flex-direction: column; }
-.plan { width: 100%; padding: .875rem; border-radius: .75rem; }
-.product:hover, .plan:hover { border-color: var(--kawaii-muted); }
+.plan { width: 100%; padding: .875rem; box-shadow: none; }
+.product:hover, .plan:hover { border-color: var(--input); }
 .product[aria-pressed=true], .plan[aria-pressed=true] {
-  background: var(--kawaii-surface-soft);
-  border-color: var(--kawaii-text);
-  box-shadow: inset 0 0 0 1px var(--kawaii-text);
+  background: color-mix(in srgb, var(--primary) 4%, var(--card));
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
-.status { display: inline-flex; align-items: center; gap: .35rem; }
-.status::before { content: ''; width: .45rem; height: .45rem; border-radius: 50%; background: #16a34a; }
-.status.sold-out::before { background: #d97706; }
+.product-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.5rem;
+  height: 2.5rem;
+  background: var(--muted);
+  border-radius: var(--radius);
+  color: var(--muted-foreground);
+}
+.product[aria-pressed=true] .product-icon { color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.region {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  padding: .25rem .5rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.specs { padding: .5rem; border-radius: var(--radius); background: color-mix(in srgb, var(--muted) 50%, transparent); }
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .8125rem;
+  font-weight: 500;
+  color: var(--success);
+}
+.status::before { content: ''; width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
+.status.sold-out { color: var(--warning); }
 .quote { margin-top: .75rem; font-size: .875rem; }
-.quote > div { display: flex; gap: .75rem; justify-content: space-between; padding-block: .5rem; border-bottom: 1px solid var(--kawaii-line); }
-.quote dt { color: var(--kawaii-muted); }
+.quote > div { display: flex; gap: .75rem; justify-content: space-between; padding-block: .5rem; border-bottom: 1px solid var(--border); }
+.quote dt { color: var(--muted-foreground); }
 .quote dd { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .selection-strip {
   position: sticky;
@@ -589,19 +640,20 @@ function createInstance(pkg: PublicPackage): void {
   gap: .5rem;
   padding: .75rem;
   margin-top: 1rem;
-  border: 1px solid var(--kawaii-line-strong);
-  border-radius: 1rem;
-  background: var(--kawaii-surface);
   box-shadow: 0 2px 16px rgb(0 0 0 / .12);
 }
 .selection-strip .btn { padding-inline: .6rem; }
+@media (max-width: 30rem) {
+  .selection-strip p { flex-basis: 100%; }
+  .selection-strip .btn { flex: 1 1 auto; }
+}
 @media (min-width: 70rem) {
   .catalog { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
   .selection-strip { display: none; }
   .detail {
     position: sticky;
-    top: 5.5rem;
-    max-height: calc(100dvh - 6.5rem);
+    top: calc(var(--site-header-height) + 1rem);
+    max-height: calc(100dvh - var(--site-header-height) - 2rem);
     overflow-y: auto;
     overscroll-behavior: contain;
   }

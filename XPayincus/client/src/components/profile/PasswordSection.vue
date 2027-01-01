@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useAuthStore } from '@/stores/auth'
+import PasswordField from './PasswordField.vue'
 import SensitiveVerificationModal from '@/components/SensitiveVerificationModal.vue'
 import { loginPath } from '@/utils/app-paths'
 
@@ -115,47 +116,41 @@ async function onVerificationSuccess(): Promise<void> {
 </script>
 
 <template>
-  <div class="card nimbus-section">
-    <h2 class="nimbus-section-title mb-5">{{ $t('profile.password.title') }}</h2>
-    <form class="space-y-4" @submit.prevent="updatePassword">
-      <div>
-        <label for="profile-current-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.password.current') }}</label>
-        <input 
+  <div class="card profile-card">
+    <h2 class="profile-title mb-5">{{ $t('profile.password.title') }}</h2>
+    <form class="grid min-w-0 gap-4 sm:grid-cols-2" @submit.prevent="updatePassword">
+      <div class="sm:col-span-2">
+        <label for="profile-current-password" class="mb-2 block text-sm font-medium">{{ $t('profile.password.current') }}</label>
+        <PasswordField
           id="profile-current-password" :aria-describedby="passwordError ? 'profile-password-error' : undefined" v-model="passwordForm.currentPassword"
-          type="password" 
-          class="input" 
           :placeholder="$t('profile.password.currentPlaceholder')"
           autocomplete="current-password"
         />
       </div>
       <div>
-        <label for="profile-new-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.password.new') }}</label>
-        <input 
+        <label for="profile-new-password" class="mb-2 block text-sm font-medium">{{ $t('profile.password.new') }}</label>
+        <PasswordField
           id="profile-new-password" :aria-describedby="passwordError ? 'profile-password-error' : undefined" v-model="passwordForm.newPassword"
-          type="password" 
-          class="input" 
           :placeholder="$t('profile.password.newPlaceholder')"
           autocomplete="new-password"
         />
       </div>
       <div>
-        <label for="profile-confirm-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.password.confirm') }}</label>
-        <input 
+        <label for="profile-confirm-password" class="mb-2 block text-sm font-medium">{{ $t('profile.password.confirm') }}</label>
+        <PasswordField
           id="profile-confirm-password" :aria-describedby="passwordError ? 'profile-password-error' : undefined" v-model="passwordForm.confirmPassword"
-          type="password" 
-          class="input" 
           :placeholder="$t('profile.password.confirmPlaceholder')"
           autocomplete="new-password"
         />
       </div>
       
-      <div v-if="passwordError" id="profile-password-error" role="alert" class="text-sm text-red-500">{{ passwordError }}</div>
-      <div v-if="passwordSuccess" class="text-sm text-green-500">{{ $t('profile.password.updated') }}</div>
+      <div v-if="passwordError" id="profile-password-error" role="alert" class="sm:col-span-2 text-sm text-[var(--destructive)]">{{ passwordError }}</div>
+      <div v-if="passwordSuccess" role="status" class="sm:col-span-2 text-sm text-[var(--success)]">{{ $t('profile.password.updated') }}</div>
       
       <button
         type="submit"
         :disabled="passwordLoading || !passwordForm.currentPassword || !passwordForm.newPassword"
-        class="btn-primary"
+        class="btn-primary sm:col-span-2 sm:justify-self-start"
       >
         {{ passwordLoading ? $t('profile.password.updating') : $t('profile.password.update') }}
       </button>
@@ -170,17 +165,3 @@ async function onVerificationSuccess(): Promise<void> {
     />
   </div>
 </template>
-
-<style scoped>
-.nimbus-section {
-  border-radius: var(--radius-ui);
-  padding: 1.5rem;
-}
-
-.nimbus-section-title {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--kawaii-text);
-}
-</style>

@@ -148,11 +148,11 @@ onMounted(loadRecords)
 </script>
 
 <template>
-  <div class="card nimbus-section">
-    <div class="flex items-center justify-between mb-5">
+  <div class="card profile-card">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
       <div>
-        <h2 class="nimbus-section-title">{{ t('profile.loginHistory.title') }}</h2>
-        <p class="nimbus-section-desc">{{ t('profile.loginHistory.description') }}</p>
+        <h2 class="profile-title">{{ t('profile.loginHistory.title') }}</h2>
+        <p class="profile-description">{{ t('profile.loginHistory.description') }}</p>
       </div>
       <button
         class="btn-ghost btn-sm"
@@ -183,7 +183,7 @@ onMounted(loadRecords)
         :key="record.id"
         class="p-3.5 bg-themed-tertiary border border-themed rounded-xl"
       >
-        <div class="flex items-start justify-between">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div class="flex-1 min-w-0">
             <!-- IP 和位置 -->
             <div class="flex items-center gap-2 mb-1">
@@ -208,14 +208,14 @@ onMounted(loadRecords)
           </div>
           
           <!-- 时间 -->
-          <div class="text-right text-sm text-themed-muted flex-shrink-0 ml-4 tabular-nums">
+          <div class="text-sm text-themed-muted sm:text-right sm:shrink-0 tabular-nums">
             {{ formatTime(record.createdAt) }}
           </div>
         </div>
       </div>
 
       <!-- 分页 -->
-      <div v-if="totalPages > 1" class="flex items-center justify-center gap-2 pt-3">
+      <div v-if="totalPages > 1" class="flex flex-wrap items-center justify-center gap-2 pt-3">
         <button
           class="btn-ghost btn-sm"
           :disabled="page === 1 || loading"
@@ -237,23 +237,3 @@ onMounted(loadRecords)
     </div>
   </div>
 </template>
-
-<style scoped>
-.nimbus-section {
-  border-radius: var(--radius-ui);
-  padding: 1.5rem;
-}
-
-.nimbus-section-title {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--kawaii-text);
-}
-
-.nimbus-section-desc {
-  margin-top: 0.15rem;
-  font-size: 0.75rem;
-  color: var(--kawaii-muted);
-}
-</style>

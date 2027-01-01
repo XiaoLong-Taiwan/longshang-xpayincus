@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, Check, CircleAlert, Globe2, Server } from 'lucide-vue-next'
+import { ArrowRight, ArrowUpRight, Check, ChevronsDown, CircleAlert, Globe2, LogIn, Server } from 'lucide-vue-next'
 import api from '@/api'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useAuthStore } from '@/stores/auth'
@@ -27,6 +27,17 @@ const authStore = useAuthStore()
 const config = useConfigStore()
 const comparison = useCatalogComparison()
 const brand = useBrand()
+const heading = computed(() => [t('catalogUX.title'), t('catalogUX.titleAccent')])
+const offers = ref<HTMLElement>()
+
+function focusSection(target: HTMLElement | null) {
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'start' })
+}
+
+function focusComparison() {
+  focusSection(document.getElementById('catalog-comparison'))
+}
 const { capacity, cpu, network, traffic, regionLabel, startingPrice, periodPrice, monthlyPrice, cycle } = useCatalogDisplay()
 
 const packages = ref<PublicPackage[]>([])
@@ -155,28 +166,45 @@ onMounted(() => {
 
 <template>
   <div class="kawaii-page kawaii-home-page portal text-themed">
-    <div class="mx-auto w-full max-w-7xl px-4 pb-14 sm:px-6 lg:px-8">
-      <section class="hero">
-        <div class="min-w-0">
-          <p class="flex items-center gap-2 text-sm font-semibold text-themed-muted">
-            <Server :size="17" aria-hidden="true" /> {{ brand.brandName }} · {{ t('publicSite.portal.heroTitlePrimary') }}
-          </p>
-          <h1 class="hero-title">{{ t('catalogUX.title') }}</h1>
-          <p class="mt-4 max-w-lg text-sm leading-7 text-themed-muted sm:text-base">{{ t('catalogUX.intro') }}</p>
-          <div class="mt-6 flex flex-wrap gap-3">
-            <RouterLink class="action primary" :to="marketLink()">
-              {{ t('catalogUX.viewStock') }} <ArrowRight :size="17" aria-hidden="true" />
+    <section class="hero" aria-labelledby="store-heading">
+      <div class="hero-landscape" aria-hidden="true"></div>
+      <div class="public-frame hero-content">
+        <div class="hero-copy">
+          <h1 id="store-heading" :key="locale" class="hero-title" :aria-label="heading.join(locale === 'en' ? ' ' : '')">
+            <span v-for="(line, row) in heading" :key="row" aria-hidden="true" class="block">
+              <span
+                v-for="(char, index) in line" :key="index" class="character"
+                :style="{ animationDelay: ((row ? heading[0].length : 0) + index) * 80 + 'ms' }"
+              >{{ char }}</span>
+            </span>
+          </h1>
+          <p class="hero-intro">{{ t('catalogUX.intro') }}</p>
+          <div class="hero-actions">
+            <RouterLink class="hero-button" :to="marketLink()">
+              {{ t('catalogUX.viewStock') }} <ArrowRight :size="16" aria-hidden="true" />
             </RouterLink>
-            <button type="button" class="action" @click="goToConsole">
+            <button type="button" class="hero-button outline-button" @click="goToConsole">
+              <Server v-if="authStore.isAuthenticated" class="hidden md:block" :size="16" aria-hidden="true" />
+              <LogIn v-else class="hidden md:block" :size="16" aria-hidden="true" />
               {{ authStore.isAuthenticated ? t('catalogUX.console') : t('publicSite.actions.signIn') }}
             </button>
           </div>
-          <div v-if="!loading && !loadError && comparison.plans.length" class="mt-4 flex flex-wrap items-center gap-x-4 text-sm">
-            <a class="link" href="#catalog-comparison">{{ t('catalogUX.resume', { count: comparison.plans.length }) }}</a>
-            <button type="button" class="link" @click="comparison.clear">{{ t('catalogUX.clearAll') }}</button>
+          <div v-if="!loading && !loadError && comparison.plans.length" class="mt-4 flex flex-wrap items-center justify-center gap-x-4 text-sm md:justify-start">
+            <a class="store-link" href="#catalog-comparison" @click.prevent="focusComparison">{{ t('catalogUX.resume', { count: comparison.plans.length }) }}</a>
+            <button type="button" class="store-link" @click="comparison.clear">{{ t('catalogUX.clearAll') }}</button>
           </div>
         </div>
+      </div>
+      <a href="#store-offers" class="scroll-hint" @click.prevent="focusSection(offers)">
+        {{ t('catalogUX.scrollDown') }} <ChevronsDown :size="20" aria-hidden="true" />
+      </a>
+    </section>
 
+    <div id="store-offers" ref="offers" tabindex="-1" class="public-frame public-content pb-14 pt-4">
+      <p class="mb-3 text-sm font-medium text-[color:var(--primary)]">
+        {{ brand.brandName }} · {{ t('publicSite.portal.heroTitlePrimary') }}
+      </p>
+      <div class="offer-overview">
         <div class="hero-panel" role="status" :aria-busy="loading">
           <template v-if="loading">
             <span class="sr-only">{{ t('common.loading') }}</span>
@@ -187,70 +215,72 @@ onMounted(() => {
           <template v-else-if="loadError">
             <CircleAlert :size="26" aria-hidden="true" />
             <p class="mt-4 font-semibold">{{ t('catalogUX.loadError') }}</p>
-            <button type="button" class="action mt-5" @click="loadCatalog">{{ t('common.retry') }}</button>
+            <button type="button" class="btn btn-secondary mt-5" @click="loadCatalog">{{ t('common.retry') }}</button>
           </template>
           <template v-else-if="!packages.length">
             <p class="font-semibold">{{ t('publicSite.market.noPackages') }}</p>
-            <RouterLink class="link" :to="helpPath()">{{ t('publicSite.nav.help') }}</RouterLink>
+            <RouterLink class="store-link" :to="helpPath()">{{ t('publicSite.nav.help') }}</RouterLink>
           </template>
           <template v-else-if="firstOffer">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="flex items-center gap-2 text-sm font-semibold">
-                <span class="h-2 w-2 rounded-full bg-green-500"></span>{{ t('catalogUX.available', { count: inStock.length }) }}
+                <span class="h-2 w-2 shrink-0 rounded-full bg-[var(--success)]"></span>{{ t('catalogUX.available', { count: inStock.length }) }}
               </span>
               <span class="text-sm text-themed-muted">{{ firstOffer.instance_type === 'vm' ? 'KVM' : 'LXC' }} · {{ network(firstOffer) }}</span>
             </div>
-            <h2 class="mt-5 text-xl font-bold tracking-tight sm:text-2xl">{{ firstOffer.name }}</h2>
+            <h2 class="mt-3 text-xl font-semibold tracking-tight">{{ firstOffer.name }}</h2>
             <p class="mt-1 text-sm text-themed-muted">{{ firstOffer.plans[0]?.name || t('catalogUX.packageLimits') }}</p>
-            <dl class="mt-5 grid grid-cols-3 gap-2">
+            <dl class="mt-4 grid grid-cols-3 gap-2">
               <div><dt>CPU</dt><dd>{{ cpu(firstOffer.plans[0] ? firstOffer.plans[0].cpu : firstOffer.cpu_max) }}</dd></div>
               <div><dt>{{ t('publicSite.market.labels.memory') }}</dt><dd>{{ capacity(firstOffer.plans[0] ? firstOffer.plans[0].memory : firstOffer.memory_max) }}</dd></div>
               <div><dt>{{ t('publicSite.market.labels.disk') }}</dt><dd>{{ capacity(firstOffer.plans[0] ? firstOffer.plans[0].disk : firstOffer.disk_max) }}</dd></div>
             </dl>
-            <div class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-themed pt-3">
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-themed pt-2">
               <strong>{{ startingPrice(firstOffer) }}</strong>
-              <RouterLink class="link" :to="marketLink(firstOffer)">{{ t('catalogUX.viewSpecs') }} <ArrowRight :size="15" aria-hidden="true" /></RouterLink>
+              <RouterLink class="store-link" :to="marketLink(firstOffer)">{{ t('catalogUX.viewSpecs') }} <ArrowRight :size="15" aria-hidden="true" /></RouterLink>
             </div>
           </template>
           <template v-else>
             <p class="font-semibold">{{ soldOut ? t('publicSite.market.soldOut') : t('publicSite.market.noResults') }}</p>
             <p v-if="soldOut" class="mt-2 text-sm">{{ soldOut.name }} · {{ soldOut.plans[0].name }}</p>
-            <RouterLink v-if="soldOut" class="action mt-4" :to="marketLink(soldOut, true)">{{ t('publicSite.market.stockSubscribe') }}</RouterLink>
-            <button v-if="available.length" type="button" class="link mt-3 block" @click="resetFilters">{{ t('catalogUX.relax') }}</button>
-            <RouterLink v-else class="link mt-3 block" :to="{ path: marketPath(), query: { source: 'all' } }">{{ t('catalogUX.browseAll') }}</RouterLink>
+            <RouterLink v-if="soldOut" class="btn btn-secondary mt-4" :to="marketLink(soldOut, true)">{{ t('publicSite.market.stockSubscribe') }}</RouterLink>
+            <button v-if="available.length" type="button" class="store-link mt-3 block" @click="resetFilters">{{ t('catalogUX.relax') }}</button>
+            <RouterLink v-else class="store-link mt-3 block" :to="{ path: marketPath(), query: { source: 'all' } }">{{ t('catalogUX.browseAll') }}</RouterLink>
           </template>
         </div>
-      </section>
 
-      <section v-if="loading || (!loadError && packages.length)" class="border-y border-themed py-4">
-        <div v-if="loading" class="grid grid-cols-3 gap-5" aria-hidden="true">
-          <div v-for="i in 3" :key="i" class="kawaii-skeleton h-7 rounded-lg"></div>
-        </div>
-        <template v-else>
-          <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
-            <RouterLink v-for="item in sources" :key="item.source" :to="{ path: marketPath(), query: { source: item.source, stock: '1' } }" class="link">
-              {{ item.label }} <strong class="text-base">{{ item.count }}</strong>
-            </RouterLink>
-            <RouterLink v-if="availableRegions.length" class="link" :to="{ path: marketPath(), query: { source: 'all', stock: '1' } }">
-              <Globe2 :size="16" aria-hidden="true" /> {{ t('catalogUX.regions') }} <strong class="text-base">{{ availableRegions.length }}</strong>
-            </RouterLink>
-            <button v-if="regionError" class="link" type="button" @click="loadRegions">{{ t('catalogUX.regionRetry') }}</button>
-            <time v-if="updatedAt" class="text-xs text-themed-muted sm:ml-auto" :datetime="updatedAt.toISOString()">{{ t('catalogUX.updated', { time: updatedAt.toLocaleTimeString(locale) }) }}</time>
+        <section v-if="loading || (!loadError && packages.length)" class="stock-overview">
+          <div v-if="loading" class="grid grid-cols-3 gap-5" aria-hidden="true">
+            <div v-for="i in 3" :key="i" class="kawaii-skeleton h-7 rounded-lg"></div>
           </div>
-          <p class="text-xs leading-5 text-themed-muted">{{ t('catalogUX.scope') }}</p>
-        </template>
-      </section>
+          <template v-else>
+            <div class="stock-counts">
+              <RouterLink v-for="item in sources" :key="item.source" :to="{ path: marketPath(), query: { source: item.source, stock: '1' } }">
+                <strong>{{ item.count }}</strong> {{ item.label }}
+              </RouterLink>
+              <RouterLink v-if="availableRegions.length" :to="{ path: marketPath(), query: { source: 'all', stock: '1' } }">
+                <strong><Globe2 :size="18" aria-hidden="true" /> {{ availableRegions.length }}</strong> {{ t('catalogUX.regions') }}
+              </RouterLink>
+            </div>
+            <button v-if="regionError" class="store-link" type="button" @click="loadRegions">{{ t('catalogUX.regionRetry') }}</button>
+            <div class="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-themed pt-3 text-xs leading-5 text-themed-muted">
+              <p>{{ t('catalogUX.scope') }}</p>
+              <time v-if="updatedAt" :datetime="updatedAt.toISOString()">{{ t('catalogUX.updated', { time: updatedAt.toLocaleTimeString(locale) }) }}</time>
+            </div>
+          </template>
+        </section>
+      </div>
 
       <section v-if="!loading && !loadError && packages.length" class="mt-10">
         <header class="mb-5 flex flex-wrap items-center justify-between gap-2">
           <h2 class="section-title">{{ t('catalogUX.find') }}</h2>
-          <RouterLink class="link" :to="{ path: marketPath(), query: { source: 'all' } }">{{ t('catalogUX.browseAll') }} <ArrowRight :size="16" aria-hidden="true" /></RouterLink>
+          <RouterLink class="btn btn-secondary btn-lg" :to="{ path: marketPath(), query: { source: 'all' } }">{{ t('catalogUX.browseAll') }} <ArrowUpRight :size="16" aria-hidden="true" /></RouterLink>
         </header>
         <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div>
             <fieldset class="flex flex-wrap gap-2">
               <legend class="sr-only">{{ t('catalogUX.purpose') }}</legend>
-              <button v-for="entry in purposes" :key="entry.id" type="button" class="action" :aria-pressed="purpose === entry.id" @click="purpose = purpose === entry.id ? '' : entry.id">
+              <button v-for="entry in purposes" :key="entry.id" type="button" class="purpose" :aria-pressed="purpose === entry.id" @click="purpose = purpose === entry.id ? '' : entry.id">
                 <Check v-if="purpose === entry.id" :size="15" aria-hidden="true" />{{ entry.name }}
               </button>
             </fieldset>
@@ -269,21 +299,28 @@ onMounted(() => {
             </div>
             <p v-if="budgetInvalid" role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">{{ t('catalogUX.invalidFilters') }}</p>
           </div>
-          <div class="rounded-xl border border-themed p-4 text-sm leading-6" aria-live="polite">
+          <div class="rounded-md border border-themed bg-themed-surface p-4 text-sm leading-6" aria-live="polite">
             <strong class="text-base">{{ t('catalogUX.available', { count: inStock.length }) }}</strong>
             <p class="mt-1 text-themed-muted">{{ inStock.length ? reason : t('catalogUX.changeFilters') }}</p>
-            <RouterLink v-if="inStock.length" class="link mr-4" :to="marketLink()">{{ t('catalogUX.viewStock') }}</RouterLink>
-            <button type="button" class="link" @click="resetFilters">{{ t('common.reset') }}</button>
+            <RouterLink v-if="inStock.length" class="store-link mr-4" :to="marketLink()">{{ t('catalogUX.viewStock') }}</RouterLink>
+            <button type="button" class="store-link" @click="resetFilters">{{ t('common.reset') }}</button>
           </div>
         </div>
         <p v-if="config.freeSiteMode" class="mt-4 text-sm text-themed-muted">{{ t('catalogUX.freeSite') }}</p>
-        <div v-if="spotlight.length" class="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div v-if="spotlight.length" class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <article v-for="pkg in spotlight" :key="pkg.id" class="plan">
-            <p class="text-xs font-medium text-themed-muted">{{ pkg.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }} · {{ pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}</p>
-            <h3 class="mt-2 text-lg font-bold">{{ pkg.name }}</h3>
-            <p class="mt-1 text-sm text-themed-muted">{{ pkg.plans[0]?.name || t('catalogUX.packageLimits') }}</p>
-            <p class="mt-4 font-bold">{{ pkg.plans[0] ? periodPrice(pkg.plans[0]) + ' / ' + cycle(pkg.plans[0]) : startingPrice(pkg) }}</p>
-            <p v-if="pkg.plans[0]" class="mt-1 text-sm text-themed-muted">{{ monthlyPrice(pkg.plans[0]) }}</p>
+            <div class="flex items-center gap-3">
+              <span class="plan-icon"><Server :size="21" aria-hidden="true" /></span>
+              <div class="min-w-0">
+                <h3 class="font-mono text-[15px] font-semibold">{{ pkg.name }}</h3>
+                <p class="mt-1 text-xs text-themed-muted">{{ pkg.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }} · {{ pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}</p>
+              </div>
+            </div>
+            <p class="mt-3 text-sm text-themed-muted">{{ pkg.plans[0]?.name || t('catalogUX.packageLimits') }}</p>
+            <div class="plan-price">
+              <p class="font-semibold">{{ pkg.plans[0] ? periodPrice(pkg.plans[0]) + ' / ' + cycle(pkg.plans[0]) : startingPrice(pkg) }}</p>
+              <p v-if="pkg.plans[0]" class="mt-1 text-xs text-themed-muted">{{ monthlyPrice(pkg.plans[0]) }}</p>
+            </div>
             <dl class="specs">
               <div><dt>CPU</dt><dd>{{ cpu(pkg.plans[0] ? pkg.plans[0].cpu : pkg.cpu_max) }}</dd></div>
               <div><dt>{{ t('publicSite.market.labels.memory') }}</dt><dd>{{ capacity(pkg.plans[0] ? pkg.plans[0].memory : pkg.memory_max) }}</dd></div>
@@ -295,8 +332,8 @@ onMounted(() => {
               <summary class="cursor-pointer py-2 font-medium">{{ t('catalogUX.why') }}</summary>
               <p class="text-themed-muted">{{ reason }} {{ t('catalogUX.caveat') }}</p>
             </details>
-            <RouterLink class="action primary mt-auto" :to="marketLink(pkg)">{{ t('catalogUX.viewSpecs') }}</RouterLink>
-            <button v-if="pkg.plans[0]" type="button" class="action mt-2" :disabled="comparison.keys.length >= 4 || comparison.keys.includes(publicPlanKey(pkg, pkg.plans[0]))" @click="comparison.add(pkg, pkg.plans[0])">
+            <RouterLink class="btn btn-primary mt-auto" :to="marketLink(pkg)">{{ t('catalogUX.viewSpecs') }}</RouterLink>
+            <button v-if="pkg.plans[0]" type="button" class="btn btn-secondary mt-2" :disabled="comparison.keys.length >= 4 || comparison.keys.includes(publicPlanKey(pkg, pkg.plans[0]))" @click="comparison.add(pkg, pkg.plans[0])">
               {{ comparison.keys.includes(publicPlanKey(pkg, pkg.plans[0])) ? t('catalogUX.added') : t('operations.addCompare') }} ({{ comparison.keys.length }}/4)
             </button>
           </article>
@@ -305,12 +342,12 @@ onMounted(() => {
           <div v-if="soldOut" class="plan">
             <strong>{{ t('publicSite.market.soldOut') }} · {{ soldOut.name }} / {{ soldOut.plans[0].name }}</strong>
             <p class="mt-2 text-sm">{{ cpu(soldOut.plans[0].cpu) }} CPU · {{ capacity(soldOut.plans[0].memory) }} RAM · {{ capacity(soldOut.plans[0].disk) }} · {{ network(soldOut) }}</p>
-            <RouterLink class="link mt-2" :to="marketLink(soldOut, true)">{{ t('publicSite.market.stockSubscribe') }}</RouterLink>
+            <RouterLink class="store-link mt-2" :to="marketLink(soldOut, true)">{{ t('publicSite.market.stockSubscribe') }}</RouterLink>
           </div>
           <div v-if="available.length" class="plan">
             <strong>{{ t('catalogUX.alternative') }} · {{ available[0].name }}</strong>
             <p class="mt-2 text-sm text-themed-muted">{{ t('catalogUX.relax') }}</p>
-            <button type="button" class="link mt-2" @click="resetFilters">{{ t('catalogUX.viewStock') }}</button>
+            <button type="button" class="store-link mt-2" @click="resetFilters">{{ t('catalogUX.viewStock') }}</button>
           </div>
           <p v-else-if="!soldOut">{{ t('publicSite.market.soldOut') }}</p>
         </div>
@@ -320,7 +357,7 @@ onMounted(() => {
       <section class="mt-12 grid gap-5 border-t border-themed pt-9 lg:grid-cols-3">
         <div>
           <h2 class="section-title">{{ t('catalogUX.guide') }}</h2>
-          <RouterLink class="link" :to="helpPath()">{{ t('publicSite.nav.help') }} <ArrowRight :size="15" aria-hidden="true" /></RouterLink>
+          <RouterLink class="store-link" :to="helpPath()">{{ t('publicSite.nav.help') }} <ArrowRight :size="15" aria-hidden="true" /></RouterLink>
         </div>
         <div class="lg:col-span-2">
           <details v-for="item in questions" :key="item.q" class="border-b border-themed">
@@ -330,9 +367,9 @@ onMounted(() => {
         </div>
       </section>
       <div class="mt-8 flex flex-wrap items-center gap-x-5 text-sm">
-        <button type="button" class="link" @click="termsOpen = true">{{ t('auth.tos.title') }}<span v-if="locale === 'zh-TW'">({{ t('catalogUX.termsLang') }})</span></button>
-        <a v-if="email" class="link" :href="'mailto:' + email">{{ email }}</a>
-        <a v-if="telegram" class="link" :href="telegram" target="_blank" rel="noopener noreferrer">Telegram</a>
+        <button type="button" class="store-link" @click="termsOpen = true">{{ t('auth.tos.title') }}<span v-if="locale === 'zh-TW'">({{ t('catalogUX.termsLang') }})</span></button>
+        <a v-if="email" class="store-link" :href="'mailto:' + email">{{ email }}</a>
+        <a v-if="telegram" class="store-link" :href="telegram" target="_blank" rel="noopener noreferrer">Telegram</a>
       </div>
       <TermsOfServiceModal v-if="termsOpen" :show="termsOpen" @close="termsOpen = false" />
     </div>
@@ -340,69 +377,227 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.portal {
-  overflow-wrap: anywhere;
-  background: var(--kawaii-bg);
-}
-.portal::before, .portal::after { content: none !important; }
+.portal { overflow-wrap: anywhere; }
 .hero {
-  display: grid;
-  align-items: center;
-  gap: clamp(1.75rem, 5vw, 5rem);
-  padding-block: clamp(2rem, 5vw, 4rem);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: clip;
 }
+.hero-landscape {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  max-height: 100dvh;
+  background: url('../assets/home/blue-ridges.webp') no-repeat;
+  background-position: max(100%, calc(73.16% - 23.16vw)) 24%;
+  background-size: cover;
+  mask-image: linear-gradient(#000 38%, #0003 55%, transparent);
+  pointer-events: none;
+}
+.dark .hero-landscape { background-image: url('../assets/home/blue-ridges-night.webp'); }
+.hero-content {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: max(calc(var(--site-header-height) + 1.5rem), 42dvh) 1.5rem;
+}
+.hero-copy { padding-inline: 1.25rem; text-align: center; }
 .hero-title {
-  margin-top: 1rem;
-  max-width: 12em;
-  font-weight: 750;
-  font-size: clamp(1.875rem, 4.3vw, 3.75rem);
-  letter-spacing: -.035em;
-  line-height: 1.15;
+  font-family: 'Public Sans Variable', 'Public Sans', var(--font-body);
+  font-weight: 700;
+  font-size: clamp(2rem, min(9.2vw, 8dvh), 4rem);
+  line-height: 1.22;
+  letter-spacing: -.025em;
   text-wrap: balance;
 }
+.hero-title > span:last-child { color: var(--primary); }
+.hero-intro {
+  max-width: 36rem;
+  margin: 1.25rem auto 0;
+  line-height: 1.625;
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  text-wrap: balance;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: 1.5rem;
+  justify-content: center;
+}
+.hero-button {
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: .5rem 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  box-shadow: 0 4px 8px color-mix(in srgb, var(--primary) 20%, transparent);
+  transition: background-color .2s, box-shadow .2s;
+}
+.hero-button svg { flex-shrink: 0; transition: transform .2s; }
+.hero-button:not(.outline-button):hover { box-shadow: 0 6px 12px color-mix(in srgb, var(--primary) 30%, transparent); }
+.outline-button {
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+  color: var(--foreground);
+  box-shadow: none;
+  border-color: var(--border);
+  font-weight: 500;
+  backdrop-filter: blur(4px);
+}
+.outline-button:hover { background: var(--muted); }
+.scroll-hint {
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  align-items: center;
+  gap: .125rem;
+  padding: .25rem .75rem;
+  min-height: 2.75rem;
+  margin-bottom: max(1rem, env(safe-area-inset-bottom));
+  font-size: .875rem;
+  font-weight: 500;
+  letter-spacing: .05em;
+  color: color-mix(in srgb, var(--foreground) 85%, transparent);
+}
+.scroll-hint svg, .scroll-hint:hover { color: var(--primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .character { animation: type-letter 80ms steps(1, end) backwards; }
+  .hero-button:not(.outline-button):is(:hover, :focus-visible) svg { transform: translateX(.25rem); }
+  .scroll-hint svg { animation: scroll-cue 1.8s ease-in-out infinite; }
+}
+@keyframes type-letter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes scroll-cue { 50% { transform: translateY(.3rem); } }
+@media (min-width: 48rem), (min-width: 32rem) and (max-height: 30rem) {
+  .hero-landscape {
+    background-position: 72% 20%;
+    mask-image: linear-gradient(90deg, #0007, #0008 46%, #000 68%), linear-gradient(#000 79%, transparent);
+    mask-composite: intersect;
+  }
+  .hero-content { padding-top: calc(var(--site-header-height) + 1.5rem); }
+  .hero-copy { width: 56%; padding-inline: clamp(2rem, 4.5vw, 6rem) 0; text-align: left; }
+  .hero-title { font-size: clamp(2.25rem, min(4.8vw, 9dvh), 5rem); }
+  .hero-intro { margin: 1.5rem 0 0; font-size: clamp(1.125rem, 1.6vw, 1.25rem); }
+  .hero-actions { margin-top: 2rem; justify-content: flex-start; }
+  .hero-button { min-height: 3rem; padding-inline: 1.5rem; font-size: 1rem; }
+}
+@media (max-width: 32rem), (max-width: 64rem) and (max-height: 30rem) {
+  .hero-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .hero-button { padding-inline: .5rem; text-align: center; }
+}
+@media (max-height: 30rem), (max-width: 32rem) and (max-height: 40rem) {
+  .hero-intro { margin-top: .5rem; font-size: .875rem; }
+  .hero-actions { margin-top: .75rem; }
+}
+@media (min-width: 32rem) and (max-height: 30rem) {
+  .hero-content { padding-block: calc(var(--site-header-height) + .75rem) .75rem; }
+  .hero-copy { width: 61%; }
+  .hero-title { font-size: clamp(1.5rem, min(5vw, 8dvh), 2.5rem); }
+  .scroll-hint { position: absolute; bottom: 0; right: 4.5vw; max-width: 31%; }
+}
+#store-offers { scroll-margin-top: var(--site-header-height); }
+.offer-overview { display: grid; gap: 1rem; }
+.hero-panel, .stock-overview, .plan {
+  min-width: 0;
+  padding: 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--surface-shadow);
+}
+.stock-overview, .plan { display: flex; flex-direction: column; }
+.stock-overview { justify-content: space-between; gap: 1rem; }
+.stock-counts { display: flex; flex: 1; align-items: center; }
+.stock-counts a {
+  flex: 1;
+  padding-inline: .5rem;
+  text-align: center;
+  font-size: .875rem;
+  color: var(--muted-foreground);
+}
+.stock-counts a + a { border-left: 1px solid var(--border); }
+.stock-counts strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  color: var(--foreground);
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.stock-counts a:hover strong { color: var(--primary); }
 .section-title {
-  font-size: clamp(1.375rem, 2.4vw, 1.875rem);
-  font-weight: 700;
+  font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+  font-weight: 600;
   letter-spacing: -.025em;
 }
-.hero-panel, .plan {
-  min-width: 0;
-  padding: clamp(1rem, 2.5vw, 1.5rem);
-  border: 1px solid var(--kawaii-line);
-  background: var(--kawaii-surface);
-  border-radius: 1rem;
+.plan { padding: 1rem; }
+.plan-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.5rem;
+  height: 2.5rem;
+  background: var(--muted);
+  color: var(--primary);
+  border-radius: var(--radius);
 }
-.hero-panel { box-shadow: 0 .75rem 2rem rgb(0 0 0 / .05); }
-.plan { display: flex; flex-direction: column; }
-.specs { margin-block: 1.25rem .5rem; }
+.plan-price {
+  margin-top: .75rem;
+  padding: .75rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  font-size: .875rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.specs { margin-block: .75rem .5rem; }
 .specs > div { display: flex; justify-content: space-between; gap: .75rem; padding-block: .35rem; }
 .specs dd { text-align: right; }
-dt { color: var(--kawaii-muted); font-size: .825rem; }
+dt { color: var(--muted-foreground); font-size: .825rem; }
 dd { font-weight: 600; font-size: .875rem; font-variant-numeric: tabular-nums; }
-.action, .link {
+.purpose, .store-link {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  gap: .5rem;
-  min-height: 44px;
+  max-width: 100%;
+  gap: .375rem;
+  min-height: 2.25rem;
   font-size: .875rem;
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--primary);
 }
-.link:hover { text-decoration: underline; text-underline-offset: .25rem; }
-.action {
-  padding: .625rem 1rem;
-  border-radius: .75rem;
-  border: 1px solid var(--kawaii-line-strong);
-  text-align: center;
+.store-link:hover { text-decoration: underline; text-underline-offset: .25rem; }
+.purpose {
+  padding: .25rem .625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
 }
-.action:hover { border-color: currentColor; }
-.primary, .action[aria-pressed=true] {
-  background: var(--kawaii-text);
-  color: var(--kawaii-bg);
-  border-color: var(--kawaii-text);
+.purpose:hover { background: var(--muted); }
+.purpose[aria-pressed=true] {
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
 }
-.action:disabled { opacity: .65; cursor: default; }
+@media (pointer: coarse), (max-width: 767px) {
+  .purpose, .store-link { min-height: 2.75rem; }
+}
 @media (min-width: 56rem) {
-  .hero { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .offer-overview:has(.stock-overview) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
 }
 </style>

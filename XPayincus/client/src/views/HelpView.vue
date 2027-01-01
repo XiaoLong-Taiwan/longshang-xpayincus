@@ -521,7 +521,7 @@ function formatDate(dateStr: string | null | undefined): string {
 
 /* 链接 */
 .markdown-body a {
-  color: var(--accent);
+  color: var(--primary);
   text-decoration: none;
   transition: color 0.15s;
 }
@@ -600,7 +600,7 @@ function formatDate(dateStr: string | null | undefined): string {
 
 /* 引用块 */
 .markdown-body blockquote {
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid var(--primary);
   padding-left: 1em;
   margin: 1em 0;
   color: var(--text-secondary);
@@ -869,18 +869,17 @@ function formatDate(dateStr: string | null | undefined): string {
 </style>
 
 <style scoped>
-/* 帮助中心分类 chip —— Nimbus 段式胶囊（干净靛蓝/白） */
 .help-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 14px;
+  min-height: var(--control-height);
+  padding: .25rem .625rem;
   border-radius: var(--radius-ui);
   border: 1px solid var(--border-color);
   background: var(--bg-secondary);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: .875rem;
   font-weight: 500;
   transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
@@ -888,15 +887,13 @@ function formatDate(dateStr: string | null | undefined): string {
   border-color: var(--border-hover);
   color: var(--text-primary);
 }
-/* 选中态用 accent（靛蓝）反色文字，深浅色都可读（修复暗色白底白字） */
 .help-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg-primary);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
 }
 .help-chip-count {
-  opacity: 0.6;
-  font-size: 11px;
+  font-size: .75rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -905,7 +902,7 @@ function formatDate(dateStr: string | null | undefined): string {
 }
 .help-article-card:hover {
   border-color: var(--border-hover);
-  transform: translateY(-2px);
+  box-shadow: var(--surface-shadow-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {

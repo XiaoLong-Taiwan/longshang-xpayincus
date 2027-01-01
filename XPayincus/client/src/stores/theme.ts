@@ -1,59 +1,50 @@
-/**
- * Theme mode store: light, dark, or system.
- */
 import { defineStore } from 'pinia'
-import { ref, watch, computed, type Ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { usePreferredDark } from '@vueuse/core'
 
 type ThemeMode = 'light' | 'dark' | 'system'
 
+function savedMode(): ThemeMode {
+  try {
+    const saved = localStorage.getItem('theme')
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch {
+    // A blocked preference store should still allow a theme for this tab.
+  }
+  return 'system'
+}
+
 export const useThemeStore = defineStore('theme', () => {
-  const mode: Ref<ThemeMode> = ref((localStorage.getItem('theme') as ThemeMode) || 'system')
-
-  const resolvedTheme = computed(() => {
-    if (mode.value === 'system') {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-    }
-    return mode.value
-  })
-
+  const mode = ref<ThemeMode>(savedMode())
+  const systemDark = usePreferredDark()
+  const resolvedTheme = computed(() =>
+    mode.value === 'system' ? (systemDark.value ? 'dark' : 'light') : mode.value
+  )
   const isDark = computed(() => resolvedTheme.value === 'dark')
 
   function applyTheme() {
-    const theme = resolvedTheme.value
-    document.documentElement.classList.remove('light', 'dark')
-    document.documentElement.classList.add(theme)
-
-    const metaThemeColor = document.querySelector('meta[name="theme-color"]')
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', theme === 'dark' ? '#0a0a0a' : '#ffffff')
-    }
+    const { classList } = document.documentElement
+    classList.toggle('dark', isDark.value)
+    classList.toggle('light', !isDark.value)
+    document.querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', isDark.value ? '#111111' : '#f5f5f5')
   }
 
   function setTheme(newMode: ThemeMode) {
     mode.value = newMode
-    localStorage.setItem('theme', newMode)
-    applyTheme()
+    try {
+      localStorage.setItem('theme', newMode)
+    } catch {
+      // The in-memory selection is still valid.
+    }
   }
 
   function toggleTheme() {
     const modes: ThemeMode[] = ['dark', 'light', 'system']
-    const currentIndex = modes.indexOf(mode.value)
-    setTheme(modes[(currentIndex + 1) % modes.length])
+    setTheme(modes[(modes.indexOf(mode.value) + 1) % modes.length])
   }
 
-  function setupSystemThemeListener() {
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-    mediaQuery.addEventListener('change', () => {
-      if (mode.value === 'system') applyTheme()
-    })
-  }
+  watch(resolvedTheme, applyTheme, { flush: 'sync' })
 
-  function init() {
-    applyTheme()
-    setupSystemThemeListener()
-  }
-
-  watch(mode, applyTheme)
-
-  return { mode, resolvedTheme, isDark, toggleTheme, setTheme, applyTheme, init }
+  return { mode, resolvedTheme, isDark, toggleTheme, setTheme, applyTheme, init: applyTheme }
 })

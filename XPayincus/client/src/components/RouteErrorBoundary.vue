@@ -35,10 +35,10 @@ function reload() {
 </script>
 
 <template>
-  <div v-if="failed" class="card flex flex-col items-center justify-center gap-3 p-10 text-center">
+  <div v-if="failed" role="alert" class="card flex flex-col items-center justify-center gap-3 px-4 py-10 text-center sm:px-10">
     <p class="text-base font-semibold">{{ t('common.loadFailed') }}</p>
     <p class="text-themed-muted text-sm">{{ t('error.pageErrorDesc') }}</p>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap justify-center gap-2">
       <button type="button" class="btn-primary btn-sm" @click="retry">{{ t('common.retry') }}</button>
       <button type="button" class="btn-secondary btn-sm" @click="reload">{{ t('common.refresh') }}</button>
     </div>

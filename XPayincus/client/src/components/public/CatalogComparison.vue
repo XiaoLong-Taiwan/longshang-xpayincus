@@ -50,22 +50,22 @@ const rows = computed(() => {
 </script>
 
 <template>
-  <section v-if="store.keys.length" id="catalog-comparison" tabindex="-1" class="comparison space-y-3 rounded-2xl border border-themed p-3 sm:p-5">
+  <section v-if="store.keys.length" id="catalog-comparison" tabindex="-1" class="comparison space-y-3 rounded-md border border-themed p-3 sm:p-5">
     <header class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-lg font-semibold">{{ t('operations.compare') }}</h2>
-      <button type="button" class="btn btn-secondary text-sm" @click="store.clear">{{ t('catalogUX.clearAll') }}</button>
+      <button type="button" class="btn btn-secondary" @click="store.clear">{{ t('catalogUX.clearAll') }}</button>
     </header>
     <p class="text-sm text-themed-muted">{{ t('catalogUX.compareHint') }}</p>
     <div class="flex flex-wrap gap-2">
-      <button v-for="item in store.plans" :key="item.key" type="button" class="btn btn-secondary max-w-full whitespace-normal text-left text-sm" @click="store.remove(item.key)">
+      <button v-for="item in store.plans" :key="item.key" type="button" class="btn btn-secondary max-w-full whitespace-normal text-left" @click="store.remove(item.key)">
         {{ label(item) }} · {{ t('operations.remove') }}
       </button>
     </div>
     <div class="flex flex-wrap gap-x-5 text-sm">
-      <label v-if="store.storageAvailable" class="flex min-h-11 items-center gap-2">
+      <label v-if="store.storageAvailable" class="flex min-h-11 cursor-pointer items-center gap-2 md:min-h-8">
         <input v-model="store.remember" type="checkbox" />{{ t('catalogUX.remember') }}
       </label>
-      <label v-if="store.plans.length >= 2" class="flex min-h-11 items-center gap-2">
+      <label v-if="store.plans.length >= 2" class="flex min-h-11 cursor-pointer items-center gap-2 md:min-h-8">
         <input v-model="differencesOnly" type="checkbox" />{{ t('catalogUX.differences') }}
       </label>
     </div>
@@ -73,13 +73,13 @@ const rows = computed(() => {
       <div class="grid gap-3 text-sm sm:grid-cols-2">
         <label class="min-w-0">
           {{ t('catalogUX.baseline') }}
-          <select class="input w-full" :value="baseline.key" @change="baselineKey = ($event.target as HTMLSelectElement).value">
+          <select class="input mt-1 w-full" :value="baseline.key" @change="baselineKey = ($event.target as HTMLSelectElement).value">
             <option v-for="item in store.plans" :key="item.key" :value="item.key">{{ label(item) }}</option>
           </select>
         </label>
         <label v-if="!wide && alternatives.length > 1" class="min-w-0">
           {{ t('catalogUX.other') }}
-          <select class="input w-full" :value="visible[1].key" @change="otherKey = ($event.target as HTMLSelectElement).value">
+          <select class="input mt-1 w-full" :value="visible[1].key" @change="otherKey = ($event.target as HTMLSelectElement).value">
             <option v-for="item in alternatives" :key="item.key" :value="item.key">{{ label(item) }}</option>
           </select>
         </label>
@@ -89,7 +89,7 @@ const rows = computed(() => {
           <tr>
             <th scope="col" class="w-[28%] lg:w-1/6">{{ t('operations.name') }}</th>
             <th v-for="item in visible" :key="item.key" scope="col">
-              <RouterLink class="underline underline-offset-4" :to="{ path: marketPath(), query: { source: item.pkg.sourceType, package: item.pkg.id, plan: item.plan.id, details: '1' } }">
+              <RouterLink class="text-[color:var(--primary)] underline underline-offset-4" :to="{ path: marketPath(), query: { source: item.pkg.sourceType, package: item.pkg.id, plan: item.plan.id, details: '1' } }">
                 {{ label(item) }}
               </RouterLink>
             </th>
@@ -110,15 +110,19 @@ const rows = computed(() => {
 
 <style scoped>
 .comparison {
-  scroll-margin-block-start: 6rem;
+  scroll-margin-block-start: calc(var(--site-header-height) + 1rem);
+  background: var(--card);
+  box-shadow: var(--surface-shadow);
   overflow-wrap: anywhere;
 }
-th, td {
+.comparison :is(th, td) {
+  overflow-wrap: anywhere;
+  white-space: normal;
   padding: .65rem clamp(.25rem, 1vw, .75rem);
-  border-bottom: 1px solid var(--kawaii-line);
+  border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 th:nth-child(2), td:nth-child(2) {
-  background: var(--kawaii-surface-soft);
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
 }
 </style>

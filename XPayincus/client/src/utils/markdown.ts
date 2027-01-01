@@ -292,7 +292,7 @@ export const markdownStyles = `
 
 /* 链接 */
 .markdown-body a {
-  color: var(--accent);
+  color: var(--primary);
   text-decoration: none;
   transition: color 0.15s;
 }
@@ -369,7 +369,7 @@ export const markdownStyles = `
 
 /* 引用块 */
 .markdown-body blockquote {
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid var(--primary);
   padding-left: 1em;
   margin: 1em 0;
   color: var(--text-secondary);

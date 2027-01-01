@@ -221,13 +221,13 @@ defineExpose({ loadNotificationChannels })
 </script>
 
 <template>
-  <div class="card nimbus-section">
-    <div class="flex items-center justify-between mb-5">
+  <div class="card profile-card">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
       <div>
-        <h2 class="nimbus-section-title">{{ $t('profile.notifications.title') }}</h2>
-        <p class="nimbus-section-desc">{{ $t('profile.notifications.description') }}</p>
+        <h2 class="profile-title">{{ $t('profile.notifications.title') }}</h2>
+        <p class="profile-description">{{ $t('profile.notifications.description') }}</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button class="btn-ghost btn-sm" @click="openHistory">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -246,7 +246,7 @@ defineExpose({ loadNotificationChannels })
     <!-- 添加通知渠道表单 -->
     <div v-if="showAddNotification" class="mb-4 p-4 bg-themed-tertiary border border-themed rounded-xl space-y-3">
       <div>
-        <label :for="fieldPrefix + '-notification-form-type'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.type') }}</label>
+        <label :for="fieldPrefix + '-notification-form-type'" class="mb-2 block text-sm font-medium">{{ $t('profile.notifications.type') }}</label>
         <select :id="fieldPrefix + '-notification-form-type'" v-model="notificationForm.type" class="input" @change="notificationForm.config = {}">
           <option value="telegram">Telegram</option>
           <option value="discord">Discord</option>
@@ -254,18 +254,18 @@ defineExpose({ loadNotificationChannels })
         </select>
       </div>
       <div>
-        <label :for="fieldPrefix + '-notification-form-name'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.name') }}</label>
+        <label :for="fieldPrefix + '-notification-form-name'" class="mb-2 block text-sm font-medium">{{ $t('profile.notifications.name') }}</label>
         <input :id="fieldPrefix + '-notification-form-name'" v-model="notificationForm.name" type="text" class="input" :placeholder="$t('profile.notifications.namePlaceholder')" />
       </div>
       
       <!-- Telegram 配置 -->
       <template v-if="notificationForm.type === 'telegram'">
         <div>
-          <label :for="fieldPrefix + '-notification-form-config-bot-token'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.telegram.botToken') }}</label>
+          <label :for="fieldPrefix + '-notification-form-config-bot-token'" class="mb-2 block text-sm font-medium">{{ $t('profile.notifications.telegram.botToken') }}</label>
           <input :id="fieldPrefix + '-notification-form-config-bot-token'" v-model="notificationForm.config.botToken" type="text" class="input" :placeholder="$t('profile.notifications.telegram.botTokenPlaceholder')" />
         </div>
         <div>
-          <label :for="fieldPrefix + '-notification-form-config-chat-id'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.telegram.chatId') }}</label>
+          <label :for="fieldPrefix + '-notification-form-config-chat-id'" class="mb-2 block text-sm font-medium">{{ $t('profile.notifications.telegram.chatId') }}</label>
           <input :id="fieldPrefix + '-notification-form-config-chat-id'" v-model="notificationForm.config.chatId" type="text" class="input" :placeholder="$t('profile.notifications.telegram.chatIdPlaceholder')" />
         </div>
       </template>
@@ -273,7 +273,7 @@ defineExpose({ loadNotificationChannels })
       <!-- Discord 配置 -->
       <template v-else-if="notificationForm.type === 'discord'">
         <div>
-          <label :for="fieldPrefix + '-notification-form-config-webhook-url'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.discord.webhookUrl') }}</label>
+          <label :for="fieldPrefix + '-notification-form-config-webhook-url'" class="mb-2 block text-sm font-medium">{{ $t('profile.notifications.discord.webhookUrl') }}</label>
           <input :id="fieldPrefix + '-notification-form-config-webhook-url'" v-model="notificationForm.config.webhookUrl" type="text" class="input" :placeholder="$t('profile.notifications.discord.webhookUrlPlaceholder')" />
         </div>
       </template>
@@ -281,11 +281,11 @@ defineExpose({ loadNotificationChannels })
       <!-- Webhook 配置 -->
       <template v-else-if="notificationForm.type === 'webhook'">
         <div>
-          <label :for="fieldPrefix + '-notification-form-config-url'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.webhook.url') }}</label>
+          <label :for="fieldPrefix + '-notification-form-config-url'" class="mb-2 block text-sm font-medium">{{ $t('profile.notifications.webhook.url') }}</label>
           <input :id="fieldPrefix + '-notification-form-config-url'" v-model="notificationForm.config.url" type="text" class="input" :placeholder="$t('profile.notifications.webhook.urlPlaceholder')" />
         </div>
         <div>
-          <label :for="fieldPrefix + '-notification-form-config-secret'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.notifications.webhook.secret') }}</label>
+          <label :for="fieldPrefix + '-notification-form-config-secret'" class="mb-2 block text-sm font-medium">{{ $t('profile.notifications.webhook.secret') }}</label>
           <input :id="fieldPrefix + '-notification-form-config-secret'" v-model="notificationForm.config.secret" type="text" class="input" :placeholder="$t('profile.notifications.webhook.secretPlaceholder')" />
         </div>
       </template>
@@ -301,7 +301,7 @@ defineExpose({ loadNotificationChannels })
     <TransitionGroup v-if="notificationChannels.length" name="list" tag="div" class="space-y-2">
       <div v-for="channel in notificationChannels" :key="channel.id" class="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-themed-tertiary border border-themed rounded-xl hover:border-themed-secondary transition-colors">
         <div class="flex items-center gap-3 min-w-0 flex-1">
-          <div class="w-8 h-8 rounded bg-themed-secondary flex items-center justify-center">
+          <div class="shrink-0 w-8 h-8 rounded bg-themed-secondary flex items-center justify-center">
             <svg v-if="channel.type === 'telegram'" class="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.562 8.161c-.18 1.897-.962 6.502-1.359 8.627-.168.9-.5 1.201-.82 1.23-.697.064-1.226-.461-1.901-.903-1.056-.692-1.653-1.123-2.678-1.799-1.185-.781-.417-1.21.258-1.911.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.139-5.062 3.345-.479.329-.913.489-1.302.481-.428-.009-1.252-.242-1.865-.442-.752-.244-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.831-2.529 6.998-3.014 3.333-1.386 4.025-1.627 4.477-1.635.099-.002.321.023.465.14.121.099.155.232.17.36.015.101.012.234-.004.36z" />
             </svg>
@@ -313,7 +313,7 @@ defineExpose({ loadNotificationChannels })
             </svg>
           </div>
           <div>
-            <div class="text-sm text-themed-secondary flex items-center gap-2">
+            <div class="text-sm text-themed-secondary flex flex-wrap items-center gap-2">
               {{ channel.name }}
               <span class="text-xs px-1.5 py-0.5 rounded badge-default">
                 {{ getNotificationTypeLabel(channel.type) }}
@@ -323,8 +323,8 @@ defineExpose({ loadNotificationChannels })
             <div class="text-xs text-themed-faint">{{ channel.configPreview }}</div>
           </div>
         </div>
-        <div class="flex items-center gap-2 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex-shrink-0">
-          <button class="btn-ghost btn-sm" :title="$t('profile.notifications.test')" @click="testNotificationChannel(channel.id)">
+        <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
+          <button class="btn-ghost btn-sm" :aria-label="$t('profile.notifications.test')" :title="$t('profile.notifications.test')" @click="testNotificationChannel(channel.id)">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -333,7 +333,7 @@ defineExpose({ loadNotificationChannels })
           <button class="btn-ghost btn-sm" @click="toggleNotificationChannel(channel)">
             {{ channel.enabled ? $t('profile.notifications.disable') : $t('profile.notifications.enable') }}
           </button>
-          <button class="text-themed-faint hover:text-red-400" :aria-label="$t('common.delete') + ' · ' + channel.name" @click="deleteNotificationChannel(channel.id)">
+          <button class="btn-ghost btn-sm text-[var(--destructive)]" :aria-label="$t('common.delete') + ' · ' + channel.name" @click="deleteNotificationChannel(channel.id)">
             <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
@@ -358,7 +358,7 @@ defineExpose({ loadNotificationChannels })
             <div class="flex items-center justify-between p-4 border-b border-themed">
               <div>
                 <h3 class="text-sm font-medium text-themed-secondary">{{ $t('profile.notifications.historyTitle') }}</h3>
-                <div v-if="notificationStats" class="text-xs text-themed-faint mt-1 flex gap-3 tabular-nums">
+                <div v-if="notificationStats" class="text-xs text-themed-faint mt-1 flex flex-wrap gap-3 tabular-nums">
                   <span>{{ $t('profile.notifications.statsTotal', { count: notificationStats.total }) }}</span>
                   <span class="text-green-500">{{ $t('profile.notifications.statsSent', { count: notificationStats.sent }) }}</span>
                   <span class="text-red-500">{{ $t('profile.notifications.statsFailed', { count: notificationStats.failed }) }}</span>
@@ -372,7 +372,7 @@ defineExpose({ loadNotificationChannels })
             </div>
 
             <!-- 筛选 -->
-            <div class="px-4 py-2 border-b border-themed flex gap-2">
+            <div class="px-4 py-2 border-b border-themed flex flex-wrap gap-2">
               <button
                 :class="['px-3 py-1 text-xs rounded', logsStatusFilter === 'all' ? 'bg-themed-secondary text-themed-primary' : 'text-themed-muted hover:text-themed-secondary']"
                 @click="changeLogsFilter('all')"
@@ -456,23 +456,3 @@ defineExpose({ loadNotificationChannels })
     </Teleport>
   </div>
 </template>
-
-<style scoped>
-.nimbus-section {
-  border-radius: var(--radius-ui);
-  padding: 1.5rem;
-}
-
-.nimbus-section-title {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--kawaii-text);
-}
-
-.nimbus-section-desc {
-  margin-top: 0.15rem;
-  font-size: 0.75rem;
-  color: var(--kawaii-muted);
-}
-</style>

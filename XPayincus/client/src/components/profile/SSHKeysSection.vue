@@ -203,13 +203,13 @@ defineExpose({ loadSSHKeys })
 </script>
 
 <template>
-  <div class="card nimbus-section">
+  <div class="card profile-card">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
       <div>
-        <h2 class="nimbus-section-title">{{ $t('profile.sshKeys.title') }}</h2>
-        <p class="nimbus-section-desc">{{ $t('profile.sshKeys.description') }}</p>
+        <h2 class="profile-title">{{ $t('profile.sshKeys.title') }}</h2>
+        <p class="profile-description">{{ $t('profile.sshKeys.description') }}</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button class="btn-primary btn-sm flex-1 sm:flex-none" :disabled="generating" @click="generateKey">
           <svg v-if="generating" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -232,11 +232,11 @@ defineExpose({ loadSSHKeys })
     <!-- 添加表单 -->
     <div v-if="showAddKey" class="mb-4 p-4 bg-themed-tertiary border border-themed rounded-xl space-y-3">
       <div>
-        <label :for="fieldPrefix + '-new-key-name'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.sshKeys.name') }}</label>
+        <label :for="fieldPrefix + '-new-key-name'" class="mb-2 block text-sm font-medium">{{ $t('profile.sshKeys.name') }}</label>
         <input :id="fieldPrefix + '-new-key-name'" v-model="newKey.name" type="text" class="input" :placeholder="$t('profile.sshKeys.namePlaceholder')" />
       </div>
       <div>
-        <label :for="fieldPrefix + '-new-key-content'" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.sshKeys.publicKey') }}</label>
+        <label :for="fieldPrefix + '-new-key-content'" class="mb-2 block text-sm font-medium">{{ $t('profile.sshKeys.publicKey') }}</label>
         <textarea :id="fieldPrefix + '-new-key-content'"
           v-model="newKey.content" 
           class="input min-h-[80px] font-mono text-xs resize-none" 
@@ -266,7 +266,7 @@ defineExpose({ loadSSHKeys })
         <div class="flex items-center gap-3 flex-shrink-0">
           <span class="text-xs text-themed-faint hidden sm:inline tabular-nums">{{ key.created_at }}</span>
           <button 
-            class="text-themed-faint hover:text-red-400 sm:opacity-0 sm:group-hover:opacity-100 transition-all" 
+            class="btn-ghost btn-sm text-[var(--destructive)]"
             :aria-label="$t('common.delete') + ' · ' + key.name"
             @click="deleteKey(key.id)"
           >
@@ -279,11 +279,11 @@ defineExpose({ loadSSHKeys })
     </div>
 
     <!-- 分页控件 -->
-    <div v-if="totalPages > 1" class="flex items-center justify-between mt-4 pt-3 border-t border-themed">
+    <div v-if="totalPages > 1" class="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-themed">
       <span class="text-xs text-themed-muted tabular-nums">
         {{ $t('profile.sshKeys.pageInfo', { current: currentPage, total: totalPages, count: sshKeys.length }) }}
       </span>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button 
           class="btn-ghost btn-sm" 
           :disabled="currentPage <= 1" 
@@ -384,23 +384,3 @@ defineExpose({ loadSSHKeys })
     </Teleport>
   </div>
 </template>
-
-<style scoped>
-.nimbus-section {
-  border-radius: var(--radius-ui);
-  padding: 1.5rem;
-}
-
-.nimbus-section-title {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--kawaii-text);
-}
-
-.nimbus-section-desc {
-  margin-top: 0.15rem;
-  font-size: 0.75rem;
-  color: var(--kawaii-muted);
-}
-</style>

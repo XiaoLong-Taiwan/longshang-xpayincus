@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Pin, PinOff } from 'lucide-vue-next'
+import {
+  Activity, ClipboardList, Pin, PinOff, ReceiptText, RefreshCw, Server, Ticket, UsersRound, Wallet
+} from 'lucide-vue-next'
+import DashboardStat from '@/components/layout/DashboardStat.vue'
 import api from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/stores/toast'
@@ -104,26 +107,26 @@ onUnmounted(stop)
 const cards = computed(() => {
   const ops = stats.value
   return [
-    { key: 'review', group: 'tasks', label: t('taskCenter.review'), count: review.value?.total, scope: t('opsUX.reviewScope'),
+    { key: 'review', icon: ClipboardList, group: 'tasks', label: t('taskCenter.review'), count: review.value?.total, scope: t('opsUX.reviewScope'),
       to: { name: 'admin-tasks', query: { status: 'REVIEW_REQUIRED' } } },
-    { key: 'agent', group: 'overview', label: t('opsUX.stale'), count: ops?.infrastructure.agentsStale, scope: t('opsUX.agentScope'),
+    { key: 'agent', icon: Activity, group: 'overview', label: t('opsUX.stale'), count: ops?.infrastructure.agentsStale, scope: t('opsUX.agentScope'),
       to: { name: 'admin-tasks' } },
-    { key: 'tickets', group: 'tickets', label: t('opsUX.waiting'), count: waiting.value?.total, scope: t('opsUX.ticketScope'),
+    { key: 'tickets', icon: Ticket, group: 'tickets', label: t('opsUX.waiting'), count: waiting.value?.total, scope: t('opsUX.ticketScope'),
       to: { name: 'admin-tickets', query: { tab: 'host', queue: 'pending' } } },
-    { key: 'hosts', group: 'overview', label: t('opsUX.nonOnline'), count: ops ? ops.infrastructure.hostsTotal - ops.infrastructure.hostsOnline : undefined,
+    { key: 'hosts', icon: Server, group: 'overview', label: t('opsUX.nonOnline'), count: ops ? ops.infrastructure.hostsTotal - ops.infrastructure.hostsOnline : undefined,
       scope: t('opsUX.hostScope'), to: { name: 'admin-my-hosts' } },
-    { key: 'withdrawals', group: 'withdrawals', label: t('opsUX.pendingWithdrawals'), count: withdrawals.value, scope: t('opsUX.pendingScope'),
+    { key: 'withdrawals', icon: Wallet, group: 'withdrawals', label: t('opsUX.pendingWithdrawals'), count: withdrawals.value, scope: t('opsUX.pendingScope'),
       to: { name: 'admin-hosting-withdrawals', query: { status: 'pending' } } },
-    { key: 'orders', group: 'overview', label: t('opsUX.orders'), count: ops?.orders.needsAttention, scope: t('opsUX.orderScope'),
+    { key: 'orders', icon: ReceiptText, group: 'overview', label: t('opsUX.orders'), count: ops?.orders.needsAttention, scope: t('opsUX.orderScope'),
       to: { name: 'admin-orders', query: { type: 'recharge' } } },
-    { key: 'referrals', group: 'aff', label: t('opsUX.referrals'), count: referrals.value, scope: t('opsUX.pendingScope'),
+    { key: 'referrals', icon: UsersRound, group: 'aff', label: t('opsUX.referrals'), count: referrals.value, scope: t('opsUX.pendingScope'),
       to: { name: 'admin-billing', query: { tab: 'affConversions' } } }
   ].sort((a, b) => Number(b.key === pin.value) - Number(a.key === pin.value) || Number(!!b.count) - Number(!!a.count))
 })
 </script>
 
 <template>
-  <div v-if="account" class="space-y-5 [overflow-wrap:anywhere]">
+  <div v-if="account" class="kawaii-page space-y-4 [overflow-wrap:anywhere]">
     <header class="page-header">
       <div>
         <h1 class="page-title">{{ t('opsUX.title') }}</h1>
@@ -133,31 +136,46 @@ const cards = computed(() => {
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button class="btn btn-primary" :disabled="loading" @click="refresh">{{ t('common.refresh') }}</button>
+        <button class="btn btn-primary" :disabled="loading" @click="refresh">
+          <RefreshCw :size="16" aria-hidden="true" />{{ t('common.refresh') }}
+        </button>
         <button class="btn btn-secondary" :aria-pressed="defaultHome" @click="setDefault">{{ defaultHome ? t('opsUX.restoreDefault') : t('opsUX.setDefault') }}</button>
         <RouterLink class="btn btn-secondary" :to="{ name: 'admin-users' }">{{ t('nav.users') }}</RouterLink>
       </div>
     </header>
-    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      <article v-for="card in cards" :key="card.key" class="card min-w-0 space-y-2 p-4">
-        <div class="flex items-start justify-between gap-3">
-          <RouterLink :to="card.to" class="font-semibold underline underline-offset-4">{{ card.label }}</RouterLink>
-          <button class="btn btn-ghost shrink-0" :aria-pressed="pin === card.key" :aria-label="t('opsUX.pin', { name: card.label })" @click="pinCard(card.key)">
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <DashboardStat
+        v-for="card in cards" :key="card.key"
+        :icon="card.icon" :label="card.label" :tone="card.count ? 'amber' : 'blue'"
+        :value="loading ? '…' : card.count ?? '—'"
+      >
+        <template #label>
+          <RouterLink :to="card.to" class="text-sm font-medium text-themed underline-offset-4 hover:underline">{{ card.label }}</RouterLink>
+        </template>
+        <template #action>
+          <button
+            type="button" class="btn btn-ghost shrink-0 !px-2" :aria-pressed="pin === card.key"
+            :aria-label="t('opsUX.pin', { name: card.label })" :title="t('opsUX.pin', { name: card.label })"
+            @click="pinCard(card.key)"
+          >
             <PinOff v-if="pin === card.key" :size="16" aria-hidden="true" /><Pin v-else :size="16" aria-hidden="true" />
           </button>
-        </div>
-        <p v-if="failed.includes(card.group as Source)" role="alert" class="text-sm text-rose-600">{{ t('operations.error') }}</p>
-        <p v-else class="text-2xl font-semibold tabular-nums">{{ loading ? '…' : card.count ?? '—' }}</p>
-        <p class="text-sm text-themed-muted">{{ card.scope }}</p>
-        <template v-if="!loading && !failed.includes(card.group as Source)">
-          <RouterLink v-if="card.key === 'review' && review?.instance" class="block text-sm underline" :to="{ name: 'admin-instance-detail', params: { id: review.instance } }">
-            #{{ review.instance }} · {{ formatDate(review.oldest, locale) }}
-          </RouterLink>
-          <RouterLink v-if="card.key === 'tickets' && waiting?.ticketId" class="block text-sm underline" :to="{ name: 'admin-tickets', query: { tab: 'host', ticket: waiting.ticketId } }">
-            #{{ waiting.ticketId }} · {{ formatDate(waiting.first, locale) }}
-          </RouterLink>
         </template>
-      </article>
+        <template v-if="failed.includes(card.group as Source)" #value>
+          <p role="alert" class="text-sm text-rose-600 dark:text-rose-400">{{ t('operations.error') }}</p>
+        </template>
+        <template #default>
+          <p>{{ card.scope }}</p>
+          <template v-if="!loading && !failed.includes(card.group as Source)">
+            <RouterLink v-if="card.key === 'review' && review?.instance" class="block text-sm underline" :to="{ name: 'admin-instance-detail', params: { id: review.instance } }">
+              #{{ review.instance }} · {{ formatDate(review.oldest, locale) }}
+            </RouterLink>
+            <RouterLink v-if="card.key === 'tickets' && waiting?.ticketId" class="block text-sm underline" :to="{ name: 'admin-tickets', query: { tab: 'host', ticket: waiting.ticketId } }">
+              #{{ waiting.ticketId }} · {{ formatDate(waiting.first, locale) }}
+            </RouterLink>
+          </template>
+        </template>
+      </DashboardStat>
     </div>
     <OperationsSummary v-if="active" :key="account" />
     <div class="flex flex-wrap gap-2">

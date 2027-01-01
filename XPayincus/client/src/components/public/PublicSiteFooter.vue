@@ -76,85 +76,61 @@ void configStore.loadPublicConfig()
 </script>
 
 <template>
-  <footer class="kawaii-public-footer relative border-t">
-
-    <div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <div
-        class="kawaii-footer-panel rounded border p-6 shadow-sm sm:p-8"
-      >
-        <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div class="max-w-2xl">
-            <div class="flex items-center gap-3">
-              <div
-                class="kawaii-footer-logo flex h-11 w-11 items-center justify-center rounded-2xl border"
-              >
-                <img :src="brand.brandLogoUrl" :alt="brand.brandName" class="h-6 w-6 rounded-xl object-contain" />
-              </div>
-              <div>
-                <div class="text-sm font-semibold text-themed">{{ brand.brandName }}</div>
-                <div class="text-xs text-themed-muted">{{ brand.brandSubtitle }}</div>
-              </div>
-            </div>
-
-            <p class="mt-4 max-w-2xl text-sm leading-7 text-themed-muted">
-              {{ t('publicSite.footer.description') }}
-            </p>
-          </div>
-
-          <div class="flex flex-col gap-3 sm:flex-row">
-            <RouterLink
-              class="kawaii-secondary-button inline-flex items-center justify-center rounded-full border px-5 py-3 text-sm font-semibold transition-colors"
-              :to="secondaryAction.to"
-            >
-              {{ secondaryAction.label }}
-            </RouterLink>
-            <button
-              class="kawaii-primary-button inline-flex items-center justify-center rounded-full px-5 py-3 text-sm font-semibold transition-colors"
-              @click="handlePrimaryAction"
-            >
-              {{ primaryActionLabel }}
-            </button>
-          </div>
+  <footer class="site-footer border-t border-themed">
+    <div class="public-frame public-content py-6 md:py-9">
+      <div class="flex flex-col items-center justify-between gap-5 md:flex-row md:gap-8">
+        <div class="min-w-0 text-center md:max-w-[45%] md:text-left">
+          <RouterLink to="/" class="inline-flex max-w-full items-center gap-2.5 font-semibold tracking-tight">
+            <img :src="brand.brandLogoUrl" alt="" class="h-8 w-8 shrink-0 rounded-md object-contain" />
+            <span>{{ brand.brandName }}</span>
+          </RouterLink>
+          <p class="mt-1 text-balance text-sm leading-relaxed text-themed-muted">{{ brand.brandSubtitle }}</p>
         </div>
+        <nav class="footer-links" :aria-label="t('publicSite.footer.explore')">
+          <RouterLink to="/">{{ t('publicSite.nav.home') }}</RouterLink>
+          <RouterLink :to="marketPath()">{{ t('publicSite.nav.products') }}</RouterLink>
+          <RouterLink :to="helpPath()">{{ t('publicSite.nav.help') }}</RouterLink>
+        </nav>
       </div>
 
-      <div class="mt-10 grid gap-8 sm:grid-cols-2">
-        <div class="space-y-3">
-          <div class="text-xs font-semibold uppercase tracking-[0.2em] text-themed-faint">
-            {{ t('publicSite.footer.explore') }}
-          </div>
-          <div class="flex flex-col gap-2 text-sm">
-            <RouterLink class="kawaii-footer-link transition-colors" to="/">
-              {{ t('publicSite.nav.home') }}
-            </RouterLink>
-            <RouterLink class="kawaii-footer-link transition-colors" :to="marketPath()">
-              {{ t('publicSite.nav.products') }}
-            </RouterLink>
-            <RouterLink class="kawaii-footer-link transition-colors" :to="helpPath()">
-              {{ t('publicSite.nav.help') }}
-            </RouterLink>
-          </div>
+      <div class="mt-5 flex flex-col items-center justify-between gap-4 border-t border-themed pt-4 lg:flex-row">
+        <p class="max-w-xl text-center text-sm leading-relaxed text-themed-muted lg:text-left">{{ t('publicSite.footer.description') }}</p>
+        <div class="flex flex-wrap justify-center gap-2">
+          <RouterLink class="btn btn-secondary" :to="secondaryAction.to">{{ secondaryAction.label }}</RouterLink>
+          <button type="button" class="btn btn-primary" @click="handlePrimaryAction">{{ primaryActionLabel }}</button>
         </div>
-
-        <div class="space-y-3">
-          <div class="text-xs font-semibold uppercase tracking-[0.2em] text-themed-faint">
-            {{ t('publicSite.footer.account') }}
-          </div>
-          <div class="flex flex-col gap-2 text-sm">
-            <RouterLink
-              v-for="link in accountLinks"
-              :key="link.to"
-              class="kawaii-footer-link transition-colors"
-              :to="link.to"
-            >
-              {{ link.label }}
-            </RouterLink>
-          </div>
-          <p class="text-xs leading-6 text-themed-muted">
-            {{ t('publicSite.footer.purchaseHint') }}
-          </p>
-        </div>
+      </div>
+      <div class="mt-3 flex flex-col-reverse items-center justify-between gap-x-6 lg:flex-row">
+        <p class="text-center text-xs leading-5 text-themed-muted lg:text-left">{{ t('publicSite.footer.purchaseHint') }}</p>
+        <nav class="footer-links" :aria-label="t('publicSite.footer.account')">
+          <RouterLink v-for="link in accountLinks" :key="link.to" :to="link.to">{{ link.label }}</RouterLink>
+        </nav>
       </div>
     </div>
   </footer>
 </template>
+
+<style scoped>
+.site-footer { overflow-wrap: anywhere; }
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .25rem;
+  font-size: .875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: .5rem .75rem;
+  border-radius: var(--radius);
+  text-align: center;
+}
+.footer-links a:hover, .footer-links a:focus-visible {
+  background: color-mix(in srgb, var(--primary) 5%, transparent);
+  color: var(--primary);
+}
+</style>

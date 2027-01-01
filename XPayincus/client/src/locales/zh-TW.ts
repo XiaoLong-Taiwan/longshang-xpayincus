@@ -888,6 +888,31 @@ const zhTW = {
 
     // 認證
     auth: {
+        showPassword: '顯示密碼',
+        hidePassword: '隱藏密碼',
+        access: {
+            heading: '部署與管理',
+            service: '你的雲端主機',
+            description: '先比較地區、規格與月費，再選擇適合的主機。登入後，你可以開通實例、查看用量和管理續費。',
+            locations: '按地區選擇節點',
+            types: 'LXC 容器與 KVM 虛擬機',
+            pricing: '比較方案與計費週期',
+        },
+        consent: {
+            title: '授權給 {name}',
+            failed: 'OAuth 授權失敗',
+            unavailable: '授權應用程式無法使用',
+            invalidApp: '應用程式不存在、已停用，或回呼網址與設定不符。請回到來源頁面重新發起授權。',
+            loadFailed: '無法載入 OAuth 授權請求',
+            invalidLink: '請確認授權連結完整有效，或稍後重試。',
+            missingParams: 'OAuth 授權請求缺少 client_id 或 redirect_uri',
+            permissions: '要求的權限',
+            scope: '在授權範圍內存取公開 API',
+            approved: '已授權',
+            deny: '拒絕',
+            allow: '允許授權',
+            back: '返回控制台',
+        },
         login: '登入',
         loginTo: '登入',
         logout: '登出',

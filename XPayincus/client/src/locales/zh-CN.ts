@@ -939,6 +939,31 @@ export default {
 
     // 认证
     auth: {
+        showPassword: '显示密码',
+        hidePassword: '隐藏密码',
+        access: {
+            heading: '部署与管理',
+            service: '你的云服务器',
+            description: '先比较地区、配置与月费，再选择合适的服务器。登录后，你可以开通实例、查看用量和管理续费。',
+            locations: '按地区选择节点',
+            types: 'LXC 容器与 KVM 虚拟机',
+            pricing: '比较套餐与计费周期',
+        },
+        consent: {
+            title: '授权给 {name}',
+            failed: 'OAuth 授权失败',
+            unavailable: '授权应用不可用',
+            invalidApp: '应用不存在、已停用，或回调地址与配置不匹配。请返回来源页面重新发起授权。',
+            loadFailed: '无法加载 OAuth 授权请求',
+            invalidLink: '请确认授权链接完整有效，或稍后重试。',
+            missingParams: 'OAuth 授权请求缺少 client_id 或 redirect_uri',
+            permissions: '请求的权限',
+            scope: '访问授权范围内的公共 API',
+            approved: '已授权',
+            deny: '拒绝',
+            allow: '允许授权',
+            back: '返回控制台',
+        },
         profile: '个人资料', enterEmailFirst: '请先输入邮箱',
         login: '登录',
         loginTo: '登录',

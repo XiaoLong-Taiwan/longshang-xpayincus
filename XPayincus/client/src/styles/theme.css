@@ -1,0 +1,117 @@
+/* Shared by the storefront, customer console and administration console.
+   Keep the first paint in index.html and the browser chrome in theme.ts in sync. */
+@layer base {
+  :root {
+    --radius: 8px;
+    --radius-ui: var(--radius);
+    --app-header-height: 3.75rem;
+    --control-height: 2rem;
+    --tap-target: 2.75rem;
+    --font-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "PingFang SC", "PingFang TC", "Microsoft YaHei", "Microsoft JhengHei",
+      "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans SC", "Noto Sans TC", sans-serif;
+
+    color-scheme: light;
+    --background: #f5f5f5;
+    --foreground: #202020;
+    --card: #fff;
+    --popover: #fff;
+    --primary: #1d48c0;
+    --primary-foreground: #fff;
+    --secondary: #ebebeb;
+    --muted: #ededed;
+    --muted-foreground: #626262;
+    --accent: #e5e5e5;
+    --destructive: #a11616;
+    --success: #116333;
+    --warning: #804800;
+    --info: #035985;
+    --neutral: #525252;
+    --border: #dedede;
+    --input: #808080;
+    --control-bg: transparent;
+    --ring: #1d4ed8;
+    --chart-1: #2563eb;
+    --chart-2: #0f766e;
+    --chart-3: #a16207;
+    --chart-4: #7c3aed;
+    --chart-5: #be185d;
+    --sidebar: #eee;
+    --surface-shadow: 0 2px 8px rgb(0 0 0 / 4%);
+    --surface-shadow-hover: 0 4px 12px rgb(0 0 0 / 6%);
+  }
+
+  :root.dark {
+    color-scheme: dark;
+    --background: #111;
+    --foreground: #ededed;
+    --card: #191919;
+    --popover: #222;
+    --primary: #93b4f5;
+    --primary-foreground: #161616;
+    --secondary: #292929;
+    --muted: #252525;
+    --muted-foreground: #b0b0b0;
+    --accent: #303030;
+    --destructive: #ffa3b1;
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --info: #38bdf8;
+    --neutral: #c2c2c2;
+    --border: #363636;
+    --input: #7a7a7a;
+    --control-bg: color-mix(in srgb, var(--input) 30%, transparent);
+    --ring: #93b4f5;
+    --chart-1: #93b4f5;
+    --chart-2: #5eead4;
+    --chart-3: #fbbf24;
+    --chart-4: #c4b5fd;
+    --chart-5: #f9a8d4;
+    --sidebar: #151515;
+    --surface-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+    --surface-shadow-hover: 0 4px 12px rgb(0 0 0 / 30%);
+  }
+
+  :root {
+    --card-foreground: var(--foreground);
+    --popover-foreground: var(--foreground);
+    --secondary-foreground: var(--foreground);
+    --accent-foreground: var(--foreground);
+    --destructive-foreground: var(--primary-foreground);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-border: var(--border);
+    --table-header: color-mix(in oklch, var(--foreground) 1.5%, var(--background));
+    --table-row: var(--card);
+    --skeleton-base: var(--muted);
+    --skeleton-highlight: var(--accent);
+    --primary-hover: color-mix(in srgb, var(--primary) 87%, var(--foreground));
+
+    /* Existing page styles and teleported dialogs share the same semantic colors. */
+    --bg-primary: var(--background);
+    --bg-secondary: var(--card);
+    --bg-tertiary: var(--muted);
+    --bg-elevated: var(--popover);
+    --border-color: var(--border);
+    --border-hover: color-mix(in srgb, var(--border), var(--foreground) 18%);
+    --text-primary: var(--foreground);
+    --text-secondary: var(--muted-foreground);
+    --text-tertiary: var(--muted-foreground);
+    --error: var(--destructive);
+    --kawaii-bg: var(--background);
+    --kawaii-surface: var(--card);
+    --kawaii-surface-soft: var(--muted);
+    --kawaii-line: var(--border);
+    --kawaii-line-strong: var(--border-hover);
+    --kawaii-text: var(--foreground);
+    --kawaii-muted: var(--muted-foreground);
+    --kawaii-faint: var(--muted-foreground);
+    --kawaii-primary: var(--primary);
+    --kawaii-primary-strong: var(--primary-hover);
+    --kawaii-pink: var(--primary);
+    --kawaii-lavender: var(--primary);
+    --kawaii-mint: var(--success);
+    --kawaii-amber: var(--warning);
+    --kawaii-shadow: var(--surface-shadow);
+  }
+}

@@ -138,7 +138,7 @@ defineExpose({ open, subscribed })
         {{ t('publicSite.market.stockSubscriptions', { count: (failed || loading) && !subscriptions.length ? '—' : subscriptions.length }) }}
       </button>
     </div>
-    <div v-show="expanded" id="market-subscriptions" class="space-y-2 border-b border-themed pb-3">
+    <div v-show="expanded" id="market-subscriptions" class="space-y-2 rounded-md border border-themed bg-themed-surface p-3">
       <p v-if="!failed && !loading && !subscriptions.length" class="text-themed-muted">{{ t('publicSite.market.stockSubscriptionsEmpty') }}</p>
       <div v-for="item in subscriptions" :key="item.id" class="flex flex-wrap items-center justify-between gap-2">
         <span>{{ t('catalogUX.subscription', { pkg: item.packageId, plan: item.planId }) }} · {{ item.region || t('publicSite.market.allRegions') }}</span>
@@ -146,7 +146,7 @@ defineExpose({ open, subscribed })
       </div>
     </div>
   </div>
-  <dialog ref="dialog" class="stock-dialog rounded-2xl border border-themed bg-themed-surface p-5 text-themed" aria-labelledby="stock-title" @close="target = null">
+  <dialog ref="dialog" class="stock-dialog rounded-md border border-themed bg-themed-surface p-5 text-themed" aria-labelledby="stock-title" @close="target = null">
     <template v-if="target">
       <h2 id="stock-title" class="text-lg font-semibold">
         {{ target.pkg.soldOut || target.plan.isSoldOut ? t('catalogUX.confirmAlert') : t('catalogUX.restocked') }}
@@ -176,6 +176,9 @@ defineExpose({ open, subscribed })
   margin: auto;
   width: min(28rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--surface-shadow);
   overflow-wrap: anywhere;
 }
 .stock-dialog::backdrop { background: rgb(0 0 0 / .5); }

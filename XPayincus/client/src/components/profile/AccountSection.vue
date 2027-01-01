@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
 import { useAuthStore } from '@/stores/auth'
-import { useThemeStore } from '@/stores/theme'
+import { Mail } from 'lucide-vue-next'
 import { useToast } from '@/stores/toast'
 import UserAvatar from '@/components/UserAvatar.vue'
 import ChangeEmailModal from '@/components/profile/ChangeEmailModal.vue'
@@ -11,7 +11,6 @@ import type { User } from '@/types/api'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
-const themeStore = useThemeStore()
 const toast = useToast()
 const userDetails = ref<User | null>(null)
 const loading = ref<boolean>(true)
@@ -88,125 +87,120 @@ defineExpose({ loadUserDetails })
 
 <template>
   <!-- 账户信息 -->
-  <div class="card nimbus-section">
-    <div class="flex items-start justify-between mb-5">
-      <div>
-        <h2 class="nimbus-section-title">{{ $t('profile.account.title') }}</h2>
-        <p class="nimbus-section-desc">{{ authStore.user?.username }}</p>
+  <div class="card profile-card">
+    <h2 class="profile-title mb-4">{{ $t('profile.account.title') }}</h2>
+    <div class="flex flex-wrap items-center gap-4 rounded-md bg-themed-secondary p-4">
+      <div class="shrink-0">
+        <UserAvatar
+          :username="authStore.user?.username || ''"
+          :email="authStore.user?.email"
+          :avatar-style="authStore.user?.avatarStyle || ''"
+          :size="56"
+        />
       </div>
-      <UserAvatar
-        :username="authStore.user?.username || ''" 
-        :email="authStore.user?.email"
-        :avatar-style="authStore.user?.avatarStyle || ''"
-        :size="56"
-      />
-    </div>
-    <dl class="space-y-0 text-sm">
-      <div class="flex items-center justify-between py-3 border-b border-themed">
-        <dt class="text-themed-muted">{{ $t('profile.account.username') }}</dt>
-        <dd class="flex flex-wrap items-center justify-end gap-2 text-themed font-medium">
-          <span>{{ authStore.user?.username }}</span>
-          <span
-            class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium tabular-nums"
-            :class="themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-600'"
-          >
-            {{ $t('profile.account.uid') }} {{ authStore.user?.id }}
-          </span>
-        </dd>
-      </div>
-      <div class="flex items-center justify-between py-3 border-b border-themed">
-        <dt class="text-themed-muted">{{ $t('profile.account.role') }}</dt>
-        <dd>
-          <span :class="['badge', authStore.isAdmin ? 'badge-warning' : 'badge-success']">
+      <div class="min-w-0 flex-1 space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="sr-only">{{ $t('profile.account.username') }}</span>
+          <span class="text-lg font-semibold tracking-tight sm:text-xl">{{ authStore.user?.username }}</span>
+          <span class="sr-only">{{ $t('profile.account.role') }}</span>
+          <span class="badge badge-default">
             {{ authStore.isAdmin ? $t('profile.account.admin') : $t('profile.account.user') }}
           </span>
-        </dd>
+        </div>
+        <span class="text-sm tabular-nums text-themed-muted">{{ $t('profile.account.uid') }} {{ authStore.user?.id }}</span>
       </div>
-      <div class="flex items-center justify-between py-3 border-b border-themed">
-        <dt class="text-themed-muted">{{ $t('profile.account.email') }}</dt>
-        <dd class="flex flex-wrap items-center justify-end gap-3">
-          <span class="text-themed-secondary">{{ authStore.user?.email || $t('profile.account.notSet') }}</span>
-          <button
-            type="button"
-            class="btn-secondary btn-sm"
-            @click="showChangeEmailModal = true"
-          >
-            {{ authStore.user?.email ? $t('profile.account.changeEmail') : $t('profile.account.bindEmail') }}
-          </button>
-        </dd>
-      </div>
-      <!-- 头像风格入口 -->
-      <div class="py-3">
-        <button
-          class="w-full flex items-center justify-between text-left"
-          @click="avatarExpanded = !avatarExpanded"
+    </div>
+    <div class="flex flex-col gap-3 border-b border-themed py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+      <span class="flex min-w-0 items-center gap-2">
+        <Mail :size="16" aria-hidden="true" class="shrink-0 text-themed-muted" />
+        <span class="sr-only">{{ $t('profile.account.email') }}</span>
+        {{ authStore.user?.email || $t('profile.account.notSet') }}
+      </span>
+      <button
+        type="button"
+        class="btn-secondary btn-sm shrink-0"
+        @click="showChangeEmailModal = true"
+      >
+        {{ authStore.user?.email ? $t('profile.account.changeEmail') : $t('profile.account.bindEmail') }}
+      </button>
+    </div>
+    <!-- 头像风格入口 -->
+    <div class="pt-3 text-sm">
+      <button
+        type="button"
+        class="w-full flex min-h-8 items-center justify-between text-left"
+        :aria-expanded="avatarExpanded"
+        aria-controls="avatar-options"
+        @click="avatarExpanded = !avatarExpanded"
+      >
+        <span class="text-themed-muted">{{ $t('profile.avatar.title') }}</span>
+        <svg
+          class="w-4 h-4 text-themed-muted transition-transform duration-200"
+          :class="{ 'rotate-180': avatarExpanded }"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
         >
-          <span class="text-themed-muted">{{ $t('profile.avatar.title') }}</span>
-          <svg
-            class="w-4 h-4 text-themed-muted transition-transform duration-200"
-            :class="{ 'rotate-180': avatarExpanded }"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
-        <!-- 展开的头像选择区域 -->
-        <div
-          v-show="avatarExpanded"
-          class="mt-4 pt-4 border-t border-themed"
-        >
-          <div class="flex flex-col sm:flex-row items-start gap-6 mb-4">
-            <!-- 预览 -->
-            <div class="flex-shrink-0 flex flex-col items-center gap-2">
-              <UserAvatar 
-                :username="authStore.user?.username || ''"
-                :email="authStore.user?.email" 
-                :avatar-style="selectedAvatarStyle"
-                :prefer-badge="false"
-                :size="96"
-              />
-              <span class="text-sm text-themed-secondary">{{ getStyleLabel(selectedAvatarStyle) }}</span>
-            </div>
-            <!-- 风格选择 -->
-            <div class="flex-1 w-full">
-              <div class="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
-                <button
-                  v-for="style in avatarStyles"
-                  :key="style"
-                  class="flex flex-col items-center gap-1 p-1.5 rounded-lg border-2 transition-all"
-                  :class="[
-                    selectedAvatarStyle === style
-                      ? 'border-primary-500 bg-primary-500/10'
-                      : 'border-transparent hover:border-gray-300 dark:hover:border-gray-600'
-                  ]"
-                  :title="getStyleLabel(style)"
-                  @click="selectedAvatarStyle = style"
-                >
-                  <UserAvatar 
-                    :username="authStore.user?.username || ''"
-                    :email="authStore.user?.email" 
-                    :avatar-style="style"
-                    :prefer-badge="false"
-                    :size="32"
-                  />
-                </button>
-              </div>
-            </div>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      <!-- 展开的头像选择区域 -->
+      <div
+        id="avatar-options"
+        v-show="avatarExpanded"
+        class="mt-4 pt-4 border-t border-themed"
+      >
+        <div class="flex flex-col sm:flex-row items-start gap-6 mb-4">
+          <!-- 预览 -->
+          <div class="flex-shrink-0 flex flex-col items-center gap-2">
+            <UserAvatar
+              :username="authStore.user?.username || ''"
+              :email="authStore.user?.email"
+              :avatar-style="selectedAvatarStyle"
+              :prefer-badge="false"
+              :size="96"
+            />
+            <span v-if="selectedAvatarStyle" class="text-sm text-themed-secondary">{{ getStyleLabel(selectedAvatarStyle) }}</span>
           </div>
-          <div class="flex justify-end">
-            <button
-              class="btn btn-primary text-sm"
-              :disabled="!hasAvatarChanged || savingAvatar"
-              @click="saveAvatarStyle"
-            >
-              {{ savingAvatar ? $t('common.saving') : $t('common.save') }}
-            </button>
+          <!-- 风格选择 -->
+          <div class="min-w-0 flex-1 w-full">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(3rem,1fr))] gap-2">
+              <button
+                v-for="style in avatarStyles"
+                :key="style"
+                class="flex flex-col items-center gap-1 p-1.5 rounded-lg border-2 transition-all"
+                :class="[
+                  selectedAvatarStyle === style
+                    ? 'border-primary-500 bg-primary-500/10'
+                    : 'border-transparent hover:border-gray-300 dark:hover:border-gray-600'
+                ]"
+                :title="getStyleLabel(style)"
+                :aria-label="getStyleLabel(style)"
+                :aria-pressed="selectedAvatarStyle === style"
+                @click="selectedAvatarStyle = style"
+              >
+                <UserAvatar
+                  :username="authStore.user?.username || ''"
+                  :email="authStore.user?.email"
+                  :avatar-style="style"
+                  :prefer-badge="false"
+                  :size="32"
+                />
+              </button>
+            </div>
           </div>
         </div>
+        <div class="flex justify-end">
+          <button
+            class="btn btn-primary text-sm"
+            :disabled="!hasAvatarChanged || savingAvatar"
+            @click="saveAvatarStyle"
+          >
+            {{ savingAvatar ? $t('common.saving') : $t('common.save') }}
+          </button>
+        </div>
       </div>
-    </dl>
+    </div>
   </div>
 
   <ChangeEmailModal
@@ -215,23 +209,3 @@ defineExpose({ loadUserDetails })
     @updated="handleEmailUpdated"
   />
 </template>
-
-<style scoped>
-.nimbus-section {
-  border-radius: var(--radius-ui);
-  padding: 1.5rem;
-}
-
-.nimbus-section-title {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--kawaii-text);
-}
-
-.nimbus-section-desc {
-  margin-top: 0.15rem;
-  font-size: 0.75rem;
-  color: var(--kawaii-muted);
-}
-</style>

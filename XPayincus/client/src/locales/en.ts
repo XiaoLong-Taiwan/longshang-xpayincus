@@ -877,6 +877,31 @@ export default {
 
     // Auth
     auth: {
+        showPassword: 'Show password',
+        hidePassword: 'Hide password',
+        access: {
+            heading: 'Deploy and manage',
+            service: 'your cloud servers',
+            description: 'Compare regions, resources and monthly prices. Sign in to launch an instance, monitor usage and manage renewals.',
+            locations: 'Choose a region',
+            types: 'LXC containers and KVM virtual machines',
+            pricing: 'Compare plans and billing cycles',
+        },
+        consent: {
+            title: 'Authorize {name}',
+            failed: 'OAuth authorization failed',
+            unavailable: 'Application unavailable',
+            invalidApp: 'The application is missing, disabled or using an unregistered callback URL. Return to the original page to restart authorization.',
+            loadFailed: 'Unable to load the OAuth request',
+            invalidLink: 'Check the authorization link or try again later.',
+            missingParams: 'The OAuth request is missing client_id or redirect_uri.',
+            permissions: 'Requested permissions',
+            scope: 'Access the public API within the authorized scope',
+            approved: 'Already granted',
+            deny: 'Deny',
+            allow: 'Authorize',
+            back: 'Back to dashboard',
+        },
         profile: 'Profile',
         enterEmailFirst: 'Enter your email address first',
         login: 'Login',

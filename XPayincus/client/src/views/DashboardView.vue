@@ -15,17 +15,14 @@ import type { Instance, UserBalance } from '@/types/api'
 import DistroIcon from '@/components/icons/DistroIcon.vue'
 import FlagIcon from '@/components/FlagIcon.vue'
 import InstanceDisplayIcon from '@/components/InstanceDisplayIcon.vue'
-import { getRandomFunnyQuote } from '@/data/funnyQuotes'
+import { Activity, ArrowRight, Coins, Pin, PinOff, Server, SquareTerminal, Wallet } from 'lucide-vue-next'
+import DashboardStat from '@/components/layout/DashboardStat.vue'
 import { freeSiteCopy } from '@/utils/freeSiteFun'
 import { getVipBadgeInlineStyle, normalizeVipBadgeStyle, type VipBadgeStyle } from '@/utils/vipBadge'
 import { instanceCreatePath, instanceDetailPath, instancesPath } from '@/utils/app-paths'
-import { useReveal } from '@/composables/useReveal'
 
 // 为 KeepAlive include 匹配定义组件名称（必须在所有 import 之后）
 defineOptions({ name: 'DashboardView' })
-
-const revealRoot = ref<HTMLElement | null>(null)
-useReveal(revealRoot)
 
 // 遮蔽 IPv4 地址后两位，例如：1.2.3.4 -> 1.2.*.*
 function maskIpv4(ip: string | null | undefined): string | null {
@@ -121,9 +118,6 @@ const footerTelegramLink = computed(() => {
   return link || null
 })
 
-// 随机骚话（页面加载时固定，不随刷新变化）
-const funnyQuote = ref('')
-
 function getTimeGreeting(): string {
   const hour = new Date().getHours()
   if (hour < 12) return t('dashboard.greeting.morning')
@@ -179,7 +173,6 @@ function activate() {
   start()
 }
 onMounted(() => {
-  funnyQuote.value = getRandomFunnyQuote(locale.value)
   document.addEventListener('visibilitychange', visibility)
   activate()
 })
@@ -340,16 +333,6 @@ const memberBadgeClass = computed(() => userVipLevel.value > 0
     : 'border border-gray-200 bg-gray-100 text-gray-700'
 )
 
-const overviewShellClass = computed(() => themeStore.isDark
-  ? 'border-gray-800 bg-gray-950/70 shadow-black/20'
-  : 'border-gray-200 bg-white shadow-gray-200/80'
-)
-
-const subtlePanelClass = computed(() => themeStore.isDark
-  ? 'border-gray-800 bg-gray-900/50'
-  : 'border-gray-200 bg-gray-50/70'
-)
-
 const instanceListSummary = computed(() => t('dashboard.instanceListSummary', {
   count: Math.min(recentInstances.value.length, instances.value.length),
   total: total.value
@@ -460,38 +443,31 @@ const greetingText = computed(() => t('dashboard.greeting.full', {
   member: greetingTitle.value
 }))
 
-function getInstanceRowClass(): string {
-  return themeStore.isDark
-    ? 'border-gray-800 bg-gray-900/45 hover:border-gray-700 hover:bg-gray-900/70'
-    : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/80'
-}
 </script>
 
 <template>
-  <div ref="revealRoot" class="kawaii-page kawaii-dashboard-page nimbus-dashboard space-y-6 animate-fade-in">
+  <div class="kawaii-page nimbus-dashboard space-y-4">
     <!-- 页头：问候语 + 主 CTA -->
-    <header data-reveal class="nimbus-header flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <header class="page-header flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
-        <h1 class="truncate text-xl font-semibold tracking-tight text-themed sm:text-2xl">{{ greetingText }}</h1>
-        <p class="nimbus-status-line mt-1.5 flex items-center gap-2 text-sm text-themed-muted">
-          <span class="nimbus-live-dot" aria-hidden="true"></span>{{ funnyQuote }}
-        </p>
+        <h1 class="page-title">{{ greetingText }}</h1>
+        <p class="page-description">{{ t('dashboard.resourceOverview') }}</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex max-w-full items-center gap-2">
         <a
           v-if="footerTelegramLink"
           :href="footerTelegramLink"
           target="_blank"
           rel="noopener noreferrer"
-          class="nimbus-icon-btn inline-flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl"
+          class="btn-ghost shrink-0"
           title="Telegram"
           aria-label="Telegram"
         >
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
           </svg>
         </a>
-        <RouterLink :to="instanceCreatePath()" class="btn-primary w-full justify-center sm:w-auto">
+        <RouterLink :to="instanceCreatePath()" class="btn-primary">
           <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
           </svg>
@@ -536,152 +512,75 @@ function getInstanceRowClass(): string {
       {{ t('workspaceUX.partial', { count: instances.length, total }) }}
     </div>
 
-    <!-- 指标卡：总实例 / 运行中 / 账户余额 / 积分 -->
-    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <!-- 总实例 -->
-      <div class="nimbus-card nimbus-metric overflow-hidden p-4 sm:p-5" :class="overviewShellClass" style="--i: 0">
-        <div class="flex items-start justify-between gap-3">
-          <span class="nimbus-tile-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" />
-              <path d="M7 7.5h.01M7 16.5h.01" />
-            </svg>
-          </span>
-          <svg class="nimbus-spark" viewBox="0 0 60 24" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="nbSpark1" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="currentColor" stop-opacity="0.26" />
-                <stop offset="1" stop-color="currentColor" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <path class="nimbus-spark-area" d="M0 17L9 15L19 16L28 11L38 13L47 8L57 9L57 24L0 24Z" fill="url(#nbSpark1)" />
-            <path class="nimbus-spark-line" d="M0 17L9 15L19 16L28 11L38 13L47 8L57 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            <circle class="nimbus-spark-dot" cx="57" cy="9" r="2" fill="currentColor" />
-          </svg>
+    <section class="nimbus-card grid overflow-hidden xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <div class="min-w-0 space-y-3 p-3 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold sm:text-base">{{ t('dashboard.resourceUsage') }}</h2>
+          <span v-if="hasInstances" class="text-xs text-themed-muted">{{ t('workspaceUX.recent', { time: updated }) }}</span>
         </div>
-        <div class="mt-4 nimbus-metric-label">{{ t('dashboard.totalInstances') }}</div>
-        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ hasInstances ? stats.total : '—' }}</div>
-        <div class="mt-1.5 nimbus-metric-delta">
-          <span class="text-themed-muted">{{ t('dashboard.stoppedInstances') }}</span>
-          <span class="font-mono tabular-nums text-themed">{{ hasInstances ? stats.stopped : '—' }}</span>
-        </div>
-      </div>
-
-      <!-- 运行中 -->
-      <div class="nimbus-card nimbus-metric overflow-hidden p-4 sm:p-5" :class="overviewShellClass" style="--i: 1">
-        <div class="flex items-start justify-between gap-3">
-          <span class="nimbus-tile-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 12h4l2 6 4-13 2 8h6" />
-            </svg>
-          </span>
-          <svg class="nimbus-spark" viewBox="0 0 60 24" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="nbSpark2" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="currentColor" stop-opacity="0.26" />
-                <stop offset="1" stop-color="currentColor" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <path class="nimbus-spark-area" d="M0 18L9 13L19 15L28 9L38 10L47 6L57 4L57 24L0 24Z" fill="url(#nbSpark2)" />
-            <path class="nimbus-spark-line" d="M0 18L9 13L19 15L28 9L38 10L47 6L57 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            <circle class="nimbus-spark-dot" cx="57" cy="4" r="2" fill="currentColor" />
-          </svg>
-        </div>
-        <div class="mt-4 nimbus-metric-label">{{ t('dashboard.runningInstances') }}</div>
-        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ hasInstances ? stats.running : '—' }}</div>
-        <div class="mt-1.5 nimbus-metric-delta" :class="stats.running > 0 ? 'nimbus-metric-delta--up' : ''">
-          <span class="nimbus-delta-chip">
-            <svg v-if="stats.running > 0" class="h-3 w-3" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-              <path d="M6 2.5 10 8H2z" />
-            </svg>
-            <span class="font-mono tabular-nums">{{ hasInstances ? stats.running : '—' }}</span>
-          </span>
-          <span class="text-themed-muted">/ {{ hasInstances ? stats.total : '—' }} {{ t('dashboard.totalInstances') }}</span>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <DashboardStat
+            :icon="Server" tone="blue" :label="t('dashboard.totalInstances')"
+            :value="hasInstances ? stats.total : '—'"
+          >
+            {{ t('dashboard.stoppedInstances') }} · {{ hasInstances ? stats.stopped : '—' }}
+          </DashboardStat>
+          <DashboardStat
+            :icon="Activity" tone="emerald" :label="t('dashboard.runningInstances')"
+            :value="hasInstances ? stats.running : '—'"
+          >
+            {{ t('dashboard.totalInstances') }} · {{ hasInstances ? stats.total : '—' }}
+            <div v-if="hasInstances && stats.total" class="nimbus-bar mt-2" aria-hidden="true">
+              <div class="nimbus-bar-fill nimbus-bar-fill--ok" :style="{ width: 100 * stats.running / stats.total + '%' }"></div>
+            </div>
+          </DashboardStat>
+          <DashboardStat
+            :icon="Coins" tone="amber" :label="t('dashboard.userPoints')"
+            :value="pointsAvailable ? formatPoints(userPoints) : '—'"
+          >
+            {{ t('dashboard.memberLevel') }} · {{ memberAvailable ? formatUserVipLevel(userVipLevel) : '—' }}
+          </DashboardStat>
         </div>
       </div>
-
-      <!-- 账户余额 -->
-      <div class="nimbus-card nimbus-metric overflow-hidden p-4 sm:p-5" :class="overviewShellClass" style="--i: 2">
-        <div class="flex items-start justify-between gap-3">
-          <span class="nimbus-tile-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              <path d="M3 8V7a2 2 0 0 1 2-2h11" /><path d="M16.5 12.5h.01" />
-            </svg>
-          </span>
-          <svg class="nimbus-spark" viewBox="0 0 60 24" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="nbSpark3" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="currentColor" stop-opacity="0.26" />
-                <stop offset="1" stop-color="currentColor" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <path class="nimbus-spark-area" d="M0 15L9 16L19 12L28 13L38 8L47 10L57 6L57 24L0 24Z" fill="url(#nbSpark3)" />
-            <path class="nimbus-spark-line" d="M0 15L9 16L19 12L28 13L38 8L47 10L57 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            <circle class="nimbus-spark-dot" cx="57" cy="6" r="2" fill="currentColor" />
-          </svg>
+      <div class="wallet-summary flex min-w-0 flex-col justify-between gap-3 border-t p-3 sm:p-5 xl:border-l xl:border-t-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-themed-muted">
+          <h2 class="flex items-center gap-1.5 font-medium">
+            <Wallet :size="15" aria-hidden="true" />{{ t('dashboard.balance') }}
+          </h2>
+          <span v-if="balanceTime">{{ t('workspaceUX.recent', { time: balanceTime }) }}</span>
         </div>
-        <div class="mt-4 nimbus-metric-label">{{ t('dashboard.accountOverview') }}</div>
-        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ balanceOverview ? formatCurrency(balanceOverview.balance) : '—' }}</div>
-        <div class="mt-1.5 nimbus-metric-delta">
-          <span class="text-themed-muted">{{ t('dashboard.totalRecharge') }}</span>
-          <span class="font-mono tabular-nums text-themed">{{ balanceOverview ? formatCurrency(balanceOverview.totalRecharge) : '—' }}</span>
+        <div>
+          <p class="nimbus-metric-value font-mono text-xl font-semibold tracking-tight tabular-nums sm:text-2xl">
+            {{ balanceOverview ? formatCurrency(balanceOverview.balance) : '—' }}
+          </p>
+          <p v-if="stale.includes('balance')" role="status" class="text-sm text-rose-600 dark:text-rose-400">{{ t('common.loadFailed') }}</p>
         </div>
-        <div class="mt-2 space-y-1 break-words text-xs text-themed-muted">
-          <p v-if="balanceTime">{{ t('workspaceUX.recent', { time: balanceTime }) }}</p>
-          <p v-if="stale.includes('balance')" role="status">{{ t('common.loadFailed') }}</p>
-          <RouterLink :to="walletPath()" class="underline">{{ t('nav.wallet') }}</RouterLink>
-        </div>
-      </div>
-
-      <!-- 用户积分 -->
-      <div class="nimbus-card nimbus-metric overflow-hidden p-4 sm:p-5" :class="overviewShellClass" style="--i: 3">
-        <div class="flex items-start justify-between gap-3">
-          <span class="nimbus-tile-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 3.5 14.4 8.6 20 9.4l-4 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4-3.9 5.6-.8z" />
-            </svg>
-          </span>
-          <svg class="nimbus-spark" viewBox="0 0 60 24" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="nbSpark4" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="currentColor" stop-opacity="0.26" />
-                <stop offset="1" stop-color="currentColor" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <path class="nimbus-spark-area" d="M0 16L9 14L19 15L28 11L38 12L47 9L57 7L57 24L0 24Z" fill="url(#nbSpark4)" />
-            <path class="nimbus-spark-line" d="M0 16L9 14L19 15L28 11L38 12L47 9L57 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            <circle class="nimbus-spark-dot" cx="57" cy="7" r="2" fill="currentColor" />
-          </svg>
-        </div>
-        <div class="mt-4 nimbus-metric-label">{{ t('dashboard.userPoints') }}</div>
-        <div class="mt-1 nimbus-metric-value font-mono tabular-nums">{{ pointsAvailable ? formatPoints(userPoints) : '—' }}</div>
-        <div class="mt-1.5 nimbus-metric-delta">
-          <span class="text-themed-muted">{{ t('dashboard.memberLevel') }}</span>
-          <span class="font-semibold text-themed">{{ memberAvailable ? formatUserVipLevel(userVipLevel) : '—' }}</span>
-        </div>
+        <dl class="grid grid-cols-2 gap-2">
+          <div v-for="item in balanceSummaryItems.slice(0, 2)" :key="item.label" class="wallet-total">
+            <dt class="text-xs text-themed-muted">{{ item.label }}</dt>
+            <dd class="mt-1 text-sm font-semibold tabular-nums">{{ item.value }}</dd>
+          </div>
+        </dl>
+        <RouterLink :to="walletPath()" class="btn-primary flex w-full !justify-between">
+          {{ t('nav.wallet') }}<ArrowRight :size="16" aria-hidden="true" />
+        </RouterLink>
       </div>
     </section>
 
-    <!-- 最近实例 -->
-    <section data-reveal class="nimbus-card overflow-hidden" :class="overviewShellClass">
-      <div class="nimbus-panel-head flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <section class="nimbus-card overflow-hidden">
+      <div class="nimbus-panel-head flex flex-wrap items-center justify-between gap-3 border-b p-3 sm:px-5 sm:py-4">
         <div>
-          <h2 class="text-base font-semibold text-themed">{{ $t('dashboard.myInstances') }}</h2>
-          <p v-if="hasInstances" class="mt-1 text-xs text-themed-muted">{{ instanceListSummary }} · {{ t('workspaceUX.recent', { time: updated }) }}</p>
-          <select v-model="order" class="input mt-2 !w-auto max-w-full" :aria-label="t('dashboard.myInstances')">
+          <h2 class="text-sm font-semibold sm:text-base">{{ t('dashboard.myInstances') }}</h2>
+          <p v-if="hasInstances" class="mt-1 text-xs text-themed-muted">{{ instanceListSummary }}</p>
+        </div>
+        <div class="flex max-w-full flex-wrap items-center gap-2">
+          <select v-model="order" class="input !w-auto max-w-full" :aria-label="t('dashboard.myInstances')">
             <option v-for="key in ['list', 'pinned', 'activity', 'alerts']" :key="key" :value="key">{{ t(`workspaceUX.${key}`) }}</option>
           </select>
+          <RouterLink :to="instancesPath()" class="btn-secondary">
+            {{ t('dashboard.viewAll') }}<ArrowRight :size="16" aria-hidden="true" />
+          </RouterLink>
         </div>
-        <RouterLink
-          :to="instancesPath()"
-          class="nimbus-ghost-btn inline-flex items-center justify-center rounded-lg border px-3 py-2 text-xs font-medium"
-        >
-          {{ $t('dashboard.viewAll') }}
-          <svg class="ml-1.5 h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-          </svg>
-        </RouterLink>
       </div>
 
       <div v-if="loading" class="space-y-3 p-4 sm:p-5">
@@ -689,7 +588,6 @@ function getInstanceRowClass(): string {
           v-for="i in 3"
           :key="i"
           class="nimbus-inner rounded-xl border p-4"
-          :class="subtlePanelClass"
         >
           <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div class="flex items-center gap-3">
@@ -706,7 +604,7 @@ function getInstanceRowClass(): string {
         </div>
       </div>
 
-      <div v-else-if="instances.length === 0 && !loadError" class="p-10 text-center">
+      <div v-else-if="instances.length === 0 && !loadError" class="p-5 text-center sm:p-10">
         <div class="nimbus-empty-icon mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl">
           <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2" />
@@ -721,7 +619,7 @@ function getInstanceRowClass(): string {
         <RouterLink :to="instanceCreatePath()" class="btn-primary btn-sm">{{ configStore.freeSiteMode ? freeSiteCopy.dashboardCreateFirst : $t('dashboard.createFirst') }}</RouterLink>
       </div>
 
-      <div v-else-if="loadError && !hasInstances" class="p-10 text-center">
+      <div v-else-if="loadError && !hasInstances" class="p-5 text-center sm:p-10">
         <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/10 text-red-500">
           <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
@@ -732,13 +630,12 @@ function getInstanceRowClass(): string {
         <button class="btn-primary btn-sm" @click="loadData()">{{ $t('common.retry') }}</button>
       </div>
 
-      <div v-else class="space-y-2.5 p-4 sm:p-5">
+      <div v-else class="space-y-2.5 p-3 sm:p-5">
         <p v-if="!recentInstances.length" class="p-3 text-sm text-themed-muted">{{ t('operations.empty') }}</p>
         <div v-for="instance in recentInstances" :key="instance.id">
         <RouterLink
           :to="instanceDetailPath(instance.id)"
-          class="nimbus-row group relative block overflow-hidden rounded-xl border p-4"
-          :class="getInstanceRowClass()"
+          class="nimbus-row group relative block rounded-md border p-3 sm:p-4"
         >
           <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div class="min-w-0 flex-1">
@@ -760,7 +657,7 @@ function getInstanceRowClass(): string {
 
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="nimbus-row-name max-w-full truncate text-sm sm:text-[15px]">{{ instance.name }}</span>
+                    <span class="nimbus-row-name max-w-full truncate text-sm" :title="instance.name">{{ instance.name }}</span>
                     <span :class="['badge inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] sm:text-[11px] flex-shrink-0', getStatusInfo(instance.status, t).class]">
                       <span :class="['h-1.5 w-1.5 rounded-full', getStatusInfo(instance.status, t).dot]"></span>
                       {{ getStatusInfo(instance.status, t).label }}
@@ -794,12 +691,12 @@ function getInstanceRowClass(): string {
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 lg:justify-end lg:pl-4">
-              <span class="nimbus-meta-chip inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px]">
+            <div class="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-[48%] lg:justify-end lg:pl-4">
+              <span class="nimbus-meta-chip inline-flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-[11px]">
                 <FlagIcon :code="instance.host?.country_code || instance.hostCountryCode || 'us'" size="xs" />
                 <span class="max-w-[8rem] truncate">{{ getHostName(instance) }}</span>
               </span>
-              <span class="nimbus-meta-chip inline-flex items-center rounded-lg px-2 py-1 text-[11px] font-mono">
+              <span class="nimbus-meta-chip inline-flex max-w-full items-center rounded-lg px-2 py-1 text-[11px] font-mono">
                 {{ getDisplayIp(instance) || $t('dashboard.noPublicIp') }}
               </span>
               <div class="nimbus-row-chevron hidden h-9 w-9 items-center justify-center rounded-lg lg:flex">
@@ -813,10 +710,14 @@ function getInstanceRowClass(): string {
         <div class="mt-1 mb-3 flex flex-wrap justify-end gap-1">
           <button type="button" class="btn-ghost btn-sm" :aria-pressed="pins.includes(instance.id)"
             :aria-label="t(pins.includes(instance.id) ? 'workspaceUX.unpin' : 'workspaceUX.pin') + ' ' + instance.name" @click="pin(instance.id)">
+            <PinOff v-if="pins.includes(instance.id)" :size="14" aria-hidden="true" />
+            <Pin v-else :size="14" aria-hidden="true" />
             {{ t(pins.includes(instance.id) ? 'workspaceUX.unpin' : 'workspaceUX.pin') }}
           </button>
           <RouterLink v-if="getStatusKey(instance) === 'running'" class="btn-ghost btn-sm"
-            :to="{ path: terminalPath(), query: { instanceId: instance.id } }">{{ t('nav.terminal') }}</RouterLink>
+            :to="{ path: terminalPath(), query: { instanceId: instance.id } }">
+            <SquareTerminal :size="14" aria-hidden="true" />{{ t('nav.terminal') }}
+          </RouterLink>
         </div>
         </div>
       </div>
@@ -832,7 +733,7 @@ function getInstanceRowClass(): string {
     <!-- 两栏：账户总览（含会员进度） + 实例状态分布 -->
     <section class="grid gap-4 lg:grid-cols-3">
       <!-- 左：账户总览 -->
-      <div class="nimbus-card nimbus-card--hover p-5 sm:p-6 lg:col-span-2" :class="overviewShellClass">
+      <div class="nimbus-card min-w-0 p-3 sm:p-5 lg:col-span-2">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <div class="nimbus-eyebrow">{{ t('dashboard.accountOverview') }}</div>
@@ -854,14 +755,13 @@ function getInstanceRowClass(): string {
             v-for="item in balanceSummaryItems"
             :key="item.label"
             class="nimbus-inner rounded-xl border px-3.5 py-3"
-            :class="subtlePanelClass"
           >
             <div class="text-xs text-themed-muted">{{ item.label }}</div>
-            <div class="mt-1 truncate text-sm font-semibold text-themed">{{ item.value }}</div>
+            <div class="mt-1 text-sm font-semibold text-themed">{{ item.value }}</div>
           </div>
         </div>
 
-        <div v-if="memberAvailable" class="nimbus-inner mt-4 rounded-xl border p-4" :class="subtlePanelClass">
+        <div v-if="memberAvailable" class="nimbus-inner mt-4 rounded-xl border p-4">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div class="min-w-0">
               <div class="text-sm font-semibold text-themed">{{ t('dashboard.vipProgressTitle') }}</div>
@@ -873,7 +773,7 @@ function getInstanceRowClass(): string {
           </div>
 
           <div class="nimbus-bar nimbus-bar--lg mt-4">
-            <div class="nimbus-bar-fill nimbus-bar-fill--vip" :style="vipProgressStyle"></div>
+            <div class="nimbus-bar-fill" :style="vipProgressStyle"></div>
           </div>
           <div class="mt-2 text-xs text-themed-muted">{{ vipProgressHint }}</div>
 
@@ -882,7 +782,6 @@ function getInstanceRowClass(): string {
               v-for="condition in vipProgressConditions"
               :key="condition.metric"
               class="nimbus-inner rounded-xl border px-3.5 py-3"
-              :class="subtlePanelClass"
             >
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-medium text-themed-muted">{{ getVipProgressMetricLabel(condition.metric) }}</span>
@@ -894,18 +793,18 @@ function getInstanceRowClass(): string {
                 </span>
               </div>
               <div class="mt-3 grid gap-2 sm:grid-cols-3">
-                <div class="min-w-0 rounded-lg px-2.5 py-2" :class="subtlePanelClass">
+                <div class="wallet-total min-w-0">
                   <div class="text-[11px] text-themed-muted">{{ t('dashboard.vipProgressCurrent') }}</div>
-                  <div class="mt-1 truncate text-sm font-semibold text-themed font-mono tabular-nums">{{ formatVipProgressValue(condition, condition.current) }}</div>
+                  <div class="mt-1 text-sm font-semibold text-themed font-mono tabular-nums">{{ formatVipProgressValue(condition, condition.current) }}</div>
                 </div>
-                <div class="min-w-0 rounded-lg px-2.5 py-2" :class="subtlePanelClass">
+                <div class="wallet-total min-w-0">
                   <div class="text-[11px] text-themed-muted">{{ t('dashboard.vipProgressTarget') }}</div>
-                  <div class="mt-1 truncate text-sm font-semibold text-themed font-mono tabular-nums">{{ formatVipProgressValue(condition, condition.target) }}</div>
+                  <div class="mt-1 text-sm font-semibold text-themed font-mono tabular-nums">{{ formatVipProgressValue(condition, condition.target) }}</div>
                 </div>
-                <div class="min-w-0 rounded-lg px-2.5 py-2" :class="subtlePanelClass">
+                <div class="wallet-total min-w-0">
                   <div class="text-[11px] text-themed-muted">{{ t('dashboard.vipProgressRemaining') }}</div>
                   <div
-                    class="mt-1 truncate text-sm font-semibold font-mono tabular-nums"
+                    class="mt-1 text-sm font-semibold font-mono tabular-nums"
                     :class="condition.matched ? 'nimbus-ok-text' : 'nimbus-remaining'"
                   >
                     {{ formatVipProgressRemaining(condition) }}
@@ -919,7 +818,7 @@ function getInstanceRowClass(): string {
       </div>
 
       <!-- 右：实例状态分布 -->
-      <div class="nimbus-card nimbus-card--hover flex flex-col p-5 sm:p-6" :class="overviewShellClass">
+      <div class="nimbus-card flex min-w-0 flex-col p-3 sm:p-5">
         <div class="flex items-start justify-between gap-3">
           <div class="nimbus-eyebrow">{{ t('dashboard.instanceStatusOverview') }}</div>
           <RouterLink :to="instancesPath()" class="nimbus-link inline-flex items-center gap-1 text-xs font-medium">
@@ -955,7 +854,7 @@ function getInstanceRowClass(): string {
               <span class="font-mono tabular-nums text-themed">{{ instanceTypeStats.container }}</span>
             </div>
             <div class="nimbus-bar mt-2">
-              <div class="nimbus-bar-fill nimbus-bar-fill--accent" :style="{ width: (stats.total ? Math.round((instanceTypeStats.container / stats.total) * 100) : 0) + '%' }"></div>
+              <div class="nimbus-bar-fill" :style="{ width: (stats.total ? Math.round((instanceTypeStats.container / stats.total) * 100) : 0) + '%' }"></div>
             </div>
           </div>
           <div>
@@ -977,480 +876,101 @@ function getInstanceRowClass(): string {
   </div>
 </template>
 <style scoped>
-/* ============================================================
-   Nimbus console · Linear 级仪表盘（发丝线 + 柔阴影 + 单一靛蓝信号色）
-   颜色全部走 --kawaii-* token，随 .light/.dark 自动明暗切换。
-   本页局部语义变量 --nb-* 统一映射，便于收口质感。
-   ============================================================ */
 .nimbus-dashboard {
-  --nb-accent: var(--kawaii-primary);
-  --nb-accent-strong: var(--kawaii-primary-strong);
-  --nb-green: var(--kawaii-mint);
-  --nb-amber: var(--kawaii-amber);
-  --nb-text: var(--kawaii-text);
-  --nb-muted: var(--kawaii-muted);
-  --nb-faint: var(--kawaii-faint);
-  --nb-line: var(--kawaii-line);
-  --nb-line-strong: var(--kawaii-line-strong);
-  --nb-surface: var(--kawaii-surface);
-  --nb-surface-soft: var(--kawaii-surface-soft);
-  --nb-tint: color-mix(in srgb, var(--kawaii-primary) 12%, transparent);
-  --nb-tint-2: color-mix(in srgb, var(--kawaii-primary) 18%, transparent);
-  --nb-glow: color-mix(in srgb, var(--kawaii-primary) 32%, transparent);
-  --nb-green-tint: color-mix(in srgb, var(--kawaii-mint) 15%, transparent);
-  --nb-display: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont,
-    "SF Pro Display", "PingFang SC", "Noto Sans SC", sans-serif;
+  overflow-wrap: anywhere;
 }
 
-/* --- 卡片外壳：发丝线 + 多层柔阴影 --- */
 .nimbus-card {
-  position: relative;
-  border: 1px solid var(--nb-line);
-  border-radius: var(--radius-ui);
-  background: var(--nb-surface);
-  box-shadow: var(--kawaii-shadow);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease,
-    border-color 0.22s ease;
+  color: var(--foreground);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--surface-shadow);
 }
 
-/* 悬浮上浮 2px + accent 微光（大卡片与指标卡通用） */
-.nimbus-card--hover:hover,
-.nimbus-metric:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--nb-accent) 42%, var(--nb-line));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--nb-accent) 22%, transparent),
-    0 16px 38px -18px var(--nb-glow),
-    0 4px 14px -8px rgb(15 23 42 / 0.14);
+.nimbus-metric,
+.nimbus-inner,
+.wallet-total {
+  background: color-mix(in srgb, var(--background) 60%, transparent);
+  border-color: color-mix(in srgb, var(--border) 70%, transparent);
+  box-shadow: none;
 }
 
-/* --- 页头图标按钮 --- */
-.nimbus-icon-btn {
-  color: var(--nb-accent);
-  background: var(--nb-tint);
-  transition: background 0.18s ease, transform 0.18s ease;
-}
-.nimbus-icon-btn:hover {
-  background: var(--nb-tint-2);
-  transform: translateY(-1px);
+.wallet-summary {
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  border-color: var(--border);
 }
 
-/* --- 页头实时状态行 --- */
-.nimbus-status-line {
-  color: var(--nb-muted);
-}
-.nimbus-live-dot {
-  position: relative;
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-ui);
-  background: var(--nb-green);
-}
-.nimbus-live-dot::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: var(--radius-ui);
-  border: 1px solid var(--nb-green);
-  opacity: 0;
-  animation: nimbusPing 2.2s ease-out infinite;
+.wallet-total {
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius);
 }
 
-/* --- 指标卡：错峰入场 --- */
-.nimbus-metric {
-  cursor: default;
-  animation: nimbusRise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--i, 0) * 80ms);
-}
-
-/* 左上图标块：accent-tint 底 + accent 图标 + 内发丝线 */
-.nimbus-tile-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-ui);
-  color: var(--nb-accent);
-  background: var(--nb-tint);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nb-accent) 10%, transparent);
-  transition: background 0.18s ease;
-}
-.nimbus-tile-icon svg {
-  width: 20px;
-  height: 20px;
-}
-.nimbus-metric:hover .nimbus-tile-icon {
-  background: var(--nb-tint-2);
-}
-
-/* 右上 sparkline：渐变面积 + 折线 draw 入场 + 端点圆点 */
-.nimbus-spark {
-  width: 60px;
-  height: 24px;
-  color: var(--nb-accent);
-  flex-shrink: 0;
-  overflow: visible;
-}
-.nimbus-spark-line {
-  stroke-dasharray: 120;
-  stroke-dashoffset: 120;
-  animation: nimbusDraw 1.1s 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-.nimbus-spark-area {
-  opacity: 0;
-  animation: nimbusFade 0.7s 0.5s ease forwards;
-}
-.nimbus-spark-dot {
-  opacity: 0;
-  animation: nimbusFade 0.35s 1.1s ease forwards;
-}
-
-.nimbus-metric-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--nb-faint);
-}
-
-/* 收紧字距的 display 大数字 */
-.nimbus-metric-value {
-  font-family: var(--nb-display);
-  font-size: 1.9rem;
-  line-height: 1.05;
-  font-weight: 640;
-  letter-spacing: -0.035em;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
-  color: var(--nb-text);
-}
-
-.nimbus-metric-delta {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.76rem;
-  color: var(--nb-muted);
-}
-.nimbus-delta-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.18rem;
-}
-/* delta 绿色 chip（↑ 运行占比） */
-.nimbus-metric-delta--up .nimbus-delta-chip {
-  padding: 0.05rem 0.42rem 0.05rem 0.3rem;
-  border-radius: var(--radius-ui);
-  background: var(--nb-green-tint);
-  color: var(--nb-green);
-  font-weight: 600;
-}
-.nimbus-metric-delta--up .nimbus-delta-chip svg {
-  color: var(--nb-green);
-}
-
-/* --- 大标题数字 / 眉标 --- */
 .nimbus-eyebrow {
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--nb-faint);
 }
 
 .nimbus-hero-value {
-  font-family: var(--nb-display);
-  font-size: 2.15rem;
-  font-weight: 660;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
-  color: var(--nb-text);
-}
-@media (min-width: 640px) {
-  .nimbus-hero-value {
-    font-size: 2.5rem;
-  }
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
 }
 
-/* --- 内层面板：柔和二级底 --- */
-.nimbus-inner {
-  border: 1px solid var(--nb-line);
-  border-radius: var(--radius-ui);
-  background: var(--nb-surface-soft);
-}
-
-/* --- 进度条（会员成长 / 状态分布） --- */
-.nimbus-bar {
-  height: 6px;
-  border-radius: var(--radius-ui);
+.nimbus-bar, .nimbus-load {
+  height: 0.375rem;
+  border-radius: var(--radius);
   overflow: hidden;
-  background: color-mix(in srgb, var(--nb-muted) 15%, transparent);
+  background: var(--muted);
 }
-.nimbus-bar--lg {
-  height: 8px;
-}
-.nimbus-bar-fill {
+
+.nimbus-bar--lg { height: 0.5rem; }
+.nimbus-bar-fill, .nimbus-load-fill {
   height: 100%;
-  border-radius: var(--radius-ui);
-  background: var(--nb-accent);
-  transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.nimbus-bar-fill--ok {
-  background: var(--nb-green);
-}
-.nimbus-bar-fill--accent {
-  background: var(--nb-accent);
-}
-.nimbus-bar-fill--faint {
-  background: color-mix(in srgb, var(--nb-faint) 75%, transparent);
-}
-/* 会员成长：靛紫渐变 + 流光 shimmer */
-.nimbus-bar-fill--vip {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(90deg, var(--nb-accent), var(--nb-accent-strong));
-}
-.nimbus-bar-fill--vip::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, #ffffff 55%, transparent),
-    transparent
-  );
-  transform: translateX(-100%);
-  animation: nimbusShimmer 2.6s ease-in-out infinite;
+  border-radius: var(--radius);
+  transition: width 200ms ease-out;
 }
 
-/* 状态行名称 + 圆点 */
 .nimbus-sname {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
 }
 .nimbus-sdot {
-  display: inline-block;
   flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-ui);
-}
-.nimbus-sdot--ok {
-  background: var(--nb-green);
-  box-shadow: 0 0 0 3px var(--nb-green-tint);
-}
-.nimbus-sdot--accent {
-  background: var(--nb-accent);
-  box-shadow: 0 0 0 3px var(--nb-tint);
-}
-.nimbus-sdot--faint {
-  background: var(--nb-faint);
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
 }
 
-.nimbus-pct {
-  color: var(--nb-accent-strong);
-  background: var(--nb-tint);
-}
+.nimbus-bar-fill, .nimbus-load-fill, .nimbus-sdot--accent { background: var(--chart-1); }
+.nimbus-bar-fill--ok, .nimbus-sdot--ok { background: var(--chart-2); }
+.nimbus-bar-fill--faint, .nimbus-sdot--faint { background: var(--muted-foreground); }
+.nimbus-load-fill--warn { background: var(--warning); }
+.nimbus-load-fill--danger { background: var(--destructive); }
 
-/* 语义 chip：已满足=绿，默认=中性 */
-.nimbus-chip-ok {
-  color: var(--nb-green);
-  background: var(--nb-green-tint);
-}
-.nimbus-chip-idle {
-  color: var(--nb-muted);
-  background: color-mix(in srgb, var(--nb-muted) 12%, transparent);
-}
-.nimbus-ok-text {
-  color: var(--nb-green);
-}
-/* 会员进度「还差」用 accent 语义色 */
-.nimbus-remaining {
-  color: var(--nb-accent-strong);
-}
+.nimbus-chip-ok, .nimbus-ok-text { color: var(--success); }
+.nimbus-chip-ok { background: color-mix(in srgb, var(--success) 10%, transparent); }
+.nimbus-pct, .nimbus-remaining, .nimbus-link { color: var(--primary); }
+.nimbus-pct { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.nimbus-link:hover { text-decoration: underline; }
 
-/* --- 链接 / 幽灵按钮 --- */
-.nimbus-link {
-  color: var(--nb-accent);
-  transition: color 0.18s ease;
-}
-.nimbus-link:hover {
-  color: var(--nb-accent-strong);
-}
+.nimbus-panel-head, .nimbus-panel-foot, .nimbus-row { border-color: var(--border); }
+.nimbus-row { transition: background-color 150ms ease; }
+.nimbus-row:hover { background: color-mix(in srgb, var(--muted) 40%, transparent); }
+.nimbus-row-name { font-weight: 600; }
+.nimbus-dot { color: var(--muted-foreground); }
 
-.nimbus-ghost-btn {
-  border-color: var(--nb-line);
-  color: var(--nb-muted);
-  background: var(--nb-surface);
-  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
-    box-shadow 0.18s ease;
-}
-.nimbus-ghost-btn:hover {
-  color: var(--nb-text);
-  border-color: color-mix(in srgb, var(--nb-accent) 45%, var(--nb-line));
-  background: var(--nb-surface-soft);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--nb-accent) 15%, transparent);
-}
-
-/* --- 面板头/脚分隔线 --- */
-.nimbus-panel-head,
-.nimbus-panel-foot {
-  border-color: var(--nb-line);
-}
-
-/* --- 最近实例行 --- */
-.nimbus-row {
-  border-color: var(--nb-line);
-  border-radius: var(--radius-ui) !important;
-  background: var(--nb-surface);
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease,
-    background-color 0.18s ease;
-}
-.nimbus-row:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--nb-accent) 40%, var(--nb-line)) !important;
-  background: color-mix(in srgb, var(--nb-accent) 5%, var(--nb-surface));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--nb-accent) 14%, transparent),
-    0 12px 28px -18px var(--nb-glow);
-}
-
-.nimbus-row-name {
-  font-weight: 620;
-  letter-spacing: -0.01em;
-  color: var(--nb-text);
-}
-
-.nimbus-row-icon {
-  color: var(--nb-muted);
-  background: color-mix(in srgb, var(--nb-muted) 12%, transparent);
-  transition: background 0.18s ease, color 0.18s ease;
-}
-.nimbus-row:hover .nimbus-row-icon {
-  color: var(--nb-accent);
-  background: var(--nb-tint);
-}
-
-.nimbus-dot {
-  color: color-mix(in srgb, var(--nb-muted) 50%, transparent);
-}
-
-.nimbus-meta-chip {
-  color: var(--nb-muted);
-  background: color-mix(in srgb, var(--nb-muted) 10%, transparent);
-}
-
-.nimbus-row-chevron {
-  color: var(--nb-faint);
-  background: color-mix(in srgb, var(--nb-muted) 10%, transparent);
-  transition: background 0.18s ease, color 0.18s ease;
-}
-.nimbus-row:hover .nimbus-row-chevron {
-  color: var(--nb-accent);
-  background: var(--nb-tint);
-}
-
-/* --- 实例负载条：CPU 真实占用，>85% 转红，>60% 转琥珀 --- */
-.nimbus-load {
-  height: 5px;
-  border-radius: var(--radius-ui);
-  overflow: hidden;
-  background: color-mix(in srgb, var(--nb-muted) 14%, transparent);
-}
-.nimbus-load-fill {
-  height: 100%;
-  border-radius: var(--radius-ui);
-  background: var(--nb-accent);
-  transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.nimbus-load-fill--warn {
-  background: var(--nb-amber);
-}
-.nimbus-load-fill--danger {
-  background: #dc2626;
-}
-
-/* --- 空状态图标 --- */
+.nimbus-row-icon,
+.nimbus-meta-chip,
+.nimbus-chip-idle,
+.nimbus-row-chevron,
 .nimbus-empty-icon {
-  color: var(--nb-faint);
-  background: color-mix(in srgb, var(--nb-muted) 12%, transparent);
+  color: var(--muted-foreground);
+  background: var(--muted);
 }
 
-/* --- 入场 / 动效关键帧 --- */
-@keyframes nimbusRise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes nimbusDraw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes nimbusFade {
-  to {
-    opacity: 1;
-  }
-}
-@keyframes nimbusShimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  60%,
-  100% {
-    transform: translateX(320%);
-  }
-}
-@keyframes nimbusPing {
-  0% {
-    transform: scale(0.7);
-    opacity: 0.6;
-  }
-  100% {
-    transform: scale(1.7);
-    opacity: 0;
-  }
-}
-
-/* --- 尊重减少动态 --- */
 @media (prefers-reduced-motion: reduce) {
-  .nimbus-metric {
-    animation: none;
-    opacity: 1;
-    transform: none;
-  }
-  .nimbus-card--hover:hover,
-  .nimbus-metric:hover,
-  .nimbus-row:hover {
-    transform: none;
-  }
-  .nimbus-spark-line {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-  .nimbus-spark-area,
-  .nimbus-spark-dot {
-    animation: none;
-    opacity: 1;
-  }
-  .nimbus-bar-fill,
-  .nimbus-load-fill {
-    transition: none;
-  }
-  .nimbus-bar-fill--vip::after,
-  .nimbus-live-dot::after {
-    animation: none;
-  }
+  .nimbus-bar-fill, .nimbus-load-fill, .nimbus-row { transition: none; }
 }
 </style>

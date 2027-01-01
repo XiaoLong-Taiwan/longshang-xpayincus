@@ -144,26 +144,26 @@ onActivated(() => {
 </script>
 
 <template>
-  <div class="card nimbus-section">
+  <div class="card profile-card">
     <div class="mb-5">
-      <h2 class="nimbus-section-title">{{ $t('profile.oauth.title') }}</h2>
-      <p class="nimbus-section-desc">{{ $t('profile.oauth.description') }}</p>
+      <h2 class="profile-title">{{ $t('profile.oauth.title') }}</h2>
+      <p class="profile-description">{{ $t('profile.oauth.description') }}</p>
     </div>
 
     <div class="space-y-3">
       <div 
         v-for="provider in visibleOAuthProviders"
         :key="provider"
-        class="flex items-center justify-between p-3.5 bg-themed-tertiary border border-themed rounded-xl"
+        class="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-themed-tertiary border border-themed rounded-xl"
       >
-        <div class="flex items-center gap-3">
+        <div class="flex min-w-0 items-center gap-3">
           <div 
-            class="w-10 h-10 rounded-lg bg-themed-secondary flex items-center justify-center"
+            class="shrink-0 w-10 h-10 rounded-lg bg-themed-secondary flex items-center justify-center"
             v-html="getProviderInfo(provider).icon"
           ></div>
           <div>
             <div class="text-sm text-themed font-medium">{{ getProviderInfo(provider).name }}</div>
-            <div v-if="isOAuthBound(provider)" class="text-xs text-green-500">
+            <div v-if="isOAuthBound(provider)" class="text-xs text-[var(--success)]">
               {{ $t('profile.oauth.bound') }}: {{ getOAuthBinding(provider)?.username || getOAuthBinding(provider)?.email || '' }}
             </div>
             <div v-else class="text-xs text-themed-muted">{{ $t('profile.oauth.notBound') }}</div>
@@ -197,23 +197,3 @@ onActivated(() => {
     </div>
   </div>
 </template>
-
-<style scoped>
-.nimbus-section {
-  border-radius: var(--radius-ui);
-  padding: 1.5rem;
-}
-
-.nimbus-section-title {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--kawaii-text);
-}
-
-.nimbus-section-desc {
-  margin-top: 0.15rem;
-  font-size: 0.75rem;
-  color: var(--kawaii-muted);
-}
-</style>

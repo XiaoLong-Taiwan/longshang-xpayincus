@@ -16,6 +16,7 @@
  */
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { Bell, CircleUser, History, KeyRound, Link2, Send, Settings2, ShieldCheck, Terminal } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { profilePath } from '@/utils/app-paths'
 import { useAuthStore } from '@/stores/auth'
@@ -37,14 +38,14 @@ const route = useRoute()
 const { t } = useI18n()
 const twoFactor = ref<boolean>()
 const sections = computed(() => [
-  { id: 'account', label: t('profile.account.title') },
-  { id: 'password', label: t('profile.password.title') },
-  { id: 'security', label: t('profile.twoFactorAuth.title') },
-  { id: 'oauth', label: t('profile.oauth.title') },
-  { id: 'telegram', label: t('profile.telegramBinding.title') },
-  ...(!authStore.isAdmin ? [{ id: 'ssh', label: t('profile.sshKeys.title') }] : []),
-  { id: 'notifications', label: t('profile.notifications.title') },
-  { id: 'history', label: t('profile.loginHistory.title') }
+  { id: 'account', icon: CircleUser, label: t('profile.account.title') },
+  { id: 'password', icon: KeyRound, label: t('profile.password.title') },
+  { id: 'security', icon: ShieldCheck, label: t('profile.twoFactorAuth.title') },
+  { id: 'oauth', icon: Link2, label: t('profile.oauth.title') },
+  { id: 'telegram', icon: Send, label: t('profile.telegramBinding.title') },
+  ...(!authStore.isAdmin ? [{ id: 'ssh', icon: Terminal, label: t('profile.sshKeys.title') }] : []),
+  { id: 'notifications', icon: Bell, label: t('profile.notifications.title') },
+  { id: 'history', icon: History, label: t('profile.loginHistory.title') }
 ])
 async function focusSection() {
   if (route.path !== profilePath()) return
@@ -63,25 +64,32 @@ useReveal(revealRoot)
 </script>
 
 <template>
-  <div ref="revealRoot" class="kawaii-page nimbus-settings animate-fade-in">
-    <div data-reveal class="nimbus-settings-head">
-      <h1 class="nimbus-settings-title">{{ $t('nav.settings') }}</h1>
-    </div>
+  <div ref="revealRoot" class="kawaii-page profile-settings mx-auto w-full min-w-0 max-w-6xl">
+    <h1 data-reveal class="mb-5 flex items-center gap-3 text-xl font-semibold tracking-tight sm:mb-6 sm:text-2xl">
+      <span class="profile-icon"><Settings2 :size="18" aria-hidden="true" /></span>
+      {{ $t('nav.settings') }}
+    </h1>
 
-    <div class="grid min-w-0 gap-5 xl:grid-cols-[13rem_minmax(0,1fr)]">
-      <nav class="flex h-fit flex-wrap gap-2 xl:sticky xl:top-5 xl:flex-col" :aria-label="t('serviceUX.sectionIndex')">
-        <RouterLink v-for="section in sections" :key="section.id" :to="{ path: profilePath(), hash: '#' + section.id }"
+    <div class="grid min-w-0 grid-cols-1 items-start gap-5 sm:gap-6 xl:grid-cols-[15rem_minmax(0,1fr)]">
+      <nav class="profile-index card grid grid-cols-2 gap-1 p-2 sm:grid-cols-3 xl:sticky xl:top-5 xl:grid-cols-1" :aria-label="t('serviceUX.sectionIndex')">
+        <RouterLink
+          v-for="section in sections"
+          :key="section.id"
+          :to="{ path: profilePath(), hash: '#' + section.id }"
           :aria-current="route.hash === '#' + section.id ? 'location' : undefined"
-          class="rounded-lg border border-themed px-3 py-2 text-sm hover:bg-themed-secondary"
-          :class="{ 'font-semibold bg-themed-secondary': route.hash === '#' + section.id }"
-          @click="route.hash === '#' + section.id && focusSection()">
-          {{ section.label }}
-          <span v-if="section.id === 'security' && twoFactor === false" class="text-amber-700 dark:text-amber-400"> · {{ t('serviceUX.incomplete') }}</span>
+          class="profile-link"
+          @click="route.hash === '#' + section.id && focusSection()"
+        >
+          <component :is="section.icon" :size="16" class="shrink-0" aria-hidden="true" />
+          <span>
+            {{ section.label }}
+            <span v-if="section.id === 'security' && twoFactor === false" class="text-xs text-[var(--warning)]"> · {{ t('serviceUX.incomplete') }}</span>
+          </span>
         </RouterLink>
       </nav>
-      <div class="nimbus-settings-stack min-w-0">
-        <section id="account" tabindex="-1"><AccountSection data-reveal /></section>
-        <section id="password" tabindex="-1"><PasswordSection data-reveal /></section>
+      <div class="profile-sections flex min-w-0 flex-col gap-5 sm:gap-6">
+        <section id="account" data-reveal tabindex="-1"><AccountSection /></section>
+        <section id="password" data-reveal tabindex="-1"><PasswordSection /></section>
         <section id="security" tabindex="-1"><TwoFactorSection @status="twoFactor = $event" /></section>
         <section id="oauth" tabindex="-1"><OAuthSection /></section>
         <section id="telegram" tabindex="-1"><TelegramBindingSection /></section>
@@ -94,32 +102,85 @@ useReveal(revealRoot)
 </template>
 
 <style scoped>
-.nimbus-settings {
-  max-width: 67rem;
-  margin: 0 auto;
+.profile-settings {
+  overflow-wrap: anywhere;
 }
 
-.nimbus-settings-head {
-  padding-bottom: 1.25rem;
-  margin-bottom: 1.5rem;
-  border-bottom: 1px solid var(--kawaii-line);
+.profile-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
 }
 
-.nimbus-settings-title {
-  font-size: 1.35rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  color: var(--kawaii-text);
-  line-height: 1.2;
+@media (min-width: 1280px) {
+  .profile-index {
+    max-height: calc(100svh - var(--app-header-height) - 2.5rem);
+    overflow-y: auto;
+  }
 }
 
-.nimbus-settings-stack > section {
-  scroll-margin-top: 5rem;
-}
-
-.nimbus-settings-stack {
+.profile-link {
   display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 2rem;
+  border-radius: var(--radius);
+  padding: 0.375rem 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.profile-link:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.profile-link[aria-current] {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.profile-sections > section {
+  min-width: 0;
+  scroll-margin-top: 1.25rem;
+  border-radius: var(--radius);
+}
+
+.profile-sections :deep(.profile-card) {
+  padding: 1.5rem;
+}
+
+.profile-sections :deep(.profile-title) {
+  color: var(--foreground);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.profile-sections :deep(.profile-description) {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 639px) {
+  .profile-sections :deep(.profile-card) {
+    padding: 1rem;
+  }
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .profile-link {
+    min-height: 2.75rem;
+  }
 }
 </style>

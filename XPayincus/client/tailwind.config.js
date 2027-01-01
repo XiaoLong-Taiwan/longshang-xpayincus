@@ -1,33 +1,21 @@
-// 纯黑白墨阶：用于把所有装饰性冷色/粉紫色系收敛为中性灰（仅保留 绿/琥珀/红 作状态色）
-const neutralRamp = {
-  50: '#fafafa',
-  100: '#f2f2f4',
-  200: '#e6e6e9',
-  300: '#d7d7dc',
-  400: '#a3a3a8',
-  500: '#737378',
-  600: '#52525a',
-  700: '#3a3a40',
-  800: '#262629',
-  900: '#151518',
-  950: '#0a0a0a'
+// The numeric palette supports existing opacity utilities. Semantic actions
+// use the active theme, including the legacy accent-* utility names.
+const brandRamp = {
+  DEFAULT: 'var(--primary)',
+  50: '#eff5ff',
+  100: '#dbe8ff',
+  200: '#bfd5fa',
+  300: '#93b4f5',
+  400: '#719df0',
+  500: '#2563eb',
+  600: '#1d48c0',
+  700: '#1c3fa4',
+  800: '#1b3883',
+  900: '#172e69',
+  950: '#101f46'
 }
 
-// Nimbus 信号色阶（Linear 靛紫）：给散落的 bg-primary-*/text-primary-*/ring-primary-* 等
-// accent 死类恢复为可见的靛紫主色（与 --kawaii-primary=#5e6ad2 一致，500=#5e6ad2、600=#4f5bc9）。
-const indigoRamp = {
-  50: '#f0f1fb',
-  100: '#e2e4f7',
-  200: '#c9ccf0',
-  300: '#a9ade6',
-  400: '#868cdc',
-  500: '#5e6ad2',
-  600: '#4f5bc9',
-  700: '#4149a8',
-  800: '#373d85',
-  900: '#31376b',
-  950: '#1f2140'
-}
+const actionColor = 'color-mix(in srgb, var(--primary) calc(<alpha-value> * 100%), transparent)'
 
 // rose 在代码里被广泛用作「危险/严重/亏损」的红色语义（非装饰），
 // 因此保留为真红（与 error=#dc2626 对齐），避免被灰化后危险态静默失色。
@@ -136,52 +124,23 @@ export default {
           800: '#0c6448',
           900: '#0d523c'
         },
-        // 强调色别名 - 墨色（主题感知，浅色黑 / 深色白）
-        // primary/secondary 别名用于救活散落的 accent-primary/accent-secondary 死类
         accent: {
-          DEFAULT: 'var(--accent)',
-          hover: 'var(--accent)',
-          light: 'var(--accent)',
-          primary: 'var(--accent)',
-          secondary: 'var(--accent)'
+          DEFAULT: actionColor,
+          hover: 'var(--primary-hover)',
+          light: actionColor,
+          primary: actionColor,
+          secondary: actionColor
         },
-        // primary 色阶 - 代码里散落 bg-primary-*/text-primary-*/ring-primary-* 作强调用；
-        // Nimbus 下恢复为靛蓝信号色阶（选中态/复选框/强调可见且成品牌）
-        primary: indigoRamp,
-        // 状态色。保留 Tailwind 自带 blue/sky/teal 等语义色，
-        // 避免处理中、信息、选中和图表状态被全局灰化后失去区分。
-        success: '#16a34a',
-        warning: '#d97706',
-        error: '#dc2626',
+        primary: brandRamp,
+        success: 'var(--success)',
+        warning: 'var(--warning)',
+        error: 'var(--destructive)',
         // rose 保留真红：代码里当「危险/严重/亏损」语义用（详见 dangerRamp 注释）
         rose: dangerRamp
       },
       fontFamily: {
-        // Nimbus：Inter(自托管 variable) 为 UI 主字，系统栈 + 中文回退
-        sans: [
-          '"Inter Variable"',
-          'Inter',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"SF Pro Text"',
-          '"Helvetica Neue"',
-          '"PingFang SC"',
-          '"Noto Sans SC"',
-          '"Microsoft YaHei"',
-          'sans-serif'
-        ],
-        display: [
-          '"Inter Variable"',
-          'Inter',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"SF Pro Display"',
-          '"Helvetica Neue"',
-          '"PingFang SC"',
-          '"Noto Sans SC"',
-          'sans-serif'
-        ],
-        // Nimbus：JetBrains Mono(自托管 variable) 做数据/ID/哈希/终端的等宽声部
+        sans: ['var(--font-body)'],
+        display: ['var(--font-body)'],
         mono: [
           '"JetBrains Mono Variable"',
           '"JetBrains Mono"',
@@ -202,11 +161,10 @@ export default {
         lg: uiRadius,
         xl: uiRadius,
         '2xl': uiRadius,
-        '3xl': uiRadius,
-        full: uiRadius
+        '3xl': uiRadius
       },
       boxShadow: {
-        'sm': '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+        'sm': 'var(--surface-shadow)',
         'DEFAULT': '0 1px 3px 0 rgb(0 0 0 / 0.10), 0 1px 2px -1px rgb(0 0 0 / 0.10)',
         'border': '0 0 0 1px rgb(0 0 0 / 0.06)',
         // 发光阴影已统一收敛为细微中性阴影（保留别名以兼容既有 class）

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import PasswordField from './PasswordField.vue'
 import api from '@/api'
 
 const { t } = useI18n()
@@ -162,15 +163,15 @@ onMounted(loadStatus)
 </script>
 
 <template>
-  <div class="card nimbus-section">
-    <h2 class="nimbus-section-title mb-5">{{ $t('profile.twoFactorAuth.title') }}</h2>
+  <div class="card profile-card">
+    <h2 class="profile-title mb-5">{{ $t('profile.twoFactorAuth.title') }}</h2>
 
     <!-- Status display -->
     <div v-if="!setupMode && !disableMode && !regenerateMode" class="space-y-4">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span class="text-sm text-themed-primary">{{ $t('profile.twoFactorAuth.status') }}：</span>
-          <span :class="enabled ? 'text-green-400' : 'text-yellow-400'" class="text-sm font-medium">
+          <span :class="enabled ? 'text-[var(--success)]' : 'text-[var(--warning)]'" class="text-sm font-medium">
             {{ enabled ? $t('profile.twoFactorAuth.enabled') : $t('profile.twoFactorAuth.notEnabled') }}
           </span>
         </div>
@@ -196,24 +197,24 @@ onMounted(loadStatus)
 
       <!-- Recovery codes status -->
       <div v-if="enabled && recoveryCodesStatus" class="mt-4 p-3 bg-themed-tertiary rounded">
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
           <span class="text-sm text-themed-primary">{{ $t('profile.twoFactorAuth.recoveryCodesStatus') }}</span>
           <button
-            class="text-xs text-primary-500 hover:text-primary-400 transition-colors"
+            class="text-sm font-medium text-[var(--primary)] underline-offset-4 hover:underline"
             @click="regenerateMode = true"
           >
             {{ $t('profile.twoFactorAuth.regenerate') }}
           </button>
         </div>
-        <div class="flex items-center space-x-4 text-xs">
+        <div class="flex flex-wrap items-center gap-3 text-xs">
           <span class="text-themed-muted tabular-nums">
             {{ $t('profile.twoFactorAuth.remaining') }}: <span class="text-themed-primary font-medium">{{ recoveryCodesStatus.remaining }}</span> / {{ recoveryCodesStatus.total }}
           </span>
-          <span v-if="recoveryCodesStatus.used > 0" class="text-yellow-500 tabular-nums">
+          <span v-if="recoveryCodesStatus.used > 0" class="text-[var(--warning)] tabular-nums">
             {{ $t('profile.twoFactorAuth.used') }}: {{ recoveryCodesStatus.used }}
           </span>
         </div>
-        <p v-if="recoveryCodesStatus.remaining <= 2" class="text-xs text-red-400 mt-2">
+        <p v-if="recoveryCodesStatus.remaining <= 2" class="text-xs text-[var(--destructive)] mt-2">
           {{ $t('profile.twoFactorAuth.lowCodesWarning') }}
         </p>
       </div>
@@ -227,15 +228,15 @@ onMounted(loadStatus)
         <p class="text-xs text-themed-muted text-center">
           {{ $t('profile.twoFactorAuth.scanQrCode') }}
         </p>
-        <img v-if="qrCode" :src="qrCode" alt="2FA QR Code" class="w-48 h-48 bg-white p-2 rounded" />
+        <img v-if="qrCode" :src="qrCode" alt="2FA QR Code" class="h-auto w-48 max-w-full bg-white p-2 rounded-md" />
         <div class="text-xs text-themed-muted">
           {{ $t('profile.twoFactorAuth.manualEntry') }}：<code class="bg-themed-tertiary px-2 py-1 rounded text-themed-primary">{{ secret }}</code>
         </div>
       </div>
 
       <div v-if="recoveryCodes.length" class="mt-4 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded">
-        <p class="text-xs text-yellow-400 mb-2">{{ $t('profile.twoFactorAuth.saveRecoveryCodes') }}：</p>
-        <div class="grid grid-cols-2 gap-1">
+        <p class="text-xs text-[var(--warning)] mb-2">{{ $t('profile.twoFactorAuth.saveRecoveryCodes') }}：</p>
+        <div class="grid grid-cols-1 gap-1 sm:grid-cols-2">
           <code v-for="code in recoveryCodes" :key="code" class="text-xs text-themed-primary bg-themed-tertiary px-2 py-1 rounded">
             {{ code }}
           </code>
@@ -243,7 +244,7 @@ onMounted(loadStatus)
       </div>
 
       <div class="mt-4">
-        <label for="profile-enable-code" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.enterCode') }}</label>
+        <label for="profile-enable-code" class="mb-2 block text-sm font-medium">{{ $t('profile.twoFactorAuth.enterCode') }}</label>
         <input 
           id="profile-enable-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="verifyCode"
           type="text"
@@ -253,7 +254,7 @@ onMounted(loadStatus)
         />
       </div>
 
-      <div class="flex space-x-3">
+      <div class="flex flex-wrap gap-3">
         <button :disabled="loading" class="btn-primary" @click="confirmEnable">
           {{ loading ? $t('profile.twoFactorAuth.verifying') : $t('profile.twoFactorAuth.confirmEnable') }}
         </button>
@@ -267,16 +268,14 @@ onMounted(loadStatus)
       <p class="text-xs text-themed-muted">{{ $t('profile.twoFactorAuth.disableDesc') }}</p>
       
       <div>
-        <label for="profile-disable-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.password') }}</label>
-        <input 
+        <label for="profile-disable-password" class="mb-2 block text-sm font-medium">{{ $t('profile.twoFactorAuth.password') }}</label>
+        <PasswordField
           id="profile-disable-password" autocomplete="current-password" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="disablePassword"
-          type="password"
-          class="input"
           :placeholder="$t('profile.twoFactorAuth.passwordPlaceholder')"
         />
       </div>
       <div>
-        <label for="profile-disable-code" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.verificationCode') }}</label>
+        <label for="profile-disable-code" class="mb-2 block text-sm font-medium">{{ $t('profile.twoFactorAuth.verificationCode') }}</label>
         <input 
           id="profile-disable-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="disableCode"
           type="text"
@@ -286,7 +285,7 @@ onMounted(loadStatus)
         />
       </div>
 
-      <div class="flex space-x-3">
+      <div class="flex flex-wrap gap-3">
         <button :disabled="loading" class="btn-danger" @click="confirmDisable">
           {{ loading ? $t('profile.twoFactorAuth.processing') : $t('profile.twoFactorAuth.confirmDisable') }}
         </button>
@@ -301,8 +300,8 @@ onMounted(loadStatus)
       
       <!-- Show new codes if generated -->
       <div v-if="newRecoveryCodes.length" class="p-3 bg-green-500/10 border border-green-500/30 rounded">
-        <p class="text-xs text-green-400 mb-2">✓ {{ $t('profile.twoFactorAuth.newCodesGenerated') }}：</p>
-        <div class="grid grid-cols-2 gap-1">
+        <p class="text-xs text-[var(--success)] mb-2">✓ {{ $t('profile.twoFactorAuth.newCodesGenerated') }}：</p>
+        <div class="grid grid-cols-1 gap-1 sm:grid-cols-2">
           <code v-for="code in newRecoveryCodes" :key="code" class="text-xs text-themed-primary bg-themed-tertiary px-2 py-1 rounded">
             {{ code }}
           </code>
@@ -313,16 +312,14 @@ onMounted(loadStatus)
       <!-- Input form -->
       <template v-else>
         <div>
-          <label for="profile-recovery-password" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.password') }}</label>
-          <input 
+          <label for="profile-recovery-password" class="mb-2 block text-sm font-medium">{{ $t('profile.twoFactorAuth.password') }}</label>
+          <PasswordField
             id="profile-recovery-password" autocomplete="current-password" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="regeneratePassword"
-            type="password"
-            class="input"
             :placeholder="$t('profile.twoFactorAuth.passwordPlaceholder')"
           />
         </div>
         <div>
-          <label for="profile-recovery-code" class="block text-xs text-themed-muted mb-1.5">{{ $t('profile.twoFactorAuth.verificationCode') }}</label>
+          <label for="profile-recovery-code" class="mb-2 block text-sm font-medium">{{ $t('profile.twoFactorAuth.verificationCode') }}</label>
           <input 
             id="profile-recovery-code" inputmode="numeric" autocomplete="one-time-code" :aria-describedby="error ? 'profile-2fa-error' : undefined" v-model="regenerateCode"
             type="text"
@@ -332,7 +329,7 @@ onMounted(loadStatus)
           />
         </div>
 
-        <div class="flex space-x-3">
+        <div class="flex flex-wrap gap-3">
           <button :disabled="loading" class="btn-primary" @click="confirmRegenerate">
             {{ loading ? $t('profile.twoFactorAuth.generating') : $t('profile.twoFactorAuth.confirmGenerate') }}
           </button>
@@ -342,21 +339,7 @@ onMounted(loadStatus)
     </div>
 
     <!-- Messages -->
-    <div v-if="error" id="profile-2fa-error" role="alert" class="mt-3 text-sm text-red-400">{{ error }}</div>
-    <div v-if="success" class="mt-3 text-sm text-green-400">{{ success }}</div>
+    <div v-if="error" id="profile-2fa-error" role="alert" class="mt-3 text-sm text-[var(--destructive)]">{{ error }}</div>
+    <div v-if="success" role="status" class="mt-3 text-sm text-[var(--success)]">{{ success }}</div>
   </div>
 </template>
-
-<style scoped>
-.nimbus-section {
-  border-radius: var(--radius-ui);
-  padding: 1.5rem;
-}
-
-.nimbus-section-title {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--kawaii-text);
-}
-</style>

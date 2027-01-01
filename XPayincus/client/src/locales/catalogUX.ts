@@ -1,7 +1,10 @@
 export const zhTW = {
   termsLang: '簡體中文',
-  title: '選一台適合你的雲端主機',
-  intro: '先比規格、地區和費用，再決定是否登入。',
+  title: '選一台適合你的',
+  titleAccent: '雲端主機',
+  intro: '比較 LXC 容器和 KVM 虛擬機的地區、規格與月費，登入前就能查看庫存。',
+  scrollDown: '向下瀏覽',
+  skipContent: '跳至主要內容',
   viewStock: '查看有貨方案',
   console: '回控制台',
   available: '有貨套餐 {count} 款',
@@ -75,8 +78,11 @@ export const zhTW = {
 
 export const zhCN: typeof zhTW = {
   termsLang: '简体中文',
-  title: '选一台适合你的云主机',
-  intro: '先比配置、地区和费用，再决定是否登录。',
+  title: '选一台适合你的',
+  titleAccent: '云主机',
+  intro: '比较 LXC 容器和 KVM 虚拟机的地区、配置与月费，登录前就能查看库存。',
+  scrollDown: '向下浏览',
+  skipContent: '跳至主要内容',
   viewStock: '查看有货方案',
   console: '回控制台',
   available: '有货套餐 {count} 款',
@@ -150,8 +156,11 @@ export const zhCN: typeof zhTW = {
 
 export const en: typeof zhTW = {
   termsLang: 'Simplified Chinese',
-  title: 'Find your cloud server',
-  intro: 'Explore regions, specs and pricing before you sign in.',
+  title: 'Find your',
+  titleAccent: 'cloud server',
+  intro: 'Compare LXC containers and KVM virtual machines by region, specs and monthly cost. Check availability before you sign in.',
+  scrollDown: 'Scroll down',
+  skipContent: 'Skip to content',
   viewStock: 'View available plans',
   console: 'Back to dashboard',
   available: 'Available packages ({count})',

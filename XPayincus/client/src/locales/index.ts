@@ -33,9 +33,12 @@ function detectBrowserLocale(): Locale {
 
 // 取得儲存的語言或檢測瀏覽器語言
 function getInitialLocale(): Locale {
-    const saved = localStorage.getItem('locale') as Locale | null
-    if (saved && supportedLocales.some(l => l.code === saved)) {
-        return saved
+    try {
+        const saved = localStorage.getItem('locale')
+        const supported = supportedLocales.find(l => l.code === saved)
+        if (supported) return supported.code
+    } catch {
+        // Private browsing can restrict access to local storage.
     }
     return detectBrowserLocale()
 }
@@ -56,17 +59,19 @@ const i18n = createI18n({
 
 // 切換語言並儲存
 export function setLocale(newLocale: Locale): void {
-     
-    ; (i18n.global.locale as any).value = newLocale
-    localStorage.setItem('locale', newLocale)
+    i18n.global.locale.value = newLocale
+    try {
+        localStorage.setItem('locale', newLocale)
+    } catch {
+        // Retain the selected language for this tab.
+    }
     // 設定 HTML lang 屬性
     document.documentElement.lang = newLocale
 }
 
 // 取得目前語言
 export function getLocale(): Locale {
-     
-    return (i18n.global.locale as any).value as Locale
+    return i18n.global.locale.value
 }
 
 // 取得目前語言的簡寫

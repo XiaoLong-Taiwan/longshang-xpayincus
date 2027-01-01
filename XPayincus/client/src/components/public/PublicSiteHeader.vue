@@ -1,24 +1,27 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import { useThemeStore } from '@/stores/theme'
+import { useEventListener, useMediaQuery } from '@vueuse/core'
+import { Menu, X } from 'lucide-vue-next'
+import ThemeSelector from '@/components/ThemeSelector.vue'
+import LanguageSelector from '@/components/LanguageSelector.vue'
 import { useBrand } from '@/composables/useBrand'
-import { supportedLocales, setLocale, type Locale } from '@/locales'
 import { dashboardPath, helpPath, loginPath, marketPath, registerPath } from '@/utils/app-paths'
 
 const route = useRoute()
 const router = useRouter()
-const { locale, t } = useI18n()
+const { t } = useI18n()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
-const themeStore = useThemeStore()
 const brand = useBrand()
 
-const langMenuOpen = ref(false)
-const langMenuRef = ref<HTMLElement | null>(null)
+const drawer = ref<HTMLDialogElement>()
+const mobileOpen = ref(false)
+const desktop = useMediaQuery('(min-width: 1024px)')
+const logo = ref<HTMLImageElement>()
 
 const navigation = computed(() => [
   { label: t('publicSite.nav.home'), compactLabel: t('publicSite.nav.overview'), to: '/' },
@@ -65,15 +68,22 @@ const primaryActionCompactLabel = computed(() => {
 
 const scrolled = ref(false)
 
-function onScroll(): void {
-  scrolled.value = window.scrollY > 4
+function onScroll() {
+  scrolled.value = window.scrollY > 20
 }
 
-function handleClickOutside(event: MouseEvent): void {
-  if (langMenuRef.value && !langMenuRef.value.contains(event.target as Node)) {
-    langMenuOpen.value = false
-  }
+function openNavigation() {
+  drawer.value?.showModal()
+  mobileOpen.value = true
 }
+
+watch(desktop, isDesktop => {
+  if (isDesktop && drawer.value?.open) {
+    drawer.value.close()
+    logo.value?.closest('a')?.focus({ preventScroll: true })
+  }
+})
+watch(() => route.path, () => drawer.value?.close())
 
 function isActive(path: string): boolean {
   if (path === '/') {
@@ -81,37 +91,6 @@ function isActive(path: string): boolean {
   }
 
   return route.path.startsWith(path)
-}
-
-function toggleLangMenu(): void {
-  langMenuOpen.value = !langMenuOpen.value
-}
-
-function changeLocale(nextLocale: Locale): void {
-  setLocale(nextLocale)
-  langMenuOpen.value = false
-}
-
-function getThemeTooltip(): string {
-  switch (themeStore.mode) {
-    case 'dark':
-      return t('theme.dark')
-    case 'light':
-      return t('theme.light')
-    default:
-      return t('theme.system')
-  }
-}
-
-function currentLocaleShort(): string {
-  switch (locale.value) {
-    case 'zh-CN':
-      return '简'
-    case 'zh-TW':
-      return '繁'
-    default:
-      return 'EN'
-  }
 }
 
 function handlePrimaryAction(): void {
@@ -133,135 +112,144 @@ function handlePrimaryAction(): void {
   void router.push(loginPath())
 }
 
+useEventListener('scroll', onScroll, { passive: true })
 onMounted(() => {
   void configStore.loadPublicConfig()
-  document.addEventListener('click', handleClickOutside)
-  window.addEventListener('scroll', onScroll, { passive: true })
   onScroll()
-})
-
-onUnmounted(() => {
-  document.removeEventListener('click', handleClickOutside)
-  window.removeEventListener('scroll', onScroll)
 })
 </script>
 
 <template>
-  <header
-    class="kawaii-public-header sticky top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter] duration-200"
-    :class="scrolled ? 'is-scrolled' : ''"
-  >
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <div class="flex h-16 items-center justify-between gap-3 sm:gap-4">
-        <div class="flex min-w-0 items-center gap-3 sm:gap-6">
-          <RouterLink to="/" class="flex min-w-0 items-center gap-2 sm:gap-3">
-            <div
-              class="kawaii-brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            >
-              <img :src="brand.brandLogoUrl" :alt="brand.brandName" class="h-6 w-6 rounded-xl object-contain" />
-            </div>
-            <div class="min-w-0">
-              <div class="truncate text-sm font-semibold tracking-normal text-themed">
-                {{ brand.brandName }}
-              </div>
-              <div class="hidden truncate text-xs text-themed-muted sm:block">
-                {{ brand.brandSubtitle }}
-              </div>
-            </div>
-          </RouterLink>
+  <header class="public-frame pointer-events-none fixed inset-x-0 top-0 z-50 lg:pt-3">
+    <div class="site-bar pointer-events-auto flex min-h-16 items-center gap-2 px-3 sm:px-4" :class="scrolled ? 'scrolled' : undefined">
+      <RouterLink to="/" class="mr-auto flex min-w-0 items-center gap-2.5" :aria-label="brand.brandName" :title="brand.brandName">
+        <img ref="logo" :src="brand.brandLogoUrl" alt="" class="h-7 w-7 shrink-0 rounded-md object-contain" />
+        <span class="truncate text-sm font-semibold tracking-tight lg:text-lg">{{ brand.brandName }}</span>
+      </RouterLink>
 
-          <nav class="hidden items-center gap-1 md:flex">
-            <RouterLink
-              v-for="item in navigation"
-              :key="item.to"
-              :to="item.to"
-              class="kawaii-public-nav-link rounded-full px-4 py-2 text-sm font-medium tracking-normal transition-colors duration-150"
-              :class="isActive(item.to) ? 'is-active' : ''"
-            >
-              {{ item.label }}
-            </RouterLink>
-          </nav>
-        </div>
-
-        <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button
-            class="kawaii-header-icon group relative rounded-full p-2.5 transition-colors duration-150"
-            :title="getThemeTooltip()"
-            :aria-label="t('nav.toggleTheme')"
-            @click="themeStore.toggleTheme"
-          >
-            <svg v-if="themeStore.mode === 'dark'" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-            </svg>
-            <svg v-else-if="themeStore.mode === 'light'" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-            </svg>
-            <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-            </svg>
-          </button>
-
-          <div ref="langMenuRef" class="relative">
-            <button
-              class="kawaii-header-icon rounded-full px-3 py-2 text-xs font-semibold transition-colors duration-150 sm:px-3.5"
-              :aria-label="t('nav.toggleLanguage')"
-              @click.stop="toggleLangMenu"
-            >
-              {{ currentLocaleShort() }}
-            </button>
-
-            <Transition
-              enter-active-class="transition ease-out duration-100"
-              enter-from-class="transform opacity-0 scale-95"
-              enter-to-class="transform opacity-100 scale-100"
-              leave-active-class="transition ease-in duration-75"
-              leave-from-class="transform opacity-100 scale-100"
-              leave-to-class="transform opacity-0 scale-95"
-            >
-              <div
-                v-if="langMenuOpen"
-                class="kawaii-menu-panel absolute right-0 mt-2 w-36 overflow-hidden rounded border p-1 shadow-xl"
-              >
-                <button
-                  v-for="lang in supportedLocales"
-                  :key="lang.code"
-                  class="kawaii-menu-item flex w-full items-center justify-between rounded px-3 py-2 text-sm transition-[background-color,color]"
-                  :class="locale === lang.code ? 'is-active' : ''"
-                  @click="changeLocale(lang.code)"
-                >
-                  <span>{{ lang.name }}</span>
-                  <svg v-if="locale === lang.code" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                  </svg>
-                </button>
-              </div>
-            </Transition>
-          </div>
-
-          <button
-            class="kawaii-header-cta inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-medium tracking-[0.01em] transition-[background-color,box-shadow] duration-150 sm:gap-2 sm:px-5"
-            @click="handlePrimaryAction"
-          >
-            <span class="sm:hidden">{{ primaryActionCompactLabel }}</span>
-            <span class="hidden sm:inline">{{ primaryActionLabel }}</span>
-            <svg class="hidden h-4 w-4 sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13.5 4.5l6 6m0 0l-6 6m6-6h-15" />
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <nav class="flex items-center gap-2 overflow-x-auto pb-3 md:hidden">
+      <nav v-if="desktop" class="flex shrink-0 items-center gap-1" :aria-label="t('publicSite.footer.explore')">
         <RouterLink
-          v-for="item in navigation"
-          :key="item.to"
-          :to="item.to"
-          class="kawaii-public-nav-link inline-flex min-w-0 items-center rounded-full px-3.5 py-2 text-xs font-semibold transition-colors duration-150"
-          :class="isActive(item.to) ? 'is-active' : ''"
+          v-for="item in navigation" :key="item.to" :to="item.to" class="nav-link"
+          :aria-current="isActive(item.to) ? 'page' : undefined"
+        >
+          {{ item.label }}
+        </RouterLink>
+      </nav>
+      <div class="flex shrink-0 items-center gap-1">
+        <LanguageSelector v-if="desktop" />
+        <ThemeSelector />
+      </div>
+      <span v-if="desktop" class="h-4 w-px bg-[var(--border)]" aria-hidden="true"></span>
+      <button
+        v-if="desktop || authStore.isAuthenticated"
+        type="button" class="account-button" @click="handlePrimaryAction"
+      >
+        {{ desktop ? primaryActionLabel : primaryActionCompactLabel }}
+      </button>
+      <button
+        v-if="!desktop"
+        type="button" class="menu-button" aria-controls="public-navigation" aria-haspopup="dialog"
+        :aria-expanded="mobileOpen" :aria-label="t('nav.openMenu')" @click="openNavigation"
+      >
+        <Menu :size="20" aria-hidden="true" />
+      </button>
+    </div>
+  </header>
+
+  <dialog
+    id="public-navigation" ref="drawer" class="public-drawer" aria-labelledby="public-navigation-title"
+    @click.self="drawer?.close()" @close="mobileOpen = false"
+  >
+    <div class="flex min-h-full flex-col">
+      <div class="flex items-center justify-between gap-3 border-b border-themed p-4">
+        <h2 id="public-navigation-title" class="min-w-0 font-semibold">{{ brand.brandName }}</h2>
+        <button type="button" class="menu-button" autofocus :aria-label="t('common.close')" @click="drawer?.close()">
+          <X :size="20" aria-hidden="true" />
+        </button>
+      </div>
+      <nav class="flex flex-1 flex-col gap-2 p-4" :aria-label="t('publicSite.footer.explore')">
+        <RouterLink
+          v-for="item in navigation" :key="item.to" :to="item.to" class="nav-link"
+          :aria-current="isActive(item.to) ? 'page' : undefined" @click="drawer?.close()"
         >
           {{ item.compactLabel }}
         </RouterLink>
       </nav>
+      <div class="drawer-actions border-t border-themed p-4">
+        <div v-if="mobileOpen" class="mb-3 flex gap-2">
+          <LanguageSelector align="start" />
+          <ThemeSelector align="start" />
+        </div>
+        <button type="button" class="account-button w-full" @click="drawer?.close(); handlePrimaryAction()">
+          {{ primaryActionLabel }}
+        </button>
+      </div>
     </div>
-  </header>
+  </dialog>
 </template>
+
+<style scoped>
+.site-bar {
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+  background-color: var(--card);
+  box-shadow: var(--surface-shadow);
+  transition: background-color .2s, box-shadow .2s;
+}
+.site-bar.scrolled { box-shadow: 0 4px 8px rgb(0 0 0 / .1); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .site-bar {
+    background-color: color-mix(in srgb, var(--card) 45%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(125%);
+    backdrop-filter: blur(12px) saturate(125%);
+  }
+  .site-bar.scrolled { background-color: color-mix(in srgb, var(--card) 80%, transparent); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .site-bar, .site-bar.scrolled { background-color: var(--card); }
+}
+.nav-link, .account-button, .menu-button {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 2.5rem;
+  border-radius: var(--radius);
+  font-weight: 500;
+  transition: background-color .15s, color .15s;
+}
+.nav-link { color: var(--muted-foreground); padding: .375rem .75rem; }
+.nav-link[aria-current=page], .nav-link:hover, .menu-button:hover { color: var(--foreground); background: var(--accent); }
+.account-button {
+  justify-content: center;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  padding: .375rem 1rem;
+}
+.account-button:hover { background: color-mix(in srgb, var(--primary) 85%, var(--card)); }
+.menu-button { min-height: 2.75rem; width: 2.75rem; justify-content: center; }
+.public-drawer {
+  margin: 0 0 0 auto;
+  width: min(24rem, 100vw);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius) 0 0 var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.public-drawer::backdrop { background: rgb(0 0 0 / .45); }
+:global(html:has(.public-drawer[open])) { overflow: hidden; }
+.public-drawer .nav-link { min-height: 3rem; padding-inline: 1rem; }
+.drawer-actions { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) {
+  .site-bar { border-width: 1px; border-radius: var(--radius); }
+}
+@media (max-width: 1023px) {
+  .nav-link, .account-button { font-size: .875rem; }
+  .account-button { min-height: 2.75rem; padding-inline: .75rem; }
+  :deep(.preference-trigger) { width: 2.75rem; height: 2.75rem; }
+}
+</style>

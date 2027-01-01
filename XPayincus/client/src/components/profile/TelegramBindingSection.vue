@@ -105,11 +105,11 @@ defineExpose({ loadBinding })
 </script>
 
 <template>
-  <div class="card nimbus-section">
-    <div class="flex items-start justify-between gap-4 mb-5">
+  <div class="card profile-card">
+    <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
       <div>
-        <h2 class="nimbus-section-title">{{ t('profile.telegramBinding.title') }}</h2>
-        <p class="nimbus-section-desc">
+        <h2 class="profile-title">{{ t('profile.telegramBinding.title') }}</h2>
+        <p class="profile-description">
           {{ t('profile.telegramBinding.description') }}
         </p>
       </div>
@@ -159,7 +159,7 @@ defineExpose({ loadBinding })
         </p>
       </div>
 
-      <div class="flex flex-col sm:flex-row gap-2">
+      <div class="flex flex-col sm:flex-row sm:flex-wrap gap-2">
         <button class="btn-secondary btn-sm" :disabled="generating" @click="createBindToken">
           {{ generating ? t('profile.telegramBinding.generating') : t('profile.telegramBinding.generate') }}
         </button>
@@ -189,23 +189,3 @@ defineExpose({ loadBinding })
     </div>
   </div>
 </template>
-
-<style scoped>
-.nimbus-section {
-  border-radius: var(--radius-ui);
-  padding: 1.5rem;
-}
-
-.nimbus-section-title {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--kawaii-text);
-}
-
-.nimbus-section-desc {
-  margin-top: 0.15rem;
-  font-size: 0.75rem;
-  color: var(--kawaii-muted);
-}
-</style>

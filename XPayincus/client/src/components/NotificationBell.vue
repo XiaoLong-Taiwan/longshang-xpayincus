@@ -184,8 +184,7 @@ onUnmounted(() => {
       <div
         v-if="isOpen" id="notification-panel"
         :aria-busy="loading || writing"
-        class="kawaii-menu-panel flex flex-col fixed sm:absolute left-0 right-0 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-80 sm:rounded-2xl py-2 z-50 border-y sm:border"
-        :class="themeStore.isDark ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'"
+        class="kawaii-menu-panel flex flex-col fixed sm:absolute left-0 right-0 sm:left-auto sm:right-0 top-[var(--app-header-height)] sm:top-auto sm:mt-2 sm:w-80 sm:rounded-md py-2 z-50 border-y sm:border"
       >
         <!-- 标题栏 -->
         <div class="flex items-center justify-between px-4 pb-2 border-b border-themed">
@@ -307,7 +306,7 @@ onUnmounted(() => {
 
 <style scoped>
 #notification-panel {
-  max-height: calc(100dvh - 4.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - var(--app-header-height) - .75rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: auto;
 }
 #notification-panel > :first-child, #notification-panel > :last-child { flex-shrink: 0; }

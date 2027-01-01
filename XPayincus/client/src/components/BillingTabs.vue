@@ -39,11 +39,11 @@ watch(() => props.active, () => reveal(), { flush: 'post' })
         <option v-for="tab in tabs" :key="tab.key" :value="tab.key">{{ tab.label }}</option>
       </select>
     </label>
-    <div ref="list" class="flex max-w-full gap-2 overflow-x-auto border-b border-themed" role="tablist" :aria-label="label" @keydown="navigate">
+    <div ref="list" class="flex max-w-full gap-1 overflow-x-auto rounded-md bg-themed-secondary p-1" role="tablist" :aria-label="label" @keydown="navigate">
       <button v-for="tab in tabs" :id="`${prefix}-tab-${tab.key}`" :key="tab.key" type="button" role="tab"
         :aria-controls="`${prefix}-panel-${tab.key}`" :aria-selected="active === tab.key" :tabindex="active === tab.key ? 0 : -1"
-        class="min-h-11 shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm focus-visible:outline-offset-[-3px]"
-        :class="active === tab.key ? 'border-current font-semibold text-themed' : 'border-transparent text-themed-muted hover:text-themed'"
+        class="min-h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-sm font-medium transition-colors focus-visible:outline-offset-[-3px]"
+        :class="active === tab.key ? 'bg-themed-surface text-themed shadow-sm' : 'text-themed-muted hover:bg-themed-hover hover:text-themed'"
         @click="emit('select', tab.key)">
         {{ tab.label }}
       </button>
