@@ -1,8 +1,16 @@
 # 統一發行
 
-根層工作區包含 `XPayincus` 與 `XPayincus-Agent`，RFW／ZFS 實體來源分別位於 `XPayincus-Agent/components/rfw` 與 `XPayincus-Agent/components/zfs`。版本唯一來源為根 `VERSION`，本次發行目標為 `v1.0.48`，正式發布狀態與最新版本以 [GitHub Releases](https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases) 為準。格式必須為 canonical `vSemVer`：`vMAJOR.MINOR.PATCH[-prerelease][+build]`；核心數字與純數字預發行識別碼不得有前導零，識別碼不得為空，只接受 ASCII 英數與連字號。版本檔只允許單一版本及可選的一個 LF／CRLF 結尾，拒絕 BOM、空白或額外行。Compose 僅用於面板；Agent、RFW 與 ZFS 在宿主機執行，子目錄 workflow 僅供歷史參考。
+根層工作區包含 `XPayincus` 與 `XPayincus-Agent`，RFW／ZFS 實體來源分別位於 `XPayincus-Agent/components/rfw` 與 `XPayincus-Agent/components/zfs`。版本唯一來源為根 `VERSION`，本次發行目標為 `v1.0.49`，正式發布狀態與最新版本以 [GitHub Releases](https://github.com/XiaoLong-Taiwan/longshang-xpayincus/releases) 為準。格式必須為 canonical `vSemVer`：`vMAJOR.MINOR.PATCH[-prerelease][+build]`；核心數字與純數字預發行識別碼不得有前導零，識別碼不得為空，只接受 ASCII 英數與連字號。版本檔只允許單一版本及可選的一個 LF／CRLF 結尾，拒絕 BOM、空白或額外行。Compose 僅用於面板；Agent、RFW 與 ZFS 在宿主機執行，子目錄 workflow 僅供歷史參考。
 
 GitHub Actions 必須從統一倉庫根層 checkout，面板、Agent 與 Agent 內兩個宿主元件須納入實際來源，不能只有 gitlink 或 submodule。Git 工作區是否已提交、推送及遠端 CI 是否成功，需另以當次紀錄確認，不應把文件中的工作區描述當作即時狀態。來源碼上傳不等於建立 GitHub Release，也不代表已部署。
+
+## v1.0.49 發行目標
+
+- 將公開首頁、登入、使用者面板與管理端統一為 Lshng 淺色與深色主題，加入語言、主題、通知、個人資料與導覽偏好。
+- 更新商品、地區、映像、方案、資源滑桿、錢包、訂單及帳務畫面，處理不完整資料、空值及窄螢幕狀態。
+- 改善對話框尺寸、鍵盤導覽、焦點返回、降低動態效果與錯誤頁，並擴充 Chromium 介面測試及伺服器購買流程測試。
+- 新增可手動觸發的面板雙架構建置流程。正式 Release 仍由統一 workflow 驗證 32 個附件及 API、Panel Web 的雙架構 Docker 映像。
+- 本版沒有新增資料庫 migration。Compose、Agent、RFW、ZFS builder 與 OTA 版本同步至 v1.0.49。
 
 ## v1.0.48 發行目標
 

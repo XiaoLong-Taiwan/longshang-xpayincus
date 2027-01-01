@@ -1,6 +1,6 @@
 [package]
 name = "rfw-common"
-version = "1.0.48"
+version = "1.0.49"
 edition.workspace = true
 
 license.workspace = true
