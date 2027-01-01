@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useThemeStore } from '@/stores/theme'
 import type { AvailableHost, Package } from '@/types/api'
 import FlagIcon from '@/components/FlagIcon.vue'
+import { Check, Server } from 'lucide-vue-next'
 
 const { t } = useI18n()
 
@@ -28,7 +28,6 @@ const emit = defineEmits<{
   'update:selectedHostId': [value: number | null]
 }>()
 
-const themeStore = useThemeStore()
 
 // 格式化资源显示（可选显示扣减部分）
 function formatResourceDisplay(available: number, selected: number, unit: string): string {
@@ -65,26 +64,17 @@ function formatTraffic(bytes: string | null | undefined): string {
 </script>
 
 <template>
-  <div class="card p-5">
-    <div class="flex items-center gap-2 mb-4">
-      <span 
-        class="w-6 h-6 rounded-full text-sm font-bold flex items-center justify-center"
-        :class="themeStore.isDark ? 'bg-gray-800 text-gray-400' : 'bg-gray-200 text-gray-600'"
-      >*</span>
-      <h2 
-        class="text-sm font-medium"
-        :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'"
-      >
+  <div class="card min-w-0 p-3 [overflow-wrap:anywhere] sm:p-5">
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+      <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-xs font-semibold text-primary" aria-hidden="true"><Server :size="14" /></span>
+      <h2 class="text-sm font-semibold text-themed">
         {{ props.title || t('instance.selector.selectHost') }}
       </h2>
-      <span 
-        class="text-xs ml-auto"
-        :class="themeStore.isDark ? 'text-gray-600' : 'text-gray-500'"
-      >{{ props.autoSelectedLabel || t('instance.selector.hostAutoSelected') }}</span>
+      <span class="text-xs text-themed-muted sm:ms-auto">{{ props.autoSelectedLabel || t('instance.selector.hostAutoSelected') }}</span>
     </div>
     
     <div v-if="hostsLoading" class="flex items-center justify-center py-4">
-      <svg class="w-5 h-5 animate-spin text-gray-500" fill="none" viewBox="0 0 24 24">
+      <svg class="h-5 w-5 animate-spin text-themed-muted" fill="none" viewBox="0 0 24 24">
         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
       </svg>
@@ -112,55 +102,33 @@ function formatTraffic(bytes: string | null | undefined): string {
       <div
         v-for="host in availableHosts"
         :key="host.id"
-        :class="[
-          'p-3 rounded-lg border cursor-pointer transition-all',
-          selectedHostId === host.id 
-            ? (themeStore.isDark ? 'border-white bg-gray-900' : 'border-gray-900 bg-gray-50')
-            : (themeStore.isDark ? 'border-gray-800 hover:border-gray-700' : 'border-gray-200 hover:border-gray-300')
-        ]"
+        class="min-w-0 cursor-pointer rounded-md border border-themed p-3 transition-colors hover:bg-themed-secondary aria-pressed:border-primary aria-pressed:bg-accent/10"
         role="button" tabindex="0" :aria-pressed="selectedHostId === host.id"
         @keydown.enter.self.prevent="emit('update:selectedHostId', host.id)"
         @keydown.space.self.prevent="emit('update:selectedHostId', host.id)"
         @click="emit('update:selectedHostId', host.id)"
       >
-        <div class="flex items-center justify-between mb-2">
-          <div class="flex items-center gap-2">
+        <div class="mb-2 flex items-start justify-between gap-2">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
             <FlagIcon :code="host.countryCode || 'us'" size="sm" />
-            <span 
-              class="text-sm"
-              :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'"
-            >{{ host.name?.toUpperCase() || host.name }}</span>
+            <span class="min-w-0 text-sm font-medium text-themed">{{ host.name?.toUpperCase() || host.name }}</span>
             <span
               v-if="host.architecture"
-              class="px-1.5 py-0.5 rounded text-2xs font-medium"
-              :class="themeStore.isDark ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-600'"
+              class="badge badge-default"
             >
               {{ host.architecture }}
             </span>
           </div>
-          <div 
-            v-if="selectedHostId === host.id" 
-            class="w-4 h-4 rounded-full flex items-center justify-center"
-            :class="themeStore.isDark ? 'bg-white' : 'bg-gray-900'"
-          >
-            <svg 
-              class="w-2.5 h-2.5" 
-              :class="themeStore.isDark ? 'text-gray-900' : 'text-white'"
-              fill="currentColor" viewBox="0 0 20 20"
-            >
-              <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
-            </svg>
-          </div>
+          <Check v-if="selectedHostId === host.id" :size="16" class="shrink-0 text-primary" aria-hidden="true" />
         </div>
-        <p v-if="host.effectiveTrafficLimit !== undefined" class="truncate text-2xs text-themed-muted">
+        <p v-if="host.effectiveTrafficLimit !== undefined" class="text-xs text-themed-muted">
           {{ t('instance.selector.hostTraffic') }} {{ formatTraffic(host.effectiveTrafficLimit) }}
-          <span v-if="host.effectiveTrafficLimit && host.trafficMultiplier && host.trafficMultiplier !== 1" class="opacity-70">({{ host.trafficMultiplier }}x)</span>
+          <span v-if="host.effectiveTrafficLimit && host.trafficMultiplier && host.trafficMultiplier !== 1" class="font-medium">({{ host.trafficMultiplier }}x)</span>
         </p>
-        <p v-else class="truncate text-2xs text-themed-muted">{{ host.location }}</p>
+        <p v-else class="text-xs text-themed-muted">{{ host.location }}</p>
         <div class="mt-2 flex items-center justify-between">
           <span
-            class="text-2xs"
-            :class="themeStore.isDark ? 'text-gray-600' : 'text-gray-500'"
+            class="text-xs text-themed-muted"
           >
             {{ t('instance.selector.available') }}: {{ formatResourceDisplay(host.resources?.cpuAvailable, props.cpu, '%') }} / {{ formatMemoryDisplay(host.resources?.memoryAvailable, props.memory) }}
           </span>
@@ -170,11 +138,12 @@ function formatTraffic(bytes: string | null | undefined): string {
             :href="host.probeUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="flex-shrink-0 ml-2 p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+            class="btn-ghost touch-target ms-2 shrink-0 text-primary"
+            :aria-label="t('instance.selector.viewProbe')"
             :title="t('instance.selector.viewProbe')"
             @click.stop
           >
-            <svg class="w-4 h-4" :class="themeStore.isDark ? 'text-blue-400' : 'text-blue-500'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
             </svg>
           </a>

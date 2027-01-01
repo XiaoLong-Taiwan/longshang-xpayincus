@@ -32,7 +32,7 @@ const product = {
 const fixed = '2026-01-01T12:00:00.000Z'
 const views = []
 async function open(role, path, locale, theme) {
-  const entry = role === 'admin' ? 'admin' : 'user'
+  const entry = role === 'admin' || role === 'admin-visitor' ? 'admin' : 'user'
   const origin = `https://${entry}.example.invalid`
   const context = await testBrowser.newContext({ serviceWorkers: 'block', locale, reducedMotion: 'reduce', viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
@@ -41,7 +41,7 @@ async function open(role, path, locale, theme) {
   views.push(state)
   const user = { id: 12, username: 'operator-with-long-name-for-layout-testing', email: '', role, quota: { hostLimit: 0 } }
   await page.addInitScript(({ role, locale, theme }) => {
-    if (role !== 'visitor') localStorage.setItem('token', 'fixture-session')
+    if (role === 'admin' || role === 'user') localStorage.setItem('token', 'fixture-session')
     localStorage.setItem('locale', locale)
     localStorage.setItem('theme', theme)
   }, { role, locale, theme })
@@ -106,6 +106,80 @@ async function layout(state, widths) {
   }
   console.log(`v${version} ${state.role} ${state.path} ${widths.length} viewports OK`)
 }
+// Exercise the actual cascade after loading a route, including teleported controls.
+async function checkTheme(page, theme) {
+  await page.waitForFunction(expected => document.documentElement.classList.contains(expected), theme)
+  const dark = theme === 'dark'
+  const actual = await page.evaluate(() => {
+    const root = document.documentElement
+    const controls = document.createElement('div')
+    controls.style.cssText = 'position:fixed;visibility:hidden;top:0;left:0'
+    controls.innerHTML = '<div class="card"><button class="btn-primary">Go</button><button class="btn-secondary btn-sm">Go</button><button class="btn-ghost btn-xs">Go</button><button class="btn-primary btn-lg">Go</button><input class="input"></div>'
+    document.body.appendChild(controls)
+    const card = controls.firstChild
+    const primary = getComputedStyle(card.firstChild)
+    const result = {
+      scheme: getComputedStyle(root).colorScheme,
+      chrome: document.querySelector('meta[name="theme-color"]').content,
+      background: getComputedStyle(document.body).backgroundColor,
+      surface: getComputedStyle(card).backgroundColor,
+      foreground: primary.color, primary: primary.backgroundColor,
+      radius: primary.borderTopLeftRadius,
+      heights: Array.from(card.children, el => el.offsetHeight)
+    }
+    controls.remove()
+    return result
+  })
+  assert.deepEqual(actual, {
+    scheme: theme, chrome: dark ? '#111111' : '#f5f5f5',
+    background: dark ? 'rgb(17, 17, 17)' : 'rgb(245, 245, 245)',
+    surface: dark ? 'rgb(25, 25, 25)' : 'rgb(255, 255, 255)',
+    foreground: dark ? 'rgb(22, 22, 22)' : 'rgb(255, 255, 255)',
+    primary: dark ? 'rgb(147, 180, 245)' : 'rgb(29, 72, 192)',
+    radius: '8px', heights: [32, 28, 24, 36, 32]
+  })
+}
+
+async function checkPreferences(page) {
+  const toggle = page.locator('.theme-selector:visible > button').first()
+  const choices = page.locator('.theme-selector:visible [role="menuitemradio"]')
+  await toggle.click()
+  await choices.first().waitFor()
+  assert.equal(await choices.count(), 3)
+  await page.keyboard.press('Escape')
+  assert(await toggle.evaluate(el => document.activeElement === el))
+  await toggle.click()
+  await choices.nth(1).click()
+  await checkTheme(page, 'dark')
+  assert.equal(await page.evaluate(() => localStorage.getItem('theme')), 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await checkTheme(page, 'dark')
+  await toggle.click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await checkTheme(page, 'light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await checkTheme(page, 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await checkTheme(page, 'light')
+  assert.equal(await page.evaluate(() => localStorage.getItem('theme')), 'system')
+}
+
+async function checkLogin(page) {
+  const password = page.locator('#login-password')
+  await page.locator('label[for="login-username"]').click()
+  assert(await page.locator('#login-username').evaluate(el => document.activeElement === el))
+  assert(await password.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16))
+  for (const selector of ['#login-username', '#login-password', 'form button[type="submit"]']) {
+    assert.equal(await page.locator(selector).first().evaluate(el => el.offsetHeight), 50, selector)
+  }
+  const reveal = page.locator('button[aria-controls="login-password"]')
+  await reveal.click()
+  assert.equal(await password.getAttribute('type'), 'text')
+  await reveal.click()
+  assert.equal(await password.getAttribute('type'), 'password')
+}
+
 async function finish(state) {
   assert.deepEqual(state.errors, [])
   if (state.path !== '/admin/settings/brand') assert.deepEqual(state.writes, [], 'Unexpected write on navigation or reconnect')
@@ -121,6 +195,16 @@ try {
     home.failures.length = 0
     await home.page.locator('.hero-panel button').first().click()
     await home.page.getByText(product.name, { exact: false }).first().waitFor()
+    await checkTheme(home.page, 'light')
+    await checkPreferences(home.page)
+    await home.page.setViewportSize({ width: 320, height: 568 })
+    const menu = home.page.locator('button[aria-controls="public-navigation"]')
+    await menu.click()
+    await home.page.locator('#public-navigation[open]').waitFor()
+    await home.page.keyboard.press('Escape')
+    await home.page.locator('#public-navigation').waitFor({ state: 'hidden' })
+    await home.page.locator('.scroll-hint').click()
+    assert(await home.page.locator('#store-offers').evaluate(el => document.activeElement === el))
     await layout(home, sizes)
     assert(!home.requests.some(r => ['/balance/me','/auth/me'].includes(r.name)))
     await finish(home)
@@ -133,11 +217,17 @@ try {
 
     const login = await open('visitor', '/login', 'zh-CN', 'light')
     await login.go()
-    await login.page.locator('label[for="login-username"]').click()
-    assert(await login.page.locator('#login-username').evaluate(el => document.activeElement === el))
-    assert(await login.page.locator('#login-password').evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16))
+    await checkLogin(login.page)
     await layout(login, [[320,568],[568,320],[820,1180],[1440,900]])
     await finish(login)
+
+    for (const [path, field] of [['/register', '#register-username'], ['/forgot-password', '#forgot-email']]) {
+      const form = await open('visitor', path, 'en', 'dark')
+      await form.go()
+      await form.page.locator(field).waitFor()
+      await layout(form, [[320,568],[568,320],[768,1024],[1280,720]])
+      await finish(form)
+    }
 
     const dash = await open('user', '/dashboard', 'zh-TW', 'dark')
     dash.failures.push('/balance/me')
@@ -162,6 +252,7 @@ try {
     await p.locator('#nav-search-title').waitFor()
     await p.keyboard.press('Escape')
     await p.locator('#nav-search-title').waitFor({ state: 'hidden' })
+    await checkTheme(p, 'dark')
     await layout(dash, sizes)
     await p.setViewportSize({ width: 568, height: 320 })
     await p.locator('button[aria-controls="notification-panel"]').click()
@@ -186,6 +277,13 @@ try {
     await finish(orders)
   }
   if (process.env.UI_ENTRY !== 'user') {
+    const adminLogin = await open('admin-visitor', '/admin/login', 'zh-TW', 'dark')
+    await adminLogin.go()
+    await checkLogin(adminLogin.page)
+    await checkPreferences(adminLogin.page)
+    await layout(adminLogin, [[320,568],[568,320],[768,1024],[1440,900]])
+    await finish(adminLogin)
+
     const logs = await open('admin', '/admin/logs?orderNo=DEMO-123', 'en', 'light')
     await logs.go()
     await logs.page.locator('#logs-search').waitFor()

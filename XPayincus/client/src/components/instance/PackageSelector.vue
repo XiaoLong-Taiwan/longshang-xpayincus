@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useThemeStore } from '@/stores/theme'
 import { useAuthStore } from '@/stores/auth'
 import type { Package } from '@/types/api'
 
@@ -29,7 +28,6 @@ const emit = defineEmits<{
   showOwnerInfo: [packageId: number, ownerId: number]
 }>()
 
-const themeStore = useThemeStore()
 const authStore = useAuthStore()
 const detailPackage = ref<Package | null>(null)
 const truncatedPackageIds = ref<number[]>([])
@@ -47,26 +45,6 @@ function isOwnPackage(pkg: Package): boolean {
   return pkg.ownerId === authStore.user?.id
 }
 
-// 根据主题的网络模式样式
-function getNetworkModeClass(mode: string | undefined | null): string {
-  const normalizedMode = String(mode || 'nat').toLowerCase()
-  const neutralChip = themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-  switch (normalizedMode) {
-    case 'nat':
-      return neutralChip
-    case 'nat_ipv6':
-      return neutralChip
-    case 'nat_ipv6_nat':
-      return neutralChip
-    case 'ipv6_only':
-      return neutralChip
-    case 'ipv6_nat':
-      return neutralChip
-    default:
-      return neutralChip
-  }
-}
-
 // 获取网络模式的标签文本
 function getNetworkModeLabel(mode: string | undefined | null): string {
   const normalizedMode = String(mode || 'nat').toLowerCase()
@@ -75,35 +53,15 @@ function getNetworkModeLabel(mode: string | undefined | null): string {
   return translated === key ? t('common.networkMode.nat') : translated
 }
 
-// 实例类型标签样式
-function getInstanceTypeClass(type: string | undefined | null): string {
-  const normalizedType = String(type || 'container').toLowerCase()
-  if (normalizedType === 'vm') {
-    return themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-  }
-  return themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-}
-
 function getInstanceTypeLabel(type: string | undefined | null): string {
   const normalizedType = String(type || 'container').toLowerCase()
   return normalizedType === 'vm' ? t('common.instanceType.vm') : t('common.instanceType.container')
 }
 
 function getPackageBadgeClass(kind: 'soldOut' | 'own' | 'market' | 'friends' | 'available' | 'shared'): string {
-  switch (kind) {
-    case 'soldOut':
-      return themeStore.isDark ? 'bg-gray-700 text-gray-400' : 'bg-gray-200 text-gray-500'
-    case 'own':
-      return themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-    case 'market':
-      return themeStore.isDark ? 'bg-gray-800 text-gray-300 hover:bg-gray-700' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-    case 'friends':
-      return themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-    case 'available':
-      return themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-    case 'shared':
-      return themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-  }
+  if (kind === 'soldOut') return 'badge badge-error'
+  if (kind === 'market') return 'btn-ghost btn-sm touch-target bg-themed-secondary'
+  return 'badge badge-default'
 }
 
 function getPackageBadgeKind(pkg: Package): 'soldOut' | 'own' | 'market' | 'friends' | 'available' | 'shared' | null {
@@ -208,17 +166,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="card p-5">
+  <div class="card min-w-0 p-3 [overflow-wrap:anywhere] sm:p-5">
     <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-2">
         <span
-          class="w-6 h-6 rounded-full text-sm font-bold flex items-center justify-center"
-          :class="themeStore.isDark ? 'bg-white text-gray-900' : 'bg-gray-900 text-white'"
+          class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-xs font-semibold text-primary"
         >{{ props.stepNumber }}</span>
-        <h2
-          class="text-sm font-medium"
-          :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'"
-        >
+        <h2 class="text-sm font-semibold text-themed">
           {{ props.title || t('instance.selector.selectPackage') }}
         </h2>
       </div>
@@ -237,44 +191,39 @@ onBeforeUnmount(() => {
       {{ props.emptyMessage || t('instance.selector.noPackages') }}
     </div>
     
-    <div v-else class="flex flex-col gap-2 overflow-y-auto max-h-[calc(4*5.5rem+3*0.5rem)] sm:max-h-none sm:grid sm:grid-cols-1 sm:gap-3 md:grid-cols-2 2xl:grid-cols-3 sm:overflow-visible scrollbar-hide">
+    <div v-else class="grid max-h-[24rem] grid-cols-1 gap-2 overflow-y-auto overscroll-contain sm:max-h-none sm:gap-3 sm:overflow-visible md:grid-cols-2 2xl:grid-cols-3">
       <div
         v-for="pkg in packages"
         :key="pkg.id"
-        :class="[
-          'relative flex min-h-[132px] flex-col p-4 rounded-lg border transition-all cursor-pointer shrink-0 sm:flex-initial overflow-hidden min-w-0',
-          pkg.soldOut
-            ? (themeStore.isDark ? 'border-gray-800 bg-gray-900/50 opacity-60' : 'border-gray-200 bg-gray-50 opacity-60')
-            : selectedPackageId === pkg.id 
-              ? (themeStore.isDark ? 'border-white bg-gray-900 ring-1 ring-white/20' : 'border-gray-900 bg-gray-50 ring-1 ring-gray-900/20')
-              : (themeStore.isDark ? 'border-gray-800 hover:border-gray-700' : 'border-gray-200 hover:border-gray-300')
-        ]"
+        class="relative flex min-w-0 flex-col justify-between rounded-md border p-3 transition-colors sm:p-4"
+        :class="pkg.soldOut ? 'border-themed bg-themed-secondary'
+          : selectedPackageId === pkg.id ? 'border-primary bg-accent/10'
+          : 'border-themed hover:bg-themed-secondary'"
       >
         <button
           type="button"
-          class="absolute inset-0 rounded-lg focus-visible:ring-2 focus-visible:ring-inset"
+          class="absolute inset-0 rounded-md focus-visible:ring-2 focus-visible:ring-inset"
           :aria-label="pkg.name"
           :aria-pressed="selectedPackageId === pkg.id"
           @click="emit('select', pkg)"
         ></button>
         <div>
-          <div class="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+          <div class="mb-1 grid grid-cols-[minmax(0,1fr)_fit-content(55%)] items-center gap-2">
             <div class="min-w-0">
               <div
                 :ref="el => setPackageNameRef(pkg.id, el)"
                 class="block w-full overflow-hidden text-ellipsis whitespace-nowrap font-medium leading-tight"
-                :class="themeStore.isDark ? 'text-gray-100' : 'text-gray-900'"
                 :title="pkg.name"
               >
                 {{ pkg.name }}
               </div>
             </div>
-            <div class="relative flex shrink-0 items-center gap-1">
+            <div class="relative flex min-w-0 flex-wrap items-center justify-end gap-1">
               <button
                 v-if="shouldShowDetailButton(pkg)"
                 type="button"
-                class="inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors"
-                :class="themeStore.isDark ? 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-700'"
+                class="btn-ghost btn-sm touch-target text-themed-muted"
+                :aria-label="t('common.details') + ' · ' + pkg.name"
                 :title="t('common.details')"
                 @click.stop="openPackageDetail(pkg)"
               >
@@ -303,47 +252,42 @@ onBeforeUnmount(() => {
           <p 
             v-if="pkg.description" 
             :ref="el => setPackageDescriptionRef(pkg.id, el)"
-            class="block w-full overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-5"
-            :class="themeStore.isDark ? 'text-gray-600' : 'text-gray-500'"
+            class="block w-full truncate text-xs leading-5 text-themed-muted"
             :title="pkg.description"
           >
             {{ pkg.description }}
           </p>
         </div>
 
-        <div class="mt-3 border-t pt-3" :class="themeStore.isDark ? 'border-gray-800' : 'border-gray-200'">
+        <div class="mt-3 border-t border-themed pt-3">
           <div class="flex items-start gap-2">
             <div class="flex min-w-0 flex-1 flex-wrap gap-1.5 content-start">
               <!-- 实例类型标签 -->
-              <span :class="['text-2xs px-1.5 py-0.5 rounded font-medium', getInstanceTypeClass(pkg.instance_type)]">
+              <span class="badge badge-default">
                 {{ getInstanceTypeLabel(pkg.instance_type) }}
               </span>
-              <span :class="['text-2xs px-1.5 py-0.5 rounded', getNetworkModeClass(resolvePackageNetworkMode(pkg))]">
+              <span class="badge badge-default">
                 {{ getNetworkModeLabel(resolvePackageNetworkMode(pkg)) }}
               </span>
               <span
                 v-if="pkg.nested === 1"
-                class="text-2xs px-1.5 py-0.5 rounded"
-                :class="themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+                class="badge badge-default"
               >
                 {{ t('instance.selector.docker') }}
               </span>
               <span
                 v-if="pkg.privileged === 1"
-                class="text-2xs px-1.5 py-0.5 rounded"
-                :class="themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+                class="badge badge-default"
               >
                 {{ t('instance.selector.privileged') }}
               </span>
             </div>
             <div
               v-if="selectedPackageId === pkg.id"
-              class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
-              :class="themeStore.isDark ? 'bg-white' : 'bg-gray-900'"
+              class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[color:var(--primary-foreground)]"
             >
               <svg
                 class="w-3 h-3"
-                :class="themeStore.isDark ? 'text-gray-900' : 'text-white'"
                 fill="currentColor" viewBox="0 0 20 20"
               >
                 <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
@@ -365,7 +309,7 @@ onBeforeUnmount(() => {
               <h3 class="modal-title whitespace-normal break-words leading-snug">{{ detailPackage.name }}</h3>
               <p class="mt-1 text-xs text-themed-muted">{{ t('common.details') }}</p>
             </div>
-            <button type="button" class="shrink-0 self-start text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="closePackageDetail">
+            <button type="button" class="btn-ghost touch-target shrink-0 self-start" :aria-label="$t('common.close')" @click="closePackageDetail">
               <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -389,35 +333,32 @@ onBeforeUnmount(() => {
               >
                 {{ getPackageBadgeLabel(detailPackage) }}
               </span>
-              <span :class="['text-xs px-2 py-1 rounded font-medium', getInstanceTypeClass(detailPackage.instance_type)]">
+              <span class="badge badge-default">
                 {{ getInstanceTypeLabel(detailPackage.instance_type) }}
               </span>
-              <span :class="['text-xs px-2 py-1 rounded', getNetworkModeClass(resolvePackageNetworkMode(detailPackage))]">
+              <span class="badge badge-default">
                 {{ getNetworkModeLabel(resolvePackageNetworkMode(detailPackage)) }}
               </span>
               <span
                 v-if="detailPackage.nested === 1"
-                class="text-xs px-2 py-1 rounded"
-                :class="themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+                class="badge badge-default"
               >
                 {{ t('instance.selector.docker') }}
               </span>
               <span
                 v-if="detailPackage.privileged === 1"
-                class="text-xs px-2 py-1 rounded"
-                :class="themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+                class="badge badge-default"
               >
                 {{ t('instance.selector.privileged') }}
               </span>
             </div>
 
-            <div class="rounded-xl border p-4" :class="themeStore.isDark ? 'border-gray-800 bg-gray-900/50' : 'border-gray-200 bg-gray-50/80'">
+            <div class="rounded-md border border-themed bg-themed-secondary p-4">
               <div class="mb-2 text-xs font-medium uppercase tracking-wide text-themed-muted">
                 {{ t('common.description') }}
               </div>
               <div
-                class="text-sm leading-6 whitespace-pre-wrap break-words"
-                :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-800'"
+                class="text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]"
               >
                 {{ detailPackage.description || t('common.none') }}
               </div>

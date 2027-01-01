@@ -239,8 +239,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="revealRoot" class="space-y-5 animate-fade-in">
-    <header data-reveal class="page-header flex-col gap-4 sm:flex-row sm:items-center sm:gap-0">
+  <div ref="revealRoot" class="orders-page min-w-0 space-y-5 animate-fade-in">
+    <header data-reveal class="page-header flex-col sm:flex-row">
       <div>
         <h1 class="page-title">{{ t('orderCenter.title') }}</h1>
         <p class="page-description">{{ t('orderCenter.description') }}</p>
@@ -255,21 +255,21 @@ onUnmounted(() => {
     </header>
 
     <RechargeReceipt :payment="payment" />
-    <form data-reveal class="nimbus-lift space-y-4 rounded-lg border border-themed bg-themed-surface p-4 shadow-sm" @submit.prevent="applyFilters()">
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label class="text-sm">{{ t('orderCenter.keyword') }}<input v-model="keyword" type="search" maxlength="128" class="input mt-1 w-full" @input="applyFilters(300)" /></label>
-        <label class="text-sm">{{ t('operations.instanceSearch') }}<input v-model="instanceQuery" type="search" maxlength="128" class="input mt-1 w-full" @input="applyFilters(300)" /></label>
-        <label class="text-sm">{{ t('wallet.type') }}
-          <select v-model="type" class="input mt-1 w-full" @change="status = ''; applyFilters()">
+    <form data-reveal class="card space-y-4 p-4 sm:p-5" @submit.prevent="applyFilters()">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <label class="min-w-0 text-sm font-medium">{{ t('orderCenter.keyword') }}<input v-model="keyword" type="search" maxlength="128" class="input mt-2 w-full font-normal" @input="applyFilters(300)" /></label>
+        <label class="min-w-0 text-sm font-medium">{{ t('operations.instanceSearch') }}<input v-model="instanceQuery" type="search" maxlength="128" class="input mt-2 w-full font-normal" @input="applyFilters(300)" /></label>
+        <label class="min-w-0 text-sm font-medium">{{ t('wallet.type') }}
+          <select v-model="type" class="input mt-2 w-full font-normal" @change="status = ''; applyFilters()">
             <option value="">{{ t('orderCenter.allTypes') }}</option>
             <option value="recharge">{{ t('orderCenter.recharge') }}</option>
             <option value="instance_billing">{{ t('orderCenter.billing') }}</option>
           </select>
         </label>
-        <label class="text-sm">{{ t('operations.from') }}<input v-model="fromDate" type="date" class="input mt-1 w-full" :aria-invalid="invalidDates" @change="applyFilters()" /></label>
-        <label class="text-sm">{{ t('operations.to') }}<input v-model="toDate" type="date" class="input mt-1 w-full" :aria-invalid="invalidDates" @change="applyFilters()" /></label>
-        <label class="text-sm">{{ t('common.status') }}
-          <select v-model="status" class="input mt-1 w-full" @change="applyFilters()">
+        <label class="min-w-0 text-sm font-medium">{{ t('operations.from') }}<input v-model="fromDate" type="date" class="input mt-2 w-full font-normal" :aria-invalid="invalidDates" @change="applyFilters()" /></label>
+        <label class="min-w-0 text-sm font-medium">{{ t('operations.to') }}<input v-model="toDate" type="date" class="input mt-2 w-full font-normal" :aria-invalid="invalidDates" @change="applyFilters()" /></label>
+        <label class="min-w-0 text-sm font-medium">{{ t('common.status') }}
+          <select v-model="status" class="input mt-2 w-full font-normal" @change="applyFilters()">
             <option value="">{{ t('orderCenter.allStatuses') }}</option>
             <option v-for="item in statusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
           </select>
@@ -286,11 +286,11 @@ onUnmounted(() => {
       <p v-if="!invalidDates && !listError && !loading" role="status" class="text-sm text-themed-muted [overflow-wrap:anywhere]">
         {{ t('billingUX.exportScope', { count: total }) }} {{ exportSummary }}
       </p>
-      <p v-if="invalidDates" role="alert" class="text-sm text-rose-600">{{ t('orderCenter.badDates') }}</p>
-      <p v-if="exportError" role="alert" class="text-sm text-rose-600">{{ t('orderCenter.exportFailed') }}</p>
+      <p v-if="invalidDates" role="alert" class="text-sm text-[var(--destructive)]">{{ t('orderCenter.badDates') }}</p>
+      <p v-if="exportError" role="alert" class="text-sm text-[var(--destructive)]">{{ t('orderCenter.exportFailed') }}</p>
     </form>
 
-    <section v-show="!invalidDates" data-reveal class="overflow-hidden rounded-lg border border-themed bg-themed-surface shadow-sm">
+    <section v-show="!invalidDates" data-reveal class="card min-w-0 overflow-hidden">
       <div v-if="loading" role="status" class="p-10 text-center text-sm text-themed-muted">{{ t('common.loading') }}</div>
       <div v-else-if="listError" role="alert" class="flex flex-wrap items-center justify-center gap-3 p-6">
         {{ t('orderCenter.loadFailed') }}
@@ -314,46 +314,46 @@ onUnmounted(() => {
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <div class="truncate text-sm font-semibold text-themed" :title="orderTitle(order)">{{ orderTitle(order) }}</div>
-              <div class="mt-1 truncate font-mono text-xs text-themed-muted" :title="order.orderNo">{{ order.orderNo }}</div>
+              <div class="mt-1 font-mono text-xs text-themed-muted" :title="order.orderNo">{{ order.orderNo }}</div>
             </div>
             <span :class="['inline-flex shrink-0 rounded-lg border px-2 py-0.5 text-xs font-medium', statusClass(order.status)]">
               {{ statusLabel(order) }}
             </span>
           </div>
 
-          <div class="mt-4 grid grid-cols-2 gap-2 text-sm">
+          <div class="mt-4 grid grid-cols-1 gap-2 text-sm min-[400px]:grid-cols-2">
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
-              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('wallet.type') }}</div>
-              <div class="mt-1 truncate text-themed">{{ sourceLabel(order.sourceType) }}</div>
+              <div class="text-xs font-medium text-themed-muted">{{ t('wallet.type') }}</div>
+              <div class="mt-1 text-themed">{{ sourceLabel(order.sourceType) }}</div>
             </div>
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
-              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('wallet.amount') }}</div>
+              <div class="text-xs font-medium text-themed-muted">{{ t('wallet.amount') }}</div>
               <div class="mt-1 font-mono font-semibold tabular-nums text-themed"><BillingAmount :amount="order.amount" :type="order.rawStatus" /></div>
             </div>
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
-              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('operations.instance') }}</div>
-              <div class="mt-1 truncate text-themed" :title="instanceName(order)">{{ instanceName(order) }}</div>
+              <div class="text-xs font-medium text-themed-muted">{{ t('operations.instance') }}</div>
+              <div class="mt-1 text-themed" :title="instanceName(order)">{{ instanceName(order) }}</div>
             </div>
             <div class="rounded-lg bg-themed-secondary px-3 py-2">
-              <div class="text-[11px] font-medium uppercase tracking-wide text-themed-muted">{{ t('wallet.time') }}</div>
+              <div class="text-xs font-medium text-themed-muted">{{ t('wallet.time') }}</div>
               <div class="mt-1 text-xs text-themed">{{ formatTime(order.createdAt) }}</div>
             </div>
           </div>
 
           <div class="mt-4 flex justify-end">
-            <button class="btn btn-sm btn-secondary max-w-full whitespace-normal" @click="openDetail(order)">{{ t('common.details') }}</button>
+            <button class="btn btn-secondary w-full sm:w-auto" @click="openDetail(order)">{{ t('common.details') }}</button>
           </div>
         </div>
       </div>
       <div v-if="!loading && !listError && orders.length > 0" class="hidden overflow-hidden lg:block">
         <table class="w-full table-fixed divide-y divide-themed">
           <thead class="bg-themed-tertiary">
-            <tr class="text-left text-xs font-semibold uppercase tracking-wide text-themed-muted">
-              <th class="w-[22%] px-4 py-3">{{ t('orderCenter.order') }}</th>
+            <tr class="text-left text-xs font-semibold text-themed-muted">
+              <th class="w-[20%] px-4 py-3">{{ t('orderCenter.order') }}</th>
               <th class="w-[12%] px-4 py-3">{{ t('wallet.type') }}</th>
-              <th class="w-[11%] px-4 py-3">{{ t('wallet.amount') }}</th>
-              <th class="w-[11%] px-4 py-3">{{ t('common.status') }}</th>
-              <th class="w-[17%] px-4 py-3">{{ t('operations.instance') }}</th>
+              <th class="w-[13%] px-4 py-3">{{ t('wallet.amount') }}</th>
+              <th class="w-[13%] px-4 py-3">{{ t('common.status') }}</th>
+              <th class="w-[15%] px-4 py-3">{{ t('operations.instance') }}</th>
               <th class="w-[16%] px-4 py-3">{{ t('wallet.time') }}</th>
               <th class="w-[11%] px-4 py-3 text-right">{{ t('common.actions') }}</th>
             </tr>
@@ -365,7 +365,7 @@ onUnmounted(() => {
                 <div class="truncate font-mono text-xs text-themed-muted" :title="order.orderNo">{{ order.orderNo }}</div>
               </td>
               <td class="px-4 py-3 text-themed-muted">
-                <div class="truncate">{{ sourceLabel(order.sourceType) }}</div>
+                <div class="break-words">{{ sourceLabel(order.sourceType) }}</div>
               </td>
               <td class="px-4 py-3 font-mono font-medium tabular-nums text-themed break-words"><BillingAmount :amount="order.amount" :type="order.rawStatus" /></td>
               <td class="px-4 py-3">
@@ -389,13 +389,13 @@ onUnmounted(() => {
 
     <div v-if="selectedOrder" class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm" @click.self="closeDetail">
       <aside v-dialog-focus role="dialog" aria-modal="true" aria-labelledby="order-detail-title" @keydown.esc.stop="closeDetail"
-        class="flex h-full w-full max-w-xl flex-col overflow-y-auto rounded-lg border-l border-themed bg-themed-surface shadow-2xl">
-        <div class="flex items-start justify-between gap-4 border-b border-themed bg-themed p-6">
+        class="flex h-full w-full max-w-xl flex-col overflow-y-auto overscroll-contain border-l border-themed bg-themed-surface shadow-xl">
+        <div class="flex items-start justify-between gap-3 border-b border-themed bg-themed p-4 sm:p-6">
           <div class="min-w-0">
-            <h2 id="order-detail-title" class="truncate text-xl font-semibold text-themed">{{ orderTitle(selectedOrder) }}</h2>
-            <p class="mt-1 truncate font-mono text-sm text-themed-muted">{{ selectedOrder.orderNo }}</p>
+            <h2 id="order-detail-title" class="text-xl font-semibold text-themed">{{ orderTitle(selectedOrder) }}</h2>
+            <p class="mt-1 font-mono text-sm text-themed-muted">{{ selectedOrder.orderNo }}</p>
           </div>
-          <button class="btn btn-sm btn-secondary gap-1.5" @click="closeDetail">
+          <button class="btn btn-sm btn-secondary shrink-0" @click="closeDetail">
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
@@ -414,21 +414,21 @@ onUnmounted(() => {
           <RechargeOrderActions v-if="selectedOrder.sourceType === 'recharge'" class="p-4"
             :payment="payment" :order-no="selectedOrder.orderNo" :status="selectedOrder.rawStatus"
             :expired-at="selectedOrder.expiredAt" :provider-name="selectedOrder.provider?.name" />
-          <dl class="grid gap-px break-words bg-themed-secondary p-px text-sm">
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('common.status') }}</dt><dd class="col-span-2 text-themed"><span :class="['inline-flex rounded-lg border px-2 py-0.5 text-xs font-medium', statusClass(selectedOrder.status)]">{{ statusLabel(selectedOrder) }}</span></dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.amount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed"><BillingAmount :amount="selectedOrder.amount" :type="selectedOrder.rawStatus" /></dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ selectedOrder.status === 'pending' ? t('wallet.estimatedAmount') : t('wallet.actualAmount') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ selectedOrder.actualAmount === null ? '-' : formatMoney(selectedOrder.actualAmount) }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.feeNote') }}</dt><dd class="col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.fee) }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.paymentChannel') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.provider?.name || (selectedOrder.paymentMethod === 'balance' ? t('wallet.currentBalance') : selectedOrder.paymentMethod) || '-' }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.tradeNo') }}</dt><dd class="col-span-2 break-all font-mono text-themed">{{ selectedOrder.tradeNo || '-' }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('operations.instance') }}</dt><dd class="col-span-2 text-themed"><RouterLink v-if="selectedOrder.instance" class="underline break-words" :to="instanceDetailPath(selectedOrder.instance.id)">{{ instanceName(selectedOrder) }}</RouterLink><span v-else>-</span></dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.period') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.months ? t('orderCenter.months', { months: selectedOrder.months }) : '-' }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.start') }}</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.periodStart) }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.end') }}</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.periodEnd) }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('common.createdAt') }}</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.createdAt) }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('wallet.completedAt') }}</dt><dd class="col-span-2 text-themed">{{ formatTime(selectedOrder.completedAt) }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.failure') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.failReason || '-' }}</dd></div>
-            <div class="grid grid-cols-3 gap-3 bg-themed-surface px-6 py-3"><dt class="text-themed-muted">{{ t('orderCenter.remark') }}</dt><dd class="col-span-2 text-themed">{{ selectedOrder.remark || '-' }}</dd></div>
+          <dl class="grid grid-cols-1 gap-px bg-themed-secondary p-px text-sm">
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('common.status') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed"><span :class="['inline-flex rounded-lg border px-2 py-0.5 text-xs font-medium', statusClass(selectedOrder.status)]">{{ statusLabel(selectedOrder) }}</span></dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('wallet.amount') }}</dt><dd class="min-w-0 sm:col-span-2 font-mono tabular-nums text-themed"><BillingAmount :amount="selectedOrder.amount" :type="selectedOrder.rawStatus" /></dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ selectedOrder.status === 'pending' ? t('wallet.estimatedAmount') : t('wallet.actualAmount') }}</dt><dd class="min-w-0 sm:col-span-2 font-mono tabular-nums text-themed">{{ selectedOrder.actualAmount === null ? '-' : formatMoney(selectedOrder.actualAmount) }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('wallet.feeNote') }}</dt><dd class="min-w-0 sm:col-span-2 font-mono tabular-nums text-themed">{{ formatMoney(selectedOrder.fee) }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('wallet.paymentChannel') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed">{{ selectedOrder.provider?.name || (selectedOrder.paymentMethod === 'balance' ? t('wallet.currentBalance') : selectedOrder.paymentMethod) || '-' }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('orderCenter.tradeNo') }}</dt><dd class="min-w-0 sm:col-span-2 break-all font-mono text-themed">{{ selectedOrder.tradeNo || '-' }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('operations.instance') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed"><RouterLink v-if="selectedOrder.instance" class="underline break-words" :to="instanceDetailPath(selectedOrder.instance.id)">{{ instanceName(selectedOrder) }}</RouterLink><span v-else>-</span></dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('orderCenter.period') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed">{{ selectedOrder.months ? t('orderCenter.months', { months: selectedOrder.months }) : '-' }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('orderCenter.start') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed">{{ formatTime(selectedOrder.periodStart) }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('orderCenter.end') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed">{{ formatTime(selectedOrder.periodEnd) }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('common.createdAt') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed">{{ formatTime(selectedOrder.createdAt) }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('wallet.completedAt') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed">{{ formatTime(selectedOrder.completedAt) }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('orderCenter.failure') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed">{{ selectedOrder.failReason || '-' }}</dd></div>
+            <div class="grid grid-cols-1 gap-1 bg-themed-surface px-4 py-3 sm:grid-cols-3 sm:gap-3 sm:px-6"><dt class="text-themed-muted">{{ t('orderCenter.remark') }}</dt><dd class="min-w-0 sm:col-span-2 text-themed">{{ selectedOrder.remark || '-' }}</dd></div>
           </dl>
         </template>
       </aside>
@@ -438,20 +438,15 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.nimbus-lift {
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+.orders-page {
+  overflow-wrap: anywhere;
 }
 
-.nimbus-lift:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px -8px rgba(15, 23, 42, 0.28);
+.orders-page table :is(th, td) {
+  padding: 0.5rem;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .nimbus-lift,
-  .nimbus-lift:hover {
-    transform: none;
-    transition: none;
-  }
+.orders-page table .btn-sm {
+  padding-inline: 0.375rem;
 }
 </style>

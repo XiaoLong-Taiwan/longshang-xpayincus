@@ -2351,34 +2351,34 @@ function getRemainingDaysDisplay(days: number, expiresAt: string | Date | null):
   if (!expiresAt || Number.isNaN(new Date(expiresAt).getTime())) {
     return {
       text: t('instance.freeInstanceLabel'),
-      className: themeStore.isDark ? 'text-green-400' : 'text-green-600'
+      className: 'text-success'
     }
   }
 
   if (days <= 0) {
     return {
       text: t('instance.expiredLabel'),
-      className: themeStore.isDark ? 'text-red-400' : 'text-red-600'
+      className: 'text-error'
     }
   }
 
   if (days <= 3) {
     return {
       text: `${days} ${t('common.days')}`,
-      className: themeStore.isDark ? 'text-red-400' : 'text-red-600'
+      className: 'text-error'
     }
   }
 
   if (days <= 7) {
     return {
       text: `${days} ${t('common.days')}`,
-      className: themeStore.isDark ? 'text-yellow-400' : 'text-yellow-600'
+      className: 'text-warning'
     }
   }
 
   return {
     text: `${days} ${t('common.days')}`,
-    className: themeStore.isDark ? 'text-green-400' : 'text-green-600'
+    className: 'text-success'
   }
 }
 
@@ -2490,11 +2490,11 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
     <template v-else-if="instance">
       <!-- Header -->
-      <div class="page-header flex-col lg:flex-row gap-4 lg:gap-0">
+      <div class="page-header flex-col lg:flex-row">
         <div class="flex items-center gap-3 sm:gap-4 min-w-0 max-w-full">
           <RouterLink
             :to="getReturnPath()" :aria-label="t('common.back')"
-            class="nimbus-back flex h-11 w-11 sm:h-12 sm:w-12 flex-shrink-0 items-center justify-center rounded-xl border border-themed bg-themed-surface text-themed-muted shadow-sm transition-all duration-200 hover:text-themed hover:bg-themed-hover"
+            class="btn-secondary btn-lg touch-target w-11 shrink-0 sm:w-9"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 19l-7-7 7-7" />
@@ -2502,11 +2502,10 @@ function formatShortDate(dateStr: string | null | undefined): string {
           </RouterLink>
 
           <div class="relative flex-shrink-0">
-            <div class="nimbus-icon-glow absolute inset-0 rounded blur-xl" />
             <button
               v-if="!isAdminEntry"
               type="button"
-              class="nimbus-icon-btn relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded border border-themed bg-themed-surface shadow-sm transition-all duration-200 hover:bg-themed-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60"
+              class="relative flex h-12 w-12 items-center justify-center rounded-lg border border-themed bg-themed-surface transition-colors hover:bg-themed-hover sm:h-14 sm:w-14"
               :aria-label="$t('instance.badgeModal.open')"
               :title="$t('instance.badgeModal.open')"
               @click="showInstanceBadgeModal = true"
@@ -2520,7 +2519,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
             </button>
             <div
               v-else
-              class="relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded border border-themed bg-themed-surface shadow-sm"
+              class="relative flex h-12 w-12 items-center justify-center rounded-lg border border-themed bg-themed-surface sm:h-14 sm:w-14"
             >
               <InstanceDisplayIcon
                 :badge-id="instance.iconBadgeId"
@@ -2540,9 +2539,8 @@ function formatShortDate(dateStr: string | null | undefined): string {
             <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
               <h1 class="page-title max-w-full break-all">{{ instance.name }}</h1>
               <span
-                class="nimbus-status-pill inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-xs font-medium"
+                class="nimbus-status-pill inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium"
                 :data-tone="powerStatus.class"
-                :class="{ 'is-dark': themeStore.isDark }"
                 role="status"
               >
                 <span class="nimbus-status-dot" aria-hidden="true" />
@@ -2560,8 +2558,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <!-- Active Task Indicator -->
           <div
             v-if="activeTask"
-            class="flex items-center gap-2 px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm"
-            :class="themeStore.isDark ? 'bg-blue-900/30 text-blue-400' : 'bg-blue-100 text-blue-700'"
+            class="badge bg-accent/10 text-primary py-1"
           >
             <svg class="w-4 h-4 flex-shrink-0 animate-spin" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -2569,12 +2566,11 @@ function formatShortDate(dateStr: string | null | undefined): string {
             </svg>
             <span class="hidden sm:inline">{{ $t(`instance.detail.task.${activeTask.taskType}`) }}</span>
           </div>
-          <span v-if="taskQueryFailed || loadError" role="status" class="text-sm text-amber-700 dark:text-amber-300">{{ t('instanceUX.stale') }}</span>
+          <span v-if="taskQueryFailed || loadError" role="status" class="text-sm text-warning">{{ t('instanceUX.stale') }}</span>
           <!-- Transfer Lock Warning -->
           <div
             v-if="!isAdminEntry && hasPendingTransfer"
-            class="flex items-center gap-2 px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm"
-            :class="themeStore.isDark ? 'bg-yellow-900/30 text-yellow-400' : 'bg-yellow-100 text-yellow-700'"
+            class="badge badge-warning py-1"
           >
             <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -2584,8 +2580,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <!-- Suspended Warning -->
           <div
             v-if="isSuspended"
-            class="flex items-center gap-2 px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm"
-            :class="themeStore.isDark ? 'bg-red-900/30 text-red-400' : 'bg-red-100 text-red-700'"
+            class="badge badge-error py-1"
           >
             <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
@@ -2598,11 +2593,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
             class="instance-cloud-init-actions contents"
           >
             <button
-              class="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all"
-              :class="[
-                themeStore.isDark ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' : 'bg-amber-50 text-amber-600 border border-amber-200',
-                cloudInitChecking ? 'opacity-70 cursor-wait' : 'hover:opacity-80 cursor-pointer'
-              ]"
+              class="btn-warning"
               :disabled="cloudInitChecking || cloudInitManualCompleting"
               :title="cloudInitBannerTooltip"
               @click="checkCloudInitStatus"
@@ -2617,15 +2608,14 @@ function formatShortDate(dateStr: string | null | undefined): string {
               <span class="sm:hidden">{{ cloudInitBannerShort }}</span>
               <span class="hidden sm:inline">{{ cloudInitBannerTitle }}</span>
               <span
-                class="hidden sm:inline text-xs font-medium"
-                :class="themeStore.isDark ? 'text-amber-300' : 'text-amber-700'"
+                class="hidden text-xs font-medium sm:inline"
               >
                 · {{ cloudInitBannerRetryText }}
               </span>
             </button>
             <button
               v-if="canManualCompleteCloudInit"
-              class="btn-secondary btn-sm sm:btn inline-flex"
+              class="btn-secondary"
               :disabled="cloudInitChecking || cloudInitManualCompleting"
               :title="$t('instance.detail.cloudInit.manualComplete')"
               @click="manualCompleteCloudInit"
@@ -2643,7 +2633,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <button
             v-if="isRunning || isStopped"
             type="button"
-            class="btn-secondary btn-sm sm:btn gap-1.5"
+            class="btn-primary"
             :disabled="!isRunning || waitingForPower || !!loadError"
             :title="isRunning ? $t('terminal.title') : $t('terminal.requiresRunning')"
             @click="openTerminal"
@@ -2657,7 +2647,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
             <Power v-if="!isAdminEntry" class="instance-power-icon hidden" aria-hidden="true" />
             <select
               v-model="powerAction"
-              class="btn-secondary btn-sm sm:btn"
+              class="btn-secondary"
               :aria-label="$t('instance.detail.actions.powerMenu')"
               :disabled="isOperationDisabled || (!isRunning && !isStopped)"
               @change="handlePowerAction"
@@ -2682,7 +2672,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
             <button
               ref="instanceActionsToggle"
               type="button"
-              class="btn-secondary btn-sm sm:hidden"
+              class="btn-secondary sm:hidden"
               :aria-label="$te('instance.card.moreActions') ? $t('instance.card.moreActions') : $t('common.actions')"
               :aria-expanded="showInstanceActions"
               aria-controls="instance-secondary-actions"
@@ -2701,22 +2691,21 @@ function formatShortDate(dateStr: string | null | undefined): string {
               :class="{ 'is-open': showInstanceActions }"
               @click="showInstanceActions && closeInstanceActions(true)"
             >
-          <RouterLink v-if="!isAdminEntry && configStore.ticketEnabled && instance.isInstanceOwner" class="btn-secondary btn-sm sm:btn"
+          <RouterLink v-if="!isAdminEntry && configStore.ticketEnabled && instance.isInstanceOwner" class="btn-secondary"
             :to="{ path: ticketsPath(), query: { compose: '1', instanceId: String(instance.id) } }">{{ t('nav.tickets') }}</RouterLink>
           <button
             :disabled="isOperationDisabled"
-            class="btn-secondary btn-sm sm:btn"
+            class="btn-secondary"
             @click="openRenameModal"
           >
             <Pencil v-if="!isAdminEntry" class="h-4 w-4 sm:hidden" aria-hidden="true" />
             <span>{{ $t('instance.actions.rename') }}</span>
           </button>
-          <!-- 复制按钮（特殊颜色标记，只在停机时可用） -->
+          <!-- 复制按钮（只在停机时可用） -->
           <button
             v-if="isStopped && canClone"
             :disabled="isOperationDisabled"
-            class="btn-sm sm:btn inline-flex rounded-lg"
-            :class="themeStore.isDark ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-800 hover:bg-gray-900 text-white'"
+            class="btn-secondary"
             :title="actionLoading === 'clone' ? '' : $t('instance.actions.clone')"
             @click="handleAction('clone')"
           >
@@ -2733,8 +2722,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <button
             v-if="isRunning && canClone"
             disabled
-            class="btn-sm sm:btn inline-flex rounded-lg opacity-50 cursor-not-allowed"
-            :class="themeStore.isDark ? 'bg-gray-700/50 text-white' : 'bg-gray-800/50 text-white'"
+            class="btn-secondary"
             :title="$t('instance.detail.actions.stopRequiredHint')"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2746,7 +2734,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <button
             v-if="canRebuild"
             :disabled="isOperationDisabled"
-            class="btn-secondary btn-sm sm:btn inline-flex"
+            class="btn-secondary"
             :title="$t('instance.detail.rebuild.title')"
             @click="handleRebuildClick"
           >
@@ -2757,7 +2745,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <button
             v-if="canSyncStatus"
             :disabled="syncStatusLoading"
-            class="btn-secondary btn-sm sm:btn inline-flex"
+            class="btn-secondary"
             :title="$t('instance.detail.actions.syncStatus')"
             @click="handleSyncStatus"
           >
@@ -2771,7 +2759,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <button
             v-if="!isAdminEntry && canTransfer && !showPaidSubscriptionCard"
             :disabled="isOperationDisabled"
-            class="btn-secondary btn-sm sm:btn inline-flex"
+            class="btn-secondary"
             :title="$t('transfer.actions.transfer')"
             @click="handleTransferBtnClick"
           >
@@ -2782,8 +2770,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <button
             v-if="canSuspend && !isSuspended"
             :disabled="suspendLoading"
-            class="btn-sm sm:btn inline-flex rounded-lg"
-            :class="themeStore.isDark ? 'bg-warning hover:bg-warning/90 text-white' : 'bg-warning hover:bg-warning/90 text-white'"
+            class="btn-warning"
             :title="$t('instance.detail.actions.suspend')"
             @click="handleSuspend"
           >
@@ -2800,8 +2787,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
           <button
             v-if="canSuspend && isSuspended"
             :disabled="suspendLoading"
-            class="btn-sm sm:btn inline-flex rounded-lg"
-            :class="themeStore.isDark ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-green-500 hover:bg-green-600 text-white'"
+            class="btn-success"
             :title="$t('instance.detail.actions.unsuspend')"
             @click="handleUnsuspend"
           >
@@ -2814,7 +2800,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
             </svg>
             <span class="ml-1">{{ $t('instance.actions.unsuspend') }}</span>
           </button>
-          <button v-if="canDeleteInstance" :disabled="isOperationDisabled" class="btn-danger btn-sm sm:btn" @click="handleAction('delete')">
+          <button v-if="canDeleteInstance" :disabled="isOperationDisabled" class="btn-danger" @click="handleAction('delete')">
             <svg v-if="actionLoading === 'delete'" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
@@ -2833,10 +2819,10 @@ function formatShortDate(dateStr: string | null | undefined): string {
         <span class="font-mono">#{{ instance.id }}</span>
         <time v-if="lastChecked" :datetime="lastChecked.toISOString()">{{ t('instanceUX.lastChecked') }} · {{ lastChecked.toLocaleTimeString() }}</time>
         <span v-if="instance.expires_at">{{ t('instance.expireAt') }} · {{ new Date(instance.expires_at).toLocaleString() }}</span>
-        <button v-if="addresses.length" type="button" class="min-h-11" :aria-pressed="!maskAddresses" @click="maskAddresses = !maskAddresses">
+        <button v-if="addresses.length" type="button" class="btn-ghost btn-sm touch-target" :aria-pressed="!maskAddresses" @click="maskAddresses = !maskAddresses">
           {{ t(maskAddresses ? 'instanceUX.showIP' : 'instanceUX.hideIP') }}
         </button>
-        <button v-for="(ip, index) in addresses" :key="index" type="button" class="min-h-11 max-w-full break-all text-left"
+        <button v-for="(ip, index) in addresses" :key="index" type="button" class="btn-ghost btn-sm touch-target max-w-full break-all text-left"
           @click="copyToClipboard(ip)">{{ t('common.copy') }} {{ ip.includes(':') ? 'IPv6' : 'IPv4' }} · {{ maskAddresses ? '••••' : ip }}</button>
       </div>
       <select class="input min-h-11 w-full lg:hidden" :aria-label="t('instanceUX.sections')" :value="activeTab"
@@ -2895,18 +2881,14 @@ function formatShortDate(dateStr: string | null | undefined): string {
               {{ $t('instance.errorBanner.title') }}
             </p>
             <p
-              class="text-xs mt-0.5"
-              :class="themeStore.isDark ? 'text-red-300/70' : 'text-red-600'"
+              class="mt-0.5 text-xs text-error"
             >
               {{ $t('instance.errorBanner.description') }}
             </p>
           </div>
         </div>
         <button
-          class="flex-shrink-0 px-4 py-2 text-sm font-medium rounded-lg transition-colors w-full sm:w-auto text-center"
-          :class="themeStore.isDark
-            ? 'bg-red-600 hover:bg-red-700 text-white'
-            : 'bg-red-600 hover:bg-red-700 text-white'"
+          class="btn-danger touch-target w-full shrink-0 sm:w-auto"
           :disabled="errorDestroyLoading"
           @click="handleErrorDestroy"
         >
@@ -2929,92 +2911,49 @@ function formatShortDate(dateStr: string | null | undefined): string {
             <!-- Host Announcement Banner -->
             <div
               v-if="(instance as any).hostAnnouncement"
-              class="relative overflow-hidden rounded-lg border px-4 py-3.5 sm:px-5 sm:py-4"
-              :class="themeStore.isDark
-                ? 'border-slate-700/80 bg-gray-900'
-                : 'border-slate-200 bg-white shadow-sm'"
+              class="card space-y-3 p-4 [overflow-wrap:anywhere] sm:p-5"
             >
-              <div class="relative flex flex-col gap-3">
-                <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
-                  <div class="flex items-start gap-3 min-w-0">
-                    <div
-                      class="flex h-10 w-10 sm:h-11 sm:w-11 flex-shrink-0 items-center justify-center rounded-lg border shadow-sm"
-                      :class="themeStore.isDark
-                        ? 'border-slate-700 bg-gray-800 text-sky-300'
-                        : 'border-slate-200 bg-white text-sky-600'"
-                    >
-                      <AnnouncementIcon class="h-7 w-7 sm:h-[30px] sm:w-[30px]" />
-                    </div>
-
-                    <div class="min-w-0">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <h3
-                          class="text-sm sm:text-[15px] font-semibold"
-                          :class="themeStore.isDark ? 'text-slate-100' : 'text-slate-900'"
-                        >
-                          {{ $t('instance.hostAnnouncement') }}
-                        </h3>
-                      </div>
-                      <p
-                        class="mt-0.5 text-[11px] sm:text-xs uppercase tracking-[0.16em]"
-                        :class="themeStore.isDark ? 'text-slate-400' : 'text-slate-500'"
-                      >
-                        {{ instanceHostName }}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div
-                    class="hidden sm:flex h-9 items-center rounded-full border px-3 text-[10px] font-medium uppercase tracking-[0.18em]"
-                    :class="themeStore.isDark
-                      ? 'border-slate-700 bg-slate-900/70 text-slate-300'
-                      : 'border-slate-200 bg-white/80 text-slate-600'"
-                  >
-                    {{ instanceHostName }}
-                  </div>
+              <div class="flex items-center gap-3">
+                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent/10 text-primary">
+                  <AnnouncementIcon class="h-5 w-5" />
                 </div>
-
-                <p
-                  class="text-sm leading-6 sm:text-[15px] sm:leading-7 whitespace-pre-wrap break-words"
-                  :class="themeStore.isDark ? 'text-slate-200/92' : 'text-slate-700'"
-                >
-                  {{ (instance as any).hostAnnouncement }}
-                </p>
+                <div class="min-w-0">
+                  <h3 class="text-sm font-semibold text-themed">{{ $t('instance.hostAnnouncement') }}</h3>
+                  <p class="mt-0.5 text-xs text-themed-muted">{{ instanceHostName }}</p>
+                </div>
               </div>
+              <p class="whitespace-pre-wrap text-sm leading-6 text-themed">{{ (instance as any).hostAnnouncement }}</p>
             </div>
 
             <!-- Paid Subscription Card (only for paid instances) -->
             <div
               v-if="showPaidSubscriptionCard"
-              class="card p-4 sm:p-5"
+              class="card p-4 [overflow-wrap:anywhere] sm:p-5"
             >
               <div class="flex flex-col gap-4">
                 <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <span
-                        class="inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
-                        :class="themeStore.isDark ? 'border-gray-800 bg-gray-900 text-gray-300' : 'border-gray-200 bg-gray-50 text-gray-600'"
+                        class="badge badge-default"
                       >
                         {{ $t('instance.subscription.premium') }}
                       </span>
                       <span
-                        class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                        class="badge"
                         :class="
                           subscriptionRemainingDays <= 0
-                            ? (themeStore.isDark ? 'bg-red-500/10 text-red-400' : 'bg-red-50 text-red-600')
+                            ? 'badge-error'
                             : subscriptionRemainingDays <= 7
-                              ? (themeStore.isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-50 text-amber-700')
-                              : (themeStore.isDark ? 'bg-green-500/10 text-green-400' : 'bg-green-50 text-green-700')
+                              ? 'badge-warning'
+                              : 'badge-success'
                         "
                       >
                         {{ subscriptionRemainingDisplay.text }}
                       </span>
                       <span
-                        class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                        :class="subscriptionAutoRenewEnabled
-                          ? (themeStore.isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-50 text-emerald-700')
-                          : (themeStore.isDark ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-600')"
+                        class="badge"
+                        :class="subscriptionAutoRenewEnabled ? 'badge-success' : 'badge-default'"
                       >
                         {{ subscriptionAutoRenewEnabled ? $t('instance.subscription.autoRenewOn') : $t('instance.subscription.autoRenewOff') }}
                       </span>
@@ -3022,14 +2961,12 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
                     <div class="mt-4 min-w-0">
                       <h3
-                        class="text-lg sm:text-xl font-semibold truncate"
-                        :class="themeStore.isDark ? 'text-white' : 'text-gray-900'"
+                        class="text-lg sm:text-xl font-semibold truncate text-themed"
                       >
                         {{ (instance as any).planName }}
                       </h3>
                       <p
-                        class="mt-1 text-sm truncate"
-                        :class="themeStore.isDark ? 'text-gray-400' : 'text-gray-600'"
+                        class="mt-1 text-sm truncate text-themed-muted"
                       >
                         {{ (instance as any).packageName }}
                       </p>
@@ -3037,24 +2974,21 @@ function formatShortDate(dateStr: string | null | undefined): string {
                   </div>
 
                   <div
-                    class="rounded-xl border px-4 py-3 lg:min-w-[220px]"
-                    :class="themeStore.isDark ? 'border-gray-800 bg-gray-950/80' : 'border-gray-200 bg-gray-50/80'"
+                    class="rounded-lg border border-themed bg-themed-secondary px-4 py-3 lg:min-w-[220px]"
                   >
                     <div class="flex items-start justify-between gap-3">
                       <div class="min-w-0">
-                        <div class="text-[11px] uppercase tracking-[0.06em]" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">
+                        <div class="text-xs text-themed-muted">
                           {{ configStore.freeSiteMode ? freeSiteCopy.renewPrice : $t('instance.subscription.renewPrice') }}
                         </div>
-                        <div class="mt-1.5 flex items-end gap-1.5">
+                        <div class="mt-1.5 flex flex-wrap items-end gap-1.5">
                           <span
-                            class="text-3xl font-semibold leading-none tracking-tight tabular-nums"
-                            :class="themeStore.isDark ? 'text-white' : 'text-gray-900'"
+                            class="text-3xl font-semibold leading-none tracking-tight tabular-nums text-themed"
                           >
                             <span class="align-[0.14em] text-[0.62em] font-medium text-themed-muted">¥</span>{{ getRenewPrice(instance).toFixed(2) }}
                           </span>
                           <span
-                            class="pb-0.5 text-xs"
-                            :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'"
+                            class="pb-0.5 text-xs text-themed-muted"
                           >
                             {{ getBillingCycleShort((instance as any).billingCycle) }}
                           </span>
@@ -3063,18 +2997,14 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
                       <span
                         v-if="hasAffDiscount(instance)"
-                        class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium"
-                        :class="themeStore.isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-50 text-emerald-700'"
+                        class="badge badge-success"
                       >
                         {{ getAffDiscountText(instance) }}
                       </span>
                       <button
                         v-else-if="canApplyAffCode(instance)"
                         type="button"
-                        class="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors"
-                        :class="themeStore.isDark
-                          ? 'bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                          : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'"
+                        class="btn-success btn-sm touch-target shrink-0"
                         @click="showApplyAffModal = true"
                       >
                         {{ $t('instance.subscription.applyAffShort') }}
@@ -3085,22 +3015,20 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
                 <div class="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
                   <div
-                    class="min-h-[84px] rounded-xl border p-3"
-                    :class="themeStore.isDark ? 'border-gray-800 bg-gray-950/60' : 'border-gray-200 bg-gray-50/80'"
+                    class="min-w-0 rounded-lg border border-themed bg-themed-secondary p-3"
                   >
-                    <div class="text-[11px] uppercase tracking-[0.06em]" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">
+                    <div class="text-xs text-themed-muted">
                       {{ $t('instance.subscription.expiresAt') }}
                     </div>
-                    <div class="mt-1.5 text-sm font-medium tabular-nums" :class="themeStore.isDark ? 'text-white' : 'text-gray-900'">
+                    <div class="mt-1.5 text-sm font-medium tabular-nums text-themed">
                       {{ formatShortDate(instance.expires_at) }}
                     </div>
                   </div>
 
                   <div
-                    class="min-h-[84px] rounded-xl border p-3"
-                    :class="themeStore.isDark ? 'border-gray-800 bg-gray-950/60' : 'border-gray-200 bg-gray-50/80'"
+                    class="min-w-0 rounded-lg border border-themed bg-themed-secondary p-3"
                   >
-                    <div class="text-[11px] uppercase tracking-[0.06em]" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">
+                    <div class="text-xs text-themed-muted">
                       {{ $t('instance.subscription.expiresIn') }}
                     </div>
                     <div class="mt-1.5 text-sm font-medium tabular-nums" :class="subscriptionRemainingDisplay.className">
@@ -3109,29 +3037,25 @@ function formatShortDate(dateStr: string | null | undefined): string {
                   </div>
 
                   <div
-                    class="min-h-[84px] rounded-xl border p-3"
-                    :class="themeStore.isDark ? 'border-gray-800 bg-gray-950/60' : 'border-gray-200 bg-gray-50/80'"
+                    class="min-w-0 rounded-lg border border-themed bg-themed-secondary p-3"
                   >
-                    <div class="text-[11px] uppercase tracking-[0.06em]" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">
+                    <div class="text-xs text-themed-muted">
                       {{ configStore.freeSiteMode ? freeSiteCopy.billingCycle : $t('instance.subscription.billingCycle') }}
                     </div>
-                    <div class="mt-1.5 text-sm font-medium" :class="themeStore.isDark ? 'text-white' : 'text-gray-900'">
+                    <div class="mt-1.5 text-sm font-medium text-themed">
                       {{ getBillingCycleText((instance as any).billingCycle) }}
                     </div>
                   </div>
 
                   <div
-                    class="min-h-[84px] rounded-xl border p-3"
-                    :class="themeStore.isDark ? 'border-gray-800 bg-gray-950/60' : 'border-gray-200 bg-gray-50/80'"
+                    class="min-w-0 rounded-lg border border-themed bg-themed-secondary p-3"
                   >
-                    <div class="text-[11px] uppercase tracking-[0.06em]" :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'">
+                    <div class="text-xs text-themed-muted">
                       {{ $t('instance.subscription.autoRenew') }}
                     </div>
                     <div
                       class="mt-1.5 text-sm font-medium"
-                      :class="subscriptionAutoRenewEnabled
-                        ? (themeStore.isDark ? 'text-emerald-400' : 'text-emerald-700')
-                        : (themeStore.isDark ? 'text-gray-200' : 'text-gray-900')"
+                      :class="subscriptionAutoRenewEnabled ? 'text-success' : 'text-themed'"
                     >
                       {{ subscriptionAutoRenewEnabled ? $t('instance.subscription.autoRenewEnabled') : $t('instance.subscription.autoRenewDisabled') }}
                     </div>
@@ -3140,13 +3064,12 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
                 <div
                   v-if="!isHostOwnerOnly"
-                  class="border-t pt-4"
-                  :class="themeStore.isDark ? 'border-gray-800' : 'border-gray-200'"
+                  class="border-t border-themed pt-4"
                 >
                   <div class="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
                     <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap">
 	                      <button
-	                        class="btn-secondary btn-sm w-full justify-center sm:w-auto sm:min-w-[110px]"
+	                        class="btn-secondary touch-target w-full sm:w-auto"
 	                        :disabled="isOperationDisabled"
 	                        :class="isOperationDisabled ? 'opacity-50 cursor-not-allowed' : ''"
 	                        @click="showRenewModal = true"
@@ -3155,7 +3078,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
 	                      </button>
 
 	                      <button
-	                        class="btn-secondary btn-sm w-full justify-center sm:w-auto sm:min-w-[110px]"
+	                        class="btn-secondary touch-target w-full sm:w-auto"
 	                        :disabled="isOperationDisabled"
 	                        :class="isOperationDisabled ? 'opacity-50 cursor-not-allowed' : ''"
 	                        @click="showAutoRenewModal = true"
@@ -3165,7 +3088,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
 	                      <button
 	                        v-if="instance.package_id && (instance as any).planId"
-	                        class="btn-secondary btn-sm w-full justify-center sm:w-auto sm:min-w-[110px]"
+	                        class="btn-secondary touch-target w-full sm:w-auto"
 	                        :disabled="isOperationDisabled"
 	                        :class="isOperationDisabled ? 'opacity-50 cursor-not-allowed' : ''"
 	                        @click="showChangePlanModal = true"
@@ -3176,7 +3099,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
                       <button
                         v-if="!isAdminEntry && canTransfer"
                         :disabled="isOperationDisabled"
-                        class="btn-secondary btn-sm w-full justify-center sm:w-auto sm:min-w-[110px]"
+                        class="btn-secondary touch-target w-full sm:w-auto"
                         @click="handleTransferBtnClick"
                       >
                         {{ $t('transfer.actions.transfer') }}
@@ -3185,7 +3108,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
 	                    <button
 	                      :disabled="destroyButtonDisabled || isOperationDisabled"
-	                      class="btn-danger btn-sm w-full lg:w-auto lg:min-w-[110px]"
+	                      class="btn-danger touch-target w-full lg:w-auto"
 	                      :class="(destroyButtonDisabled || isOperationDisabled) ? 'opacity-50 cursor-not-allowed' : ''"
 	                      @click="showDestroyModal = true"
 	                    >
@@ -3667,8 +3590,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
               </button>
               <button
                 :disabled="suspendLoading"
-                class="text-white"
-                :class="themeStore.isDark ? 'bg-warning hover:bg-warning/90 px-4 py-2 rounded-lg' : 'bg-warning hover:bg-warning/90 px-4 py-2 rounded-lg'"
+                class="btn-warning w-full sm:w-auto"
                 @click="confirmSuspend"
               >
                 <svg v-if="suspendLoading" class="w-4 h-4 mr-1 inline animate-spin" fill="none" viewBox="0 0 24 24">
@@ -3774,36 +3696,30 @@ function formatShortDate(dateStr: string | null | undefined): string {
           />
           <!-- 弹窗内容 -->
           <div
-            class="relative w-full max-w-md rounded-xl shadow-xl overflow-hidden"
-            :class="themeStore.isDark ? 'bg-neutral-800' : 'bg-white'"
+            class="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-themed bg-[var(--popover)] text-themed shadow-lg [overflow-wrap:anywhere]"
           >
             <!-- 标题 -->
             <div
-              class="px-6 py-4 border-b"
-              :class="themeStore.isDark ? 'border-neutral-700' : 'border-gray-100'"
+              class="border-b border-themed px-4 py-4 sm:px-6"
             >
               <h3
-                class="text-lg font-semibold"
-                :class="themeStore.isDark ? 'text-white' : 'text-gray-900'"
+                class="text-lg font-semibold text-themed"
               >
                 {{ $t('instance.subscription.autoRenew') }}
               </h3>
             </div>
             <!-- 内容 -->
-            <div class="px-6 py-5">
+            <div class="px-4 py-5 sm:px-6">
               <!-- 当前状态 -->
               <div
-                class="flex items-center justify-between p-4 rounded-lg mb-4"
-                :class="themeStore.isDark ? 'bg-neutral-700/50' : 'bg-gray-50'"
+                class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-themed-secondary p-3"
               >
-                <span :class="themeStore.isDark ? 'text-slate-300' : 'text-gray-600'">
+                <span class="text-themed-muted">
                   {{ $t('instance.subscription.currentStatus') }}
                 </span>
                 <span
                   class="font-medium"
-                  :class="(instance as any).autoRenew
-                    ? (themeStore.isDark ? 'text-emerald-400' : 'text-emerald-600')
-                    : (themeStore.isDark ? 'text-slate-400' : 'text-gray-500')"
+                  :class="(instance as any).autoRenew ? 'text-success' : 'text-themed-muted'"
                 >
                   {{ (instance as any).autoRenew
                     ? $t('instance.subscription.autoRenewEnabled')
@@ -3812,8 +3728,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
               </div>
               <!-- 说明 -->
               <p
-                class="text-sm mb-4"
-                :class="themeStore.isDark ? 'text-slate-400' : 'text-gray-500'"
+                class="mb-4 text-sm text-themed-muted"
               >
                 {{ $t('instance.subscription.autoRenewDesc', {
                   cycle: getBillingCycleText((instance as any).billingCycle),
@@ -3822,8 +3737,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
               </p>
               <!-- 提示 -->
               <div
-                class="flex items-start gap-2 p-3 rounded-lg text-sm"
-                :class="themeStore.isDark ? 'bg-blue-500/10 text-blue-400' : 'bg-blue-50 text-blue-600'"
+                class="flex items-start gap-2 rounded-lg bg-accent/10 p-3 text-sm text-themed"
               >
                 <svg class="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -3833,24 +3747,17 @@ function formatShortDate(dateStr: string | null | undefined): string {
             </div>
             <!-- 操作按钮 -->
             <div
-              class="px-6 py-4 border-t flex gap-3"
-              :class="themeStore.isDark ? 'border-neutral-700' : 'border-gray-100'"
+              class="flex flex-col gap-2 border-t border-themed px-4 py-4 sm:flex-row sm:justify-end sm:px-6"
             >
               <button
-                class="flex-1 px-4 py-2 text-sm font-medium rounded-lg transition-colors"
-                :class="themeStore.isDark
-                  ? 'bg-neutral-700 text-white hover:bg-neutral-600'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
+                class="btn-secondary touch-target"
                 @click="showAutoRenewModal = false"
               >
                 {{ $t('common.cancel') }}
               </button>
               <button
                 v-if="(instance as any).autoRenew"
-                class="flex-1 px-4 py-2 text-sm font-medium rounded-lg transition-colors"
-                :class="themeStore.isDark
-                  ? 'bg-red-600 hover:bg-red-700 text-white'
-                  : 'bg-red-500 hover:bg-red-600 text-white'"
+                class="btn-danger touch-target"
                 :disabled="autoRenewLoading"
                 @click="handleSetAutoRenew(false)"
               >
@@ -3865,10 +3772,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
               </button>
               <button
                 v-else
-                class="flex-1 px-4 py-2 text-sm font-medium rounded-lg transition-colors"
-                :class="themeStore.isDark
-                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  : 'bg-emerald-500 hover:bg-emerald-600 text-white'"
+                class="btn-primary touch-target"
                 :disabled="autoRenewLoading"
                 @click="handleSetAutoRenew(true)"
               >
@@ -3907,55 +3811,15 @@ function formatShortDate(dateStr: string | null | undefined): string {
   max-width: calc(100% - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
 }
 
-/* ============================================================
-   Nimbus polish for the instance detail view.
-   Motion is subtle and always disabled under reduced-motion.
-   ============================================================ */
-
-/* Back affordance + instance icon: gentle hover lift */
-.nimbus-back,
-.nimbus-icon-btn {
-  will-change: transform;
-}
-.nimbus-back:hover,
-.nimbus-icon-btn:hover {
-  transform: translateY(-1px);
-}
-.nimbus-back:active,
-.nimbus-icon-btn:active {
-  transform: translateY(0);
-}
-
-/* Indigo ambient glow behind the instance icon */
-.nimbus-icon-glow {
-  background: radial-gradient(closest-side, rgba(79, 70, 229, 0.30), transparent 78%);
-  opacity: 0.5;
-  pointer-events: none;
-}
-
 .nimbus-status-pill {
-  --status-light: #475569;
-  --status-dark: #cbd5e1;
-  color: var(--status-light);
+  color: var(--muted-foreground);
   border-color: color-mix(in srgb, currentColor 25%, transparent);
   background: color-mix(in srgb, currentColor 10%, transparent);
-  line-height: 1.1;
+  line-height: 1.25;
 }
-.nimbus-status-pill.is-dark {
-  color: var(--status-dark);
-}
-.nimbus-status-pill[data-tone='badge-success'] {
-  --status-light: #15803d;
-  --status-dark: #86efac;
-}
-.nimbus-status-pill[data-tone='badge-warning'] {
-  --status-light: #92400e;
-  --status-dark: #fcd34d;
-}
-.nimbus-status-pill[data-tone='badge-error'] {
-  --status-light: #b91c1c;
-  --status-dark: #fca5a5;
-}
+.nimbus-status-pill[data-tone='badge-success'] { color: var(--success); }
+.nimbus-status-pill[data-tone='badge-warning'] { color: var(--warning); }
+.nimbus-status-pill[data-tone='badge-error'] { color: var(--destructive); }
 .nimbus-status-dot {
   display: inline-block;
   width: 0.4rem;
@@ -3980,7 +3844,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
   outline: none;
   border-top-left-radius: var(--radius-ui);
   border-top-right-radius: var(--radius-ui);
-  box-shadow: inset 0 0 0 2px rgba(79, 70, 229, 0.45);
+  box-shadow: inset 0 0 0 2px var(--ring);
 }
 
 /* Error banner entrance */
@@ -4013,15 +3877,8 @@ function formatShortDate(dateStr: string | null | undefined): string {
   }
 }
 
-.instance-detail-actions > button,
-.instance-power-control > select,
-.instance-more-actions > button,
-.instance-secondary-actions > button,
-.instance-cloud-init-actions > button {
-  min-height: 2.25rem;
-  padding: 0.375rem 0.625rem;
-  justify-content: center;
-  font-size: 0.75rem;
+.instance-detail-actions :is(button, select, a) {
+  max-width: 100%;
 }
 
 .instance-power-control > select {
@@ -4050,18 +3907,18 @@ function formatShortDate(dateStr: string | null | undefined): string {
     flex-direction: column;
     gap: 0.25rem;
     padding: 0.375rem;
-    border: 1px solid var(--kawaii-line);
+    border: 1px solid var(--border);
     border-radius: var(--radius-ui);
-    background: var(--kawaii-surface);
-    box-shadow: var(--kawaii-shadow);
+    background: var(--popover);
+    box-shadow: var(--surface-shadow);
   }
 
   .instance-secondary-actions.is-open {
     display: flex;
   }
 
-  .instance-secondary-actions > button {
-    min-height: 2.5rem;
+  .instance-secondary-actions > :is(button, a) {
+    min-height: var(--tap-target);
     justify-content: flex-start;
     text-align: start;
   }
@@ -4096,6 +3953,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
     align-self: stretch;
     width: 100%;
     appearance: none;
+    background-image: none;
     padding-inline: 2rem;
     text-align: center;
   }
@@ -4132,10 +3990,6 @@ function formatShortDate(dateStr: string | null | undefined): string {
     flex: none;
   }
 
-  .instance-user-actions .instance-secondary-actions > button {
-    min-height: 2.75rem;
-  }
-
   .instance-user-actions .instance-secondary-actions > button > span {
     margin-inline-start: 0;
   }
@@ -4163,16 +4017,8 @@ function formatShortDate(dateStr: string | null | undefined): string {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nimbus-back,
-  .nimbus-icon-btn,
   .nimbus-tab {
     transition: none;
-  }
-  .nimbus-back:hover,
-  .nimbus-icon-btn:hover,
-  .nimbus-back:active,
-  .nimbus-icon-btn:active {
-    transform: none;
   }
   .nimbus-alert {
     animation: none;

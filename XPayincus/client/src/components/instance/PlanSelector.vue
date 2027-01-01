@@ -5,7 +5,6 @@
  * 现代化卡片式布局，清晰的参数分组
  */
 import { useI18n } from 'vue-i18n'
-import { useThemeStore } from '@/stores/theme'
 import { getFreeSiteBillingCycleLabel } from '@/utils/freeSiteFun'
 
 interface PackagePlan {
@@ -59,7 +58,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const themeStore = useThemeStore()
 
 function formatMemory(mb: number): string {
   if (mb >= 1024) return (mb / 1024).toFixed(mb >= 10240 ? 0 : 1) + ' GB'
@@ -154,16 +152,12 @@ function handleSelect(plan: PackagePlan): void {
 </script>
 
 <template>
-  <div class="card p-4 sm:p-5">
+  <div class="card min-w-0 p-3 [overflow-wrap:anywhere] sm:p-5">
     <div class="mb-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
       <span
-        class="w-6 h-6 rounded-full text-sm font-bold flex items-center justify-center"
-        :class="themeStore.isDark ? 'bg-white text-gray-900' : 'bg-gray-900 text-white'"
+        class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-xs font-semibold text-primary"
       >{{ props.stepNumber }}</span>
-      <h2
-        class="text-sm font-medium"
-        :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'"
-      >
+      <h2 class="text-sm font-semibold text-themed">
         {{ props.title || t('instance.selector.selectPlan') }}
       </h2>
       <span class="col-start-2 text-xs text-themed-muted sm:col-start-3 sm:text-right">
@@ -173,8 +167,7 @@ function handleSelect(plan: PackagePlan): void {
 
     <div
       v-if="prerequisiteMessage"
-      class="mb-4 rounded-lg border px-3 py-2 text-xs leading-relaxed"
-      :class="themeStore.isDark ? 'border-amber-500/30 bg-amber-900/20 text-amber-300' : 'border-amber-200 bg-amber-50 text-amber-700'"
+      class="mb-4 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-warning"
     >
       {{ prerequisiteMessage }}
     </div>
@@ -198,19 +191,7 @@ function handleSelect(plan: PackagePlan): void {
       <div
         v-for="plan in plans"
         :key="plan.id"
-        :class="[
-          'relative rounded-xl border-2 p-4 transition-all duration-200',
-          isPlanDisabled(plan) ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
-          isPlanSelected(plan)
-            ? (themeStore.isDark
-              ? 'border-blue-500 bg-blue-500/10 shadow-lg shadow-blue-500/10'
-              : 'border-blue-500 bg-blue-50 shadow-lg shadow-blue-500/10')
-            : isPlanDisabled(plan)
-              ? (themeStore.isDark ? 'border-gray-800 bg-gray-900/40' : 'border-gray-200 bg-gray-50')
-              : (themeStore.isDark
-                ? 'border-gray-800 hover:border-gray-700 hover:bg-gray-800/50'
-                : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50')
-        ]"
+        class="relative min-w-0 cursor-pointer rounded-md border border-themed p-3 transition-colors hover:bg-themed-secondary aria-pressed:border-primary aria-pressed:bg-accent/10 aria-disabled:cursor-not-allowed aria-disabled:bg-themed-secondary sm:p-4"
         role="button" :aria-disabled="isPlanDisabled(plan)" :aria-pressed="isPlanSelected(plan)"
         :tabindex="isPlanDisabled(plan) ? -1 : 0"
         @keydown.enter.prevent="handleSelect(plan)" @keydown.space.prevent="handleSelect(plan)"
@@ -219,27 +200,25 @@ function handleSelect(plan: PackagePlan): void {
         <!-- 选中标识 -->
         <div
           v-if="isPlanSelected(plan)"
-          class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-blue-500 flex items-center justify-center shadow-lg"
+          class="absolute end-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[color:var(--primary-foreground)]"
         >
-          <svg class="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
+          <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
             <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
           </svg>
         </div>
 
         <!-- 头部：方案名 + SLA + 价格 -->
-        <div class="flex items-start justify-between gap-4 mb-3">
+        <div class="mb-3 flex flex-col items-start justify-between gap-2 pe-5 sm:flex-row sm:gap-4">
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h3
                 class="font-semibold text-base"
-                :class="themeStore.isDark ? 'text-white' : 'text-gray-900'"
               >
                 {{ plan.name }}
               </h3>
               <span
                 v-if="plan.isSoldOut"
-                class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium"
-                :class="themeStore.isDark ? 'bg-red-500/15 text-red-300' : 'bg-red-50 text-red-700'"
+                class="badge badge-error"
               >
                 {{ props.soldOutLabel || t('instance.selector.planSoldOut') }}
               </span>
@@ -247,10 +226,7 @@ function handleSelect(plan: PackagePlan): void {
               <!-- SLA 保证标签 -->
               <span
                 v-if="plan.slaGuarantee !== null"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium"
-                :class="themeStore.isDark
-                  ? 'bg-green-500/20 text-green-400'
-                  : 'bg-green-100 text-green-700'"
+                class="badge badge-success"
               >
                 <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                   <path fill-rule="evenodd" d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
@@ -260,18 +236,16 @@ function handleSelect(plan: PackagePlan): void {
             </div>
             <p
               v-if="plan.description"
-              class="text-xs mt-0.5 line-clamp-2 break-all"
-              :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-500'"
+              class="mt-0.5 line-clamp-2 text-xs text-themed-muted"
               :title="plan.description"
             >
               {{ plan.description }}
             </p>
           </div>
           <!-- 价格 -->
-          <div class="text-right flex-shrink-0">
+          <div class="flex max-w-full items-baseline gap-2 sm:block sm:max-w-[48%] sm:text-right">
             <div
-              class="text-xl font-bold"
-              :class="themeStore.isDark ? 'text-white' : 'text-gray-900'"
+              class="font-mono text-lg font-semibold tabular-nums sm:text-xl"
             >
               ¥{{ formatPrice(plan.price) }}
             </div>
@@ -283,16 +257,12 @@ function handleSelect(plan: PackagePlan): void {
 
         <!-- 资源配置区域 - 分组展示 -->
         <div
-          class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg"
-          :class="themeStore.isDark ? 'bg-gray-800/50' : 'bg-gray-100/50'"
+          class="grid grid-cols-2 gap-2 rounded-md bg-themed-secondary p-3 text-sm tabular-nums sm:grid-cols-4 sm:gap-3"
         >
           <!-- CPU -->
           <div class="text-center">
             <div class="text-xs text-themed-muted mb-0.5">CPU</div>
-            <div
-              class="font-semibold"
-              :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-800'"
-            >
+            <div class="font-semibold text-themed">
               {{ plan.cpu }}%
             </div>
           </div>
@@ -300,22 +270,16 @@ function handleSelect(plan: PackagePlan): void {
           <div class="text-center">
             <div class="text-xs text-themed-muted mb-0.5 leading-tight">
               <div>{{ t('instance.selector.memory') }}</div>
-              <div v-if="planHasSwap(plan)" class="opacity-60">SWAP ✅</div>
+              <div v-if="planHasSwap(plan)" class="text-themed-muted">SWAP ✓</div>
             </div>
-            <div
-              class="font-semibold"
-              :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-800'"
-            >
+            <div class="font-semibold text-themed">
               {{ formatMemory(plan.memory) }}
             </div>
           </div>
           <!-- 硬盘 -->
           <div class="text-center">
             <div class="text-xs text-themed-muted mb-0.5">{{ t('instance.selector.disk') }}</div>
-            <div
-              class="font-semibold"
-              :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-800'"
-            >
+            <div class="font-semibold text-themed">
               {{ formatDisk(plan.disk) }}
             </div>
           </div>
@@ -323,12 +287,9 @@ function handleSelect(plan: PackagePlan): void {
           <div class="text-center">
             <div class="text-xs text-themed-muted mb-0.5">
               {{ t('billing.traffic') }}
-              <span class="opacity-60">({{ t('billing.trafficBidirectional') }})</span>
+              <span class="text-themed-muted">({{ t('billing.trafficBidirectional') }})</span>
             </div>
-            <div
-              class="font-semibold"
-              :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-800'"
-            >
+            <div class="font-semibold text-themed">
               {{ formatTraffic(plan.trafficLimit) }}
             </div>
           </div>
@@ -341,19 +302,19 @@ function handleSelect(plan: PackagePlan): void {
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
             <span class="text-themed-muted">{{ t('instance.selector.ports') }}:</span>
-            <span :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'">{{ formatLimit(plan.portLimit) }}</span>
+            <span class="text-themed">{{ formatLimit(plan.portLimit) }}</span>
           </div>
           <div class="flex items-center gap-1">
             <svg class="w-3.5 h-3.5 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
             </svg>
             <span class="text-themed-muted">{{ t('instance.selector.snapshots') }}:</span>
-            <span :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'">{{ formatLimit(plan.snapshotLimit) }}</span>
+            <span class="text-themed">{{ formatLimit(plan.snapshotLimit) }}</span>
           </div>
           <!-- 带宽限制 -->
           <div v-if="plan.trafficLimitSpeed && plan.trafficLimitSpeed !== '0'" class="flex items-center gap-1 ml-auto">
             <span class="text-themed-muted">{{ t('instance.selector.bandwidth') }}:</span>
-            <span class="text-blue-500 font-medium">{{ formatBandwidth(plan.trafficLimitSpeed) }}</span>
+            <span class="text-primary font-medium">{{ formatBandwidth(plan.trafficLimitSpeed) }}</span>
           </div>
         </div>
       </div>
@@ -361,8 +322,7 @@ function handleSelect(plan: PackagePlan): void {
 
     <!-- 定制提示 -->
     <div
-      class="mt-4 pt-3 border-t text-center text-xs"
-      :class="themeStore.isDark ? 'border-gray-800 text-gray-500' : 'border-gray-100 text-gray-400'"
+      class="mt-4 border-t border-themed pt-3 text-center text-xs text-themed-muted"
     >
       {{ props.customPlanHint || t('instance.selector.customPlanHint') }}
     </div>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useThemeStore } from '@/stores/theme'
 import ResourceSlider from './ResourceSlider.vue'
 import type { Package, UserQuota } from '@/types/api'
 
@@ -25,7 +24,6 @@ const emit = defineEmits<{
   'update:disk': [value: number]
 }>()
 
-const themeStore = useThemeStore()
 
 // CPU 配置
 const cpuMin = 15
@@ -82,59 +80,48 @@ const diskIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
 </script>
 
 <template>
-  <div v-if="selectedPackage" class="card p-5">
-    <div class="flex items-center gap-2 mb-5">
+  <div v-if="selectedPackage" class="card min-w-0 p-3 [overflow-wrap:anywhere] sm:p-5">
+    <div class="mb-4 flex flex-wrap items-center gap-2">
       <span 
-        class="w-6 h-6 rounded-full text-sm font-bold flex items-center justify-center"
-        :class="themeStore.isDark ? 'bg-white text-gray-900' : 'bg-gray-900 text-white'"
+        class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-xs font-semibold text-primary"
       >{{ props.stepNumber }}</span>
-      <h2 
-        class="text-sm font-medium"
-        :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'"
-      >
+      <h2 class="text-sm font-semibold text-themed">
         {{ t('instance.selector.configureResources') }}
       </h2>
-      <span 
-        class="text-xs ml-auto"
-        :class="themeStore.isDark ? 'text-gray-600' : 'text-gray-500'"
-      >{{ t('instance.selector.adjustBasedOnPackage') }}</span>
+      <span class="text-xs text-themed-muted sm:ms-auto">{{ t('instance.selector.adjustBasedOnPackage') }}</span>
     </div>
     
     <!-- 剩余配额信息 -->
     <div 
       v-if="selectedPackage?.quotaInfo"
-      class="mb-5 p-3 rounded-lg"
-      :class="themeStore.isDark ? 'bg-gray-800/50' : 'bg-gray-50'"
+      class="mb-4 rounded-md bg-themed-secondary p-3"
     >
-      <div class="text-xs text-gray-500 mb-2">{{ t('instance.createPage.quotaInfo.remaining') }}</div>
+      <div class="text-xs text-themed-muted mb-2">{{ t('instance.createPage.quotaInfo.remaining') }}</div>
       <div 
         class="text-sm font-mono flex items-center flex-wrap gap-x-4 gap-y-1"
       >
         <span class="flex items-center gap-1.5">
-          <span class="text-gray-500">{{ t('instance.createPage.quotaInfo.count') }}</span>
+          <span class="text-themed-muted">{{ t('instance.createPage.quotaInfo.count') }}</span>
           <span 
-            class="font-medium"
-            :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-800'"
+            class="font-medium text-themed"
           >
             {{ selectedPackage.quotaInfo.remainingInstances === null ? '∞' : selectedPackage.quotaInfo.remainingInstances }}
           </span>
         </span>
-        <span v-if="selectedPackage.quotaInfo.remainingCpu !== null" class="text-gray-400">|</span>
+        <span v-if="selectedPackage.quotaInfo.remainingCpu !== null" class="text-themed-muted">|</span>
         <span v-if="selectedPackage.quotaInfo.remainingCpu !== null" class="flex items-center gap-1.5">
-          <span class="text-gray-500">CPU</span>
+          <span class="text-themed-muted">CPU</span>
           <span 
-            class="font-medium"
-            :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-800'"
+            class="font-medium text-themed"
           >
             {{ `${selectedPackage.quotaInfo.remainingCpu}%` }}
           </span>
         </span>
-        <span v-if="selectedPackage.quotaInfo.remainingMemory !== null" class="text-gray-400">|</span>
+        <span v-if="selectedPackage.quotaInfo.remainingMemory !== null" class="text-themed-muted">|</span>
         <span v-if="selectedPackage.quotaInfo.remainingMemory !== null" class="flex items-center gap-1.5">
-          <span class="text-gray-500">{{ t('instance.createPage.quotaInfo.memory') }}</span>
+          <span class="text-themed-muted">{{ t('instance.createPage.quotaInfo.memory') }}</span>
           <span 
-            class="font-medium"
-            :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-800'"
+            class="font-medium text-themed"
           >
             {{ formatMemory(selectedPackage.quotaInfo.remainingMemory) }}
           </span>
@@ -183,3 +170,46 @@ const diskIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
     </div>
   </div>
 </template>
+
+<style scoped>
+:deep(.resource-slider > div:first-child) {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+:deep(.resource-slider :is(.text-gray-400, .text-gray-500, .text-gray-600)) {
+  color: var(--muted-foreground);
+}
+:deep(.resource-slider > div:last-child button) {
+  min-height: var(--control-height);
+  border-radius: var(--radius);
+  font-size: 0.75rem;
+}
+:deep(.resource-slider > div:last-child button:is(.text-blue-400, .text-blue-600, :hover)) {
+  background: var(--muted);
+  color: var(--primary);
+}
+:deep(.resource-slider .slider-track-container:has(:focus-visible)) {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+
+@media (max-width: 639px) {
+  :deep(.resource-slider > div:last-child) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :deep(.resource-slider > div:last-child > div:nth-child(2)) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  :deep(.resource-slider > div:last-child > div:last-child) {
+    text-align: end;
+  }
+  :deep(.resource-slider > div:last-child button) {
+    min-height: var(--tap-target);
+    padding-inline: 0.125rem;
+  }
+}
+</style>

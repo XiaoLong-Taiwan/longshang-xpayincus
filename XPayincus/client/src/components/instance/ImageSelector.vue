@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, useId, type CSSProperties } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useThemeStore } from '@/stores/theme'
+import { Check, ChevronDown, Disc3 } from 'lucide-vue-next'
 import DistroIcon from '@/components/icons/DistroIcon.vue'
 
 const { t } = useI18n()
@@ -30,11 +30,12 @@ const emit = defineEmits<{
   'update:selectedImage': [value: string]
 }>()
 
-const themeStore = useThemeStore()
 const isOpen = ref(false)
 const searchQuery = ref('')
 const buttonRef = ref<HTMLElement | null>(null)
-const dropdownStyle = ref<{ top: string; left: string; width: string }>({ top: '0px', left: '0px', width: '0px' })
+const searchInput = ref<HTMLInputElement>()
+const dropdownId = useId()
+const dropdownStyle = ref<CSSProperties>()
 
 const selectedImageData = computed(() => {
   return props.availableImages.find(img => img.value === props.selectedImage)
@@ -61,6 +62,11 @@ const groupedImages = computed(() => {
 
 function selectImage(value: string) {
   emit('update:selectedImage', value)
+  closeDropdown()
+}
+
+function closeDropdown() {
+  buttonRef.value?.focus({ preventScroll: true })
   isOpen.value = false
   searchQuery.value = ''
 }
@@ -72,17 +78,29 @@ function toggleDropdown() {
   } else {
     // 打开时计算下拉框位置
     updateDropdownPosition()
+    void nextTick(() => {
+      if (isOpen.value) searchInput.value?.focus({ preventScroll: true })
+    })
   }
 }
 
+// The list is teleported. Use the visible viewport so the keyboard and
+// the independently scrolling purchase form cannot hide the options.
 function updateDropdownPosition() {
-  if (buttonRef.value) {
-    const rect = buttonRef.value.getBoundingClientRect()
-    dropdownStyle.value = {
-      top: `${rect.bottom + 8}px`,
-      left: `${rect.left}px`,
-      width: `${rect.width}px`
-    }
+  if (!isOpen.value || !buttonRef.value) return
+  const rect = buttonRef.value.getBoundingClientRect()
+  const viewport = window.visualViewport
+  const top = (viewport?.offsetTop ?? 0) + 8
+  const bottom = top + (viewport?.height ?? window.innerHeight) - 16
+  const below = Math.max(top, rect.bottom + 8)
+  const above = Math.min(bottom, rect.top - 8)
+  const openAbove = bottom - below < 340 && above - top > bottom - below
+  dropdownStyle.value = {
+    top: (openAbove ? above : below) + 'px',
+    transform: openAbove ? 'translateY(-100%)' : undefined,
+    left: rect.left + 'px',
+    width: rect.width + 'px',
+    maxHeight: Math.max(0, openAbove ? above - top : bottom - below) + 'px'
   }
 }
 
@@ -100,6 +118,8 @@ onMounted(() => {
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('scroll', updateDropdownPosition, true)
   window.addEventListener('resize', updateDropdownPosition)
+  window.visualViewport?.addEventListener('resize', updateDropdownPosition)
+  window.visualViewport?.addEventListener('scroll', updateDropdownPosition)
 })
 
 // 在组件卸载时移除事件监听器，防止内存泄漏
@@ -107,165 +127,78 @@ onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
   window.removeEventListener('scroll', updateDropdownPosition, true)
   window.removeEventListener('resize', updateDropdownPosition)
+  window.visualViewport?.removeEventListener('resize', updateDropdownPosition)
+  window.visualViewport?.removeEventListener('scroll', updateDropdownPosition)
 })
 </script>
 
 <template>
-  <div class="card p-5">
-    <div class="flex items-center gap-2 mb-4">
-      <span 
-        class="w-6 h-6 rounded-full text-sm font-bold flex items-center justify-center"
-        :class="themeStore.isDark ? 'bg-white text-gray-900' : 'bg-gray-900 text-white'"
-      >{{ props.stepNumber }}</span>
-      <h2 
-        class="text-sm font-medium"
-        :class="themeStore.isDark ? 'text-gray-300' : 'text-gray-700'"
-      >
-        {{ props.title || t('instance.selector.selectSystem') }}
-      </h2>
+  <div class="card min-w-0 p-3 [overflow-wrap:anywhere] sm:p-5">
+    <div class="mb-4 flex items-center gap-2">
+      <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-xs font-semibold text-primary">
+        {{ props.stepNumber }}
+      </span>
+      <h2 class="text-sm font-semibold text-themed">{{ props.title || t('instance.selector.selectSystem') }}</h2>
     </div>
-    
-    <!-- Loading state -->
+
     <div v-if="imagesLoading" class="flex items-center justify-center py-8">
-      <svg class="w-5 h-5 animate-spin text-gray-500" fill="none" viewBox="0 0 24 24">
-        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+      <svg class="h-5 w-5 animate-spin text-themed-muted" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
       </svg>
     </div>
-    
-    <!-- No images available -->
-    <div 
-      v-else-if="availableImages.length === 0" 
-      class="text-center py-8"
-    >
-      <div class="text-4xl mb-3">💿</div>
-      <p class="text-sm text-gray-500 mb-2">
-        {{ props.emptyMessage || t('instance.selector.noImages') }}
-      </p>
+    <div v-else-if="availableImages.length === 0" class="py-6 text-center text-sm text-themed-muted">
+      <Disc3 :size="28" class="mx-auto mb-3" aria-hidden="true" />
+      {{ props.emptyMessage || t('instance.selector.noImages') }}
     </div>
-    
-    <!-- Custom dropdown -->
+
     <div v-else class="image-selector-container relative">
-      <!-- Trigger button -->
       <button
-        ref="buttonRef"
-        type="button"
-        class="w-full flex items-center gap-3 p-3 rounded-lg border transition-colors"
-        :class="[
-          themeStore.isDark
-            ? 'border-gray-700 bg-gray-900 hover:border-gray-600'
-            : 'border-gray-200 bg-white hover:border-gray-300',
-          isOpen ? (themeStore.isDark ? 'border-blue-500' : 'border-blue-500') : ''
-        ]"
+        ref="buttonRef" type="button"
+        class="btn-secondary touch-target w-full gap-2 text-start aria-expanded:border-primary"
+        :aria-expanded="isOpen" :aria-controls="dropdownId"
         @click.stop="toggleDropdown"
       >
         <DistroIcon
           v-if="selectedImageData"
           :distro="selectedImageData.icon || selectedImageData.label"
-          :size="28"
-          class="flex-shrink-0"
+          :size="20" class="shrink-0"
         />
-        <span
-          class="flex-1 text-left text-sm"
-          :class="themeStore.isDark ? 'text-gray-200' : 'text-gray-900'"
-        >
-          {{ selectedImageData?.label || props.title || t('instance.selector.selectSystem') }}
-        </span>
-        <svg
-          class="w-4 h-4 flex-shrink-0 transition-transform"
-          :class="[
-            themeStore.isDark ? 'text-gray-500' : 'text-gray-400',
-            isOpen ? 'rotate-180' : ''
-          ]"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-        </svg>
+        <span class="min-w-0 flex-1">{{ selectedImageData?.label || props.title || t('instance.selector.selectSystem') }}</span>
+        <ChevronDown :size="16" class="text-themed-muted transition-transform" :class="{ 'rotate-180': isOpen }" aria-hidden="true" />
       </button>
 
-      <!-- Dropdown panel (fixed positioning to escape overflow parent) -->
       <Teleport to="body">
         <div
           v-show="isOpen"
-          class="fixed z-[9999] rounded-lg border shadow-lg overflow-hidden"
-          :class="themeStore.isDark ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-white'"
-          :style="{ top: dropdownStyle.top, left: dropdownStyle.left, width: dropdownStyle.width }"
+          :id="dropdownId"
+          class="image-options fixed z-[9999] flex flex-col overflow-hidden rounded-md border border-themed shadow-lg"
+          :style="dropdownStyle"
+          @keydown.esc.stop.prevent="closeDropdown"
+          @click.stop
         >
-          <!-- Search input -->
-          <div class="p-2 border-b" :class="themeStore.isDark ? 'border-gray-700' : 'border-gray-100'">
+          <div class="shrink-0 border-b border-themed p-2">
             <input
-              v-model="searchQuery"
-              type="text"
-              :placeholder="t('common.search')"
-              class="w-full px-3 py-2 text-sm rounded-md border outline-none"
-              :class="themeStore.isDark
-                ? 'bg-gray-800 border-gray-700 text-gray-200 placeholder-gray-500 focus:border-blue-500'
-                : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400 focus:border-blue-500'"
-              @click.stop
+              ref="searchInput" v-model="searchQuery" type="search" class="input touch-target"
+              :placeholder="t('common.search')" :aria-label="t('common.search')"
             />
           </div>
-
-          <!-- Options list -->
-          <div class="max-h-72 overflow-y-auto">
+          <div class="min-h-0 max-h-72 overflow-y-auto overscroll-contain px-1 pb-1">
             <template v-for="(images, distro) in groupedImages" :key="distro">
-              <!-- Group header -->
-              <div
-                class="px-3 py-1.5 text-xs font-medium uppercase tracking-wider sticky top-0"
-                :class="themeStore.isDark ? 'bg-gray-800 text-gray-500' : 'bg-gray-50 text-gray-500'"
-              >
+              <div class="sticky top-0 bg-[var(--popover)] px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-themed-muted">
                 {{ distro }}
               </div>
-              <!-- Group items -->
               <button
-                v-for="img in images"
-                :key="img.value"
-                type="button"
-                class="w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors"
-                :class="[
-                  themeStore.isDark
-                    ? 'hover:bg-gray-800'
-                    : 'hover:bg-gray-50',
-                  selectedImage === img.value
-                    ? (themeStore.isDark ? 'bg-blue-900/30' : 'bg-blue-50')
-                    : ''
-                ]"
-                @click.stop="selectImage(img.value)"
+                v-for="img in images" :key="img.value" type="button"
+                class="btn-ghost touch-target w-full gap-2 px-2 text-start aria-pressed:bg-themed-secondary"
+                :aria-pressed="selectedImage === img.value" @click.stop="selectImage(img.value)"
               >
-                <DistroIcon
-                  :distro="img.icon || img.label"
-                  :size="24"
-                  class="flex-shrink-0"
-                />
-                <span
-                  class="text-sm"
-                  :class="[
-                    themeStore.isDark ? 'text-gray-200' : 'text-gray-900',
-                    selectedImage === img.value ? 'font-medium' : ''
-                  ]"
-                >
-                  {{ img.label }}
-                </span>
-                <!-- Check mark for selected -->
-                <svg
-                  v-if="selectedImage === img.value"
-                  class="w-4 h-4 ml-auto text-blue-500"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                </svg>
+                <DistroIcon :distro="img.icon || img.label" :size="18" class="shrink-0" />
+                <span class="min-w-0 flex-1">{{ img.label }}</span>
+                <Check v-if="selectedImage === img.value" :size="16" class="shrink-0 text-primary" aria-hidden="true" />
               </button>
             </template>
-
-            <!-- No results -->
-            <div
-              v-if="Object.keys(groupedImages).length === 0"
-              class="px-3 py-6 text-center text-sm"
-              :class="themeStore.isDark ? 'text-gray-500' : 'text-gray-400'"
-            >
+            <div v-if="Object.keys(groupedImages).length === 0" class="px-3 py-6 text-center text-sm text-themed-muted">
               {{ t('common.noResults') }}
             </div>
           </div>
@@ -274,3 +207,11 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.image-options {
+  background-color: var(--popover);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+</style>

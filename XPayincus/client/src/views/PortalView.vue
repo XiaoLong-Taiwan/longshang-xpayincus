@@ -28,7 +28,7 @@ const config = useConfigStore()
 const comparison = useCatalogComparison()
 const brand = useBrand()
 const heading = computed(() => [t('catalogUX.title'), t('catalogUX.titleAccent')])
-const offers = ref<HTMLElement>()
+const offers = ref<HTMLElement | null>(null)
 
 function focusSection(target: HTMLElement | null) {
   target?.focus({ preventScroll: true })

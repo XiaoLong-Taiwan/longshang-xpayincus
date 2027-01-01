@@ -623,15 +623,9 @@ function getBatchRenewMonthsLabel(months: number): string {
 }
 
 function getInstanceLayoutButtonClass(mode: InstanceLayoutMode): string {
-  const active = instanceLayoutMode.value === mode
-  if (active) {
-    return themeStore.isDark
-      ? 'bg-white text-gray-900 shadow-sm'
-      : 'bg-gray-900 text-white shadow-sm'
-  }
-  return themeStore.isDark
-    ? 'text-gray-400 hover:text-gray-100'
-    : 'text-gray-500 hover:text-gray-900'
+  return instanceLayoutMode.value === mode
+    ? 'bg-themed-surface text-themed shadow-sm'
+    : 'text-themed-muted hover:text-themed'
 }
 
 function formatDate(value: string | null | undefined): string {
@@ -738,33 +732,6 @@ function getInstanceConfigSummary(instance: Instance): string {
 
 function getInstanceNetworkMode(instance: Instance): string {
   return String((instance as any).networkMode || instance.network_mode || 'nat')
-}
-
-function getInstanceTypeBadgeClass(instance: Instance): string {
-  if ((instance as any).instanceType === 'vm') {
-    return themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-  }
-  return themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-}
-
-function getInstanceNetworkBadgeClass(instance: Instance): string {
-  const neutralChip = themeStore.isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
-  switch (getInstanceNetworkMode(instance)) {
-    case 'nat_ipv6':
-      return neutralChip
-    case 'nat_ipv6_nat':
-      return neutralChip
-    case 'ipv6_only':
-      return neutralChip
-    case 'ipv6_nat':
-      return neutralChip
-    case 'public_ipv4':
-    case 'public_ipv4_ipv6':
-      return neutralChip
-    case 'nat':
-    default:
-      return neutralChip
-  }
 }
 
 function getInstanceQuotaSummary(instance: Instance): string {
@@ -939,7 +906,7 @@ function getInstanceExpiryInfo(instance: Instance): InstanceExpiryInfo {
     return {
       dateText: null,
       remainingText: t('instance.freeInstanceLabel'),
-      className: 'text-green-500 dark:text-green-400',
+      className: 'text-success',
       title: null
     }
   }
@@ -949,7 +916,7 @@ function getInstanceExpiryInfo(instance: Instance): InstanceExpiryInfo {
     return {
       dateText: null,
       remainingText: t('instance.freeInstanceLabel'),
-      className: 'text-green-500 dark:text-green-400',
+      className: 'text-success',
       title: null
     }
   }
@@ -964,7 +931,7 @@ function getInstanceExpiryInfo(instance: Instance): InstanceExpiryInfo {
     return {
       dateText,
       remainingText: t('billing.autoRenewing'),
-      className: 'text-green-500 dark:text-green-400',
+      className: 'text-success',
       title: expires.toLocaleString()
     }
   }
@@ -973,7 +940,7 @@ function getInstanceExpiryInfo(instance: Instance): InstanceExpiryInfo {
     return {
       dateText,
       remainingText: t('instance.expiredLabel'),
-      className: 'text-red-500 dark:text-red-400',
+      className: 'text-error',
       title: expires.toLocaleString()
     }
   }
@@ -982,7 +949,7 @@ function getInstanceExpiryInfo(instance: Instance): InstanceExpiryInfo {
     return {
       dateText,
       remainingText: `${remainingDays} ${t('common.days')}`,
-      className: 'text-red-500 dark:text-red-400',
+      className: 'text-error',
       title: expires.toLocaleString()
     }
   }
@@ -991,7 +958,7 @@ function getInstanceExpiryInfo(instance: Instance): InstanceExpiryInfo {
     return {
       dateText,
       remainingText: `${remainingDays} ${t('common.days')}`,
-      className: 'text-yellow-500 dark:text-yellow-400',
+      className: 'text-warning',
       title: expires.toLocaleString()
     }
   }
@@ -999,7 +966,7 @@ function getInstanceExpiryInfo(instance: Instance): InstanceExpiryInfo {
   return {
     dateText,
     remainingText: `${remainingDays} ${t('common.days')}`,
-    className: 'text-green-500 dark:text-green-400',
+    className: 'text-success',
     title: expires.toLocaleString()
   }
 }
@@ -1501,9 +1468,9 @@ async function confirmBatchDestroy(): Promise<void> {
 <template>
   <div ref="listRoot" class="kawaii-page kawaii-instances-page space-y-6 animate-fade-in">
     <!-- 页面头部 -->
-    <div class="kawaii-dashboard-hero kawaii-instances-command-center rounded-2xl p-5 page-header flex-col sm:flex-row gap-4 sm:gap-0">
+    <div class="page-header flex-col sm:flex-row">
       <div>
-        <h1 class="page-title text-lg sm:text-xl">{{ $t('instance.title') }}</h1>
+        <h1 class="page-title">{{ $t('instance.title') }}</h1>
         <p class="page-description">
           <template v-if="filterUserId && filterUserName">
             {{ $t('instance.userInstances', { name: filterUserName }) }}
@@ -1516,7 +1483,7 @@ async function confirmBatchDestroy(): Promise<void> {
           </template>
         </p>
       </div>
-      <RouterLink :to="instanceCreatePath()" class="btn-primary w-full sm:w-auto justify-center">
+      <RouterLink :to="instanceCreatePath()" class="btn-primary touch-target w-full sm:w-auto">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
         </svg>
@@ -1549,14 +1516,15 @@ async function confirmBatchDestroy(): Promise<void> {
       </div>
     </section>
     <!-- 搜索和筛选 -->
-    <div class="kawaii-instance-toolbar flex flex-col gap-3 rounded-2xl border p-3 xl:flex-row xl:items-center xl:justify-between">
+    <div class="card flex flex-col gap-3 p-3 xl:flex-row xl:items-center xl:justify-between">
       <div class="flex flex-col gap-3 flex-1 min-w-0 xl:flex-row xl:items-center">
         <div class="relative w-full xl:max-w-sm">
           <input
             v-model="search"
             type="text"
             :placeholder="$t('instance.searchPlaceholder')"
-            class="input pl-9 w-full"
+            :aria-label="$t('instance.searchPlaceholder')"
+            class="input touch-target pl-9"
           />
           <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 icon-themed" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1573,10 +1541,9 @@ async function confirmBatchDestroy(): Promise<void> {
           >
             <button
               type="button"
-              class="h-9 px-3.5 rounded-full border text-xs font-semibold shrink-0 transition-colors"
-              :class="countryFilter === null
-                ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-300'
-                : 'border-themed bg-themed-surface text-themed-muted hover:border-primary-500/40 hover:text-themed'"
+              class="touch-target"
+              :aria-pressed="countryFilter === null"
+              :class="countryFilter === null ? 'btn-primary' : 'btn-secondary'"
               @click="setCountryFilter(null)"
             >
               {{ $t('common.all') }}
@@ -1585,10 +1552,9 @@ async function confirmBatchDestroy(): Promise<void> {
               v-for="code in countryFilterOptions"
               :key="`desktop-country-${code}`"
               type="button"
-              class="h-9 max-w-[150px] rounded-full border flex items-center justify-center gap-2 px-3.5 text-xs font-semibold shrink-0 transition-all"
-              :class="countryFilter === code
-                ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-300 shadow-sm shadow-primary-500/10'
-                : 'border-themed bg-themed-surface text-themed-muted hover:border-primary-500/40 hover:text-themed'"
+              class="touch-target max-w-[150px]"
+              :aria-pressed="countryFilter === code"
+              :class="countryFilter === code ? 'btn-primary' : 'btn-secondary'"
               :title="getCountryLabel(code)"
               :aria-label="getCountryLabel(code)"
               @click="setCountryFilter(code)"
@@ -1601,12 +1567,13 @@ async function confirmBatchDestroy(): Promise<void> {
       </div>
       <div class="hidden sm:flex flex-wrap items-center gap-3 xl:justify-end">
         <div
-          v-if="isDesktopViewport" class="inline-flex items-center rounded-xl border border-themed bg-themed-secondary p-0.5"
+          v-if="isDesktopViewport" class="inline-flex items-center rounded-lg bg-themed-secondary p-0.5"
         >
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
+            class="btn btn-sm touch-target"
             :class="getInstanceLayoutButtonClass('list')"
+            :aria-pressed="instanceLayoutMode === 'list'"
             :title="$t('instance.listLayout')"
             @click="setInstanceLayoutMode('list')"
           >
@@ -1617,8 +1584,9 @@ async function confirmBatchDestroy(): Promise<void> {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
+            class="btn btn-sm touch-target"
             :class="getInstanceLayoutButtonClass('card')"
+            :aria-pressed="instanceLayoutMode === 'card'"
             :title="$t('instance.cardLayout')"
             @click="setInstanceLayoutMode('card')"
           >
@@ -1634,48 +1602,34 @@ async function confirmBatchDestroy(): Promise<void> {
           <div class="relative">
             <select
               v-model.number="pageSize"
-              class="input h-10 w-24 appearance-none rounded-xl py-2 pl-3 pr-9 text-sm leading-none"
+              class="input touch-target w-20"
+              :aria-label="$t('common.perPage')"
               @change="handlePageSizeChange"
             >
               <option v-for="size in pageSizeOptions" :key="size" :value="size">
                 {{ size }}
               </option>
             </select>
-            <svg
-              class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-themed-muted"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-            </svg>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="sm:hidden flex items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 sm:hidden">
       <span class="text-sm text-themed-muted whitespace-nowrap tabular-nums">{{ $t('instance.totalCount', { count: total }) }}</span>
       <div class="flex items-center gap-2 shrink-0">
         <span class="text-sm text-themed-muted whitespace-nowrap">{{ $t('common.perPage') }}</span>
         <div class="relative">
           <select
             v-model.number="pageSize"
-            class="input h-10 w-24 appearance-none rounded-xl py-2 pl-3 pr-9 text-sm leading-none"
+            class="input touch-target w-20"
+            :aria-label="$t('common.perPage')"
             @change="handlePageSizeChange"
           >
             <option v-for="size in pageSizeOptions" :key="size" :value="size">
               {{ size }}
             </option>
           </select>
-          <svg
-            class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-themed-muted"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-          </svg>
         </div>
       </div>
     </div>
@@ -1693,10 +1647,9 @@ async function confirmBatchDestroy(): Promise<void> {
         >
           <button
             type="button"
-            class="h-9 px-3.5 rounded-full border text-xs font-semibold shrink-0 transition-colors"
-            :class="countryFilter === null
-              ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-300'
-              : 'border-themed bg-themed-surface text-themed-muted hover:border-primary-500/40 hover:text-themed'"
+            class="touch-target"
+            :aria-pressed="countryFilter === null"
+            :class="countryFilter === null ? 'btn-primary' : 'btn-secondary'"
             @click="setCountryFilter(null)"
           >
             {{ $t('common.all') }}
@@ -1705,10 +1658,9 @@ async function confirmBatchDestroy(): Promise<void> {
             v-for="code in countryFilterOptions"
             :key="`mobile-country-${code}`"
             type="button"
-            class="h-9 max-w-[140px] rounded-full border flex items-center justify-center gap-2 px-3.5 text-xs font-semibold shrink-0 transition-all"
-            :class="countryFilter === code
-              ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-300 shadow-sm shadow-primary-500/10'
-              : 'border-themed bg-themed-surface text-themed-muted hover:border-primary-500/40 hover:text-themed'"
+            class="touch-target max-w-[140px]"
+            :aria-pressed="countryFilter === code"
+            :class="countryFilter === code ? 'btn-primary' : 'btn-secondary'"
             :title="getCountryLabel(code)"
             :aria-label="getCountryLabel(code)"
             @click="setCountryFilter(code)"
@@ -1902,7 +1854,7 @@ async function confirmBatchDestroy(): Promise<void> {
           <button v-if="canStartInstance(instance)" class="btn-ghost btn-sm" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
             @click.stop="handleAction(instance, 'start')">{{ t('instance.actions.start') }}</button>
           <details class="min-w-0" @click.stop>
-            <summary class="cursor-pointer rounded-md px-2 py-3 text-sm">{{ t('instanceUX.more') }}</summary>
+            <summary class="cursor-pointer rounded-md px-2 py-1 text-sm hover:bg-themed-hover">{{ t('instanceUX.more') }}</summary>
             <div class="flex flex-wrap items-center gap-1">
               <template v-if="!isAdminEntry && canUseCustomerBillingActions">
                 <button type="button" class="btn-ghost btn-sm" @click.stop="openInstanceTransfer(instance)">{{ t('instance.card.push') }}</button>
@@ -1914,12 +1866,12 @@ async function confirmBatchDestroy(): Promise<void> {
               </template>
               <button v-if="canResetInstanceTraffic(instance)" class="btn-ghost btn-sm" :disabled="!!actionLoading[instance.id]" @click.stop="openResetTrafficModal(instance)">{{ t('admin.hosts.resetTraffic') }}</button>
               <template v-if="instance.status?.toLowerCase() === 'running'">
-                <button class="btn-ghost btn-sm text-rose-600" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
+                <button class="btn-ghost btn-sm text-error" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
                   @click.stop="handleAction(instance, 'stop')">{{ t('instance.detail.actions.forceStop') }}</button>
-                <button class="btn-ghost btn-sm text-rose-600" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
+                <button class="btn-ghost btn-sm text-error" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
                   @click.stop="handleAction(instance, 'restart')">{{ t('instance.detail.actions.forceRestart') }}</button>
               </template>
-              <button v-if="canDeleteInstance(instance)" class="btn-ghost btn-sm text-rose-600" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
+              <button v-if="canDeleteInstance(instance)" class="btn-ghost btn-sm text-error" :disabled="selectionBusy || !!powerTasks[instance.id] || !!actionLoading[instance.id]"
                 @click.stop="handleAction(instance, 'delete')">{{ t('instance.actions.delete') }}</button>
             </div>
           </details>
@@ -1931,7 +1883,7 @@ async function confirmBatchDestroy(): Promise<void> {
           <thead class="border-b border-themed bg-themed-secondary">
             <tr>
               <th class="w-[5%]">
-                <label class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                <label class="flex min-h-11 w-full cursor-pointer items-center justify-center">
                   <input type="checkbox" :aria-label="t('instanceUX.selectPage')" :indeterminate="isPartialSelected"
                     :disabled="selectionBusy" :checked="isAllSelected" @click="toggleSelectAll" />
                 </label>
@@ -1956,15 +1908,15 @@ async function confirmBatchDestroy(): Promise<void> {
               :key="instance.id"
               class="cursor-pointer transition-colors"
               :class="[
-                'hover:bg-black/[0.03] dark:hover:bg-white/[0.05]',
-                selectedIds.has(instance.id) ? 'bg-primary-500/10' : '',
-                recentlyOrderedInstanceId === instance.id ? (themeStore.isDark ? 'is-order-feedback-dark' : 'is-order-feedback-light') : '',
+                'hover:bg-themed-hover',
+                selectedIds.has(instance.id) ? 'bg-accent/10' : '',
+                recentlyOrderedInstanceId === instance.id ? 'is-order-feedback' : '',
                 instance.status?.toLowerCase() === 'creating' ? 'creating-row' : ''
               ]"
               @click="openInstanceDetail(instance.id)"
             >
               <td @click.stop>
-                <label class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                <label class="flex min-h-11 w-full cursor-pointer items-center justify-center">
                   <input type="checkbox" :disabled="selectionBusy" :aria-label="t('instanceUX.select', { name: instance.name })"
                     :checked="selectedIds.has(instance.id)" @change="toggleSelect(instance.id)" />
                 </label>
@@ -1972,7 +1924,7 @@ async function confirmBatchDestroy(): Promise<void> {
               <td class="px-4 py-3">
                 <div class="flex items-center gap-2.5">
                   <div
-                    class="w-9 h-9 rounded flex items-center justify-center transition-colors flex-shrink-0 overflow-hidden"
+                    class="hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md lg:flex"
                     :class="'bg-themed-secondary'"
                   >
                     <InstanceDisplayIcon
@@ -1990,14 +1942,14 @@ async function confirmBatchDestroy(): Promise<void> {
                   </div>
                   <div class="min-w-0">
                     <div
-                      class="font-medium text-sm truncate"
-                      :class="'text-themed'"
+                      class="truncate text-sm font-medium text-themed"
+                      :title="instance.name"
                     >
                       {{ instance.name }}
                     </div>
                     <div
-                      class="text-xs truncate"
-                      :class="'text-themed-faint'"
+                      class="truncate text-xs text-themed-muted"
+                      :title="formatImageName(instance.image, (instance as any).imageName)"
                     >
                       {{ formatImageName(instance.image, (instance as any).imageName) }}
                     </div>
@@ -2005,8 +1957,8 @@ async function confirmBatchDestroy(): Promise<void> {
 	                </div>
 	              </td>
               <td class="px-3 py-3">
-                <span :class="['inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full font-mono text-[11px] tabular-nums', rowStatus(instance).class]">
-                  <span :class="['w-1.5 h-1.5 rounded-full', rowStatus(instance).dot]"></span>
+                <span :class="['inline-flex max-w-full items-center gap-1 px-1.5 py-0.5 rounded-md text-xs tabular-nums', rowStatus(instance).class]">
+                  <span :class="['h-1.5 w-1.5 shrink-0 rounded-full', rowStatus(instance).dot]"></span>
                   {{ rowStatus(instance).label }}
                 </span>
               </td>
@@ -2030,16 +1982,14 @@ async function confirmBatchDestroy(): Promise<void> {
                 </div>
               </td>
               <td class="px-3 py-3">
-                <div class="flex items-center gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
                   <span
-                    class="text-xs px-1.5 py-0.5 rounded"
-                    :class="getInstanceTypeBadgeClass(instance)"
+                    class="badge badge-default max-w-full"
                   >
                     {{ (instance as any).instanceType === 'vm' ? $t('common.instanceType.vm') : $t('common.instanceType.container') }}
                   </span>
                   <span
-                    class="text-xs px-1.5 py-0.5 rounded"
-                    :class="getInstanceNetworkBadgeClass(instance)"
+                    class="badge badge-default max-w-full"
                   >
                     {{ $t('common.networkMode.' + getInstanceNetworkMode(instance)) }}
                   </span>
@@ -2083,8 +2033,8 @@ async function confirmBatchDestroy(): Promise<void> {
               </td>
               <td v-if="isAdmin" class="px-3 py-3">
                 <span
-                  class="text-xs truncate"
-                  :class="'text-themed-muted'"
+                  class="block truncate text-xs text-themed-muted"
+                  :title="(instance as any).username"
                 >{{ (instance as any).username || '-' }}</span>
               </td>
               <td class="px-2 py-3 text-right">
@@ -2101,15 +2051,15 @@ async function confirmBatchDestroy(): Promise<void> {
           <div
             v-for="instance in instances"
             :key="instance.id"
-            class="nimbus-card-lift card overflow-hidden transition-all"
+            class="card overflow-hidden [overflow-wrap:anywhere]"
             :class="[
               instance.status?.toLowerCase() === 'creating' ? 'creating-card' : '',
-              recentlyOrderedInstanceId === instance.id ? (themeStore.isDark ? 'is-order-feedback-dark' : 'is-order-feedback-light') : '',
-              selectedIds.has(instance.id) ? ('ring-1 ring-primary-500/40') : ''
+              recentlyOrderedInstanceId === instance.id ? 'is-order-feedback' : '',
+              selectedIds.has(instance.id) ? 'ring-1 ring-primary-500/40' : ''
             ]"
           >
             <div class="block p-4">
-              <div class="flex items-start gap-3 mb-3">
+              <div class="mb-3 flex flex-wrap items-start gap-2">
                 <label class="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center" @click.stop>
                   <input type="checkbox" :disabled="selectionBusy" :aria-label="t('instanceUX.select', { name: instance.name })"
                     :checked="selectedIds.has(instance.id)" @change="toggleSelect(instance.id)" />
@@ -2131,15 +2081,15 @@ async function confirmBatchDestroy(): Promise<void> {
                     :size="40"
                   />
                 </div>
-                <div class="flex-1 min-w-0 cursor-pointer" @click="openInstanceDetail(instance.id)">
-                  <div class="flex items-center gap-2 mb-1">
+                <div class="min-w-0 flex-1 cursor-pointer" @click="openInstanceDetail(instance.id)">
+                  <div class="mb-1 flex flex-wrap items-center gap-2">
                     <div
                       class="font-semibold truncate"
                       :class="'text-themed'"
                     >
                       {{ instance.name }}
                     </div>
-                    <span :class="['inline-flex items-center gap-1 flex-shrink-0 rounded-full px-2 py-0.5 font-mono', rowStatus(instance).class]">
+                    <span :class="['inline-flex max-w-full items-center gap-1 rounded-md px-2 py-0.5', rowStatus(instance).class]">
                       <span :class="['w-1 h-1 rounded-full', rowStatus(instance).dot]"></span>
                       <span class="text-[10px]">{{ rowStatus(instance).label }}</span>
                     </span>
@@ -2152,14 +2102,12 @@ async function confirmBatchDestroy(): Promise<void> {
                   </div>
                   <div class="mt-2 flex flex-wrap items-center gap-1.5">
                     <span
-                      class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium"
-                      :class="getInstanceTypeBadgeClass(instance)"
+                      class="badge badge-default max-w-full"
                     >
                       {{ (instance as any).instanceType === 'vm' ? $t('common.instanceType.vm') : $t('common.instanceType.container') }}
                     </span>
                     <span
-                      class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium"
-                      :class="getInstanceNetworkBadgeClass(instance)"
+                      class="badge badge-default max-w-full"
                     >
                       {{ $t('common.networkMode.' + getInstanceNetworkMode(instance)) }}
                     </span>
@@ -2167,8 +2115,7 @@ async function confirmBatchDestroy(): Promise<void> {
                 </div>
                 <div
                   v-if="(instance as any).packageName"
-                  class="text-xs px-2 py-1 rounded truncate max-w-[180px]"
-                  :class="'bg-themed-secondary text-themed-muted'"
+                  class="max-w-full basis-full truncate rounded-md bg-themed-secondary px-2 py-1 text-xs text-themed-muted"
                   :title="(instance as any).packageName"
                   @click="openInstanceDetail(instance.id)"
                 >
@@ -2176,15 +2123,15 @@ async function confirmBatchDestroy(): Promise<void> {
                 </div>
               </div>
 
-              <div class="space-y-2 text-sm cursor-pointer" @click="openInstanceDetail(instance.id)">
+              <div class="instance-mobile-properties cursor-pointer space-y-2 text-sm" @click="openInstanceDetail(instance.id)">
                 <div class="flex items-start justify-between">
                   <span class="text-themed-muted text-xs mt-0.5">{{ $t('instance.mobileCard.ipAddress') }}</span>
-                  <div class="flex flex-col items-end gap-1">
+                  <div class="flex min-w-0 flex-col items-end gap-1">
                     <template v-if="getIps(instance).length > 0">
                       <span
                         v-for="(ipObj, idx) in getIps(instance)"
                         :key="idx"
-                        class="font-mono text-xs max-w-[220px] break-all text-right"
+                        class="max-w-full break-all text-right font-mono text-xs"
                         :class="['text-themed', ipObj.type === 'ipv6' ? 'opacity-75' : '']"
                         :title="ipObj.ip"
                       >
@@ -2274,11 +2221,11 @@ async function confirmBatchDestroy(): Promise<void> {
           <article
             v-for="instance in instances"
             :key="instance.id"
-            class="kawaii-instance-card kawaii-instance-cloud-card group relative min-w-0 rounded-2xl border p-4 shadow-sm transition-[border-color,box-shadow,transform] duration-200"
+            class="card group relative min-w-0 p-4 transition-colors"
             :class="[
               instance.status?.toLowerCase() === 'creating' ? 'creating-card' : '',
-              recentlyOrderedInstanceId === instance.id ? (themeStore.isDark ? 'is-order-feedback-dark' : 'is-order-feedback-light') : '',
-              selectedIds.has(instance.id) ? ('ring-1 ring-primary-500/40') : '',
+              recentlyOrderedInstanceId === instance.id ? 'is-order-feedback' : '',
+              selectedIds.has(instance.id) ? 'ring-1 ring-primary-500/40' : '',
               'border-themed bg-themed-surface hover:border-primary-500/40'
             ]"
           >
@@ -2302,14 +2249,12 @@ async function confirmBatchDestroy(): Promise<void> {
                     <span class="truncate font-mono">{{ getPrimaryIp(instance) }}</span>
                   </span>
                   <span
-                    class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium"
-                    :class="getInstanceTypeBadgeClass(instance)"
+                    class="badge badge-default max-w-full"
                   >
                     {{ (instance as any).instanceType === 'vm' ? $t('common.instanceType.vm') : $t('common.instanceType.container') }}
                   </span>
                   <span
-                    class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium"
-                    :class="getInstanceNetworkBadgeClass(instance)"
+                    class="badge badge-default max-w-full"
                   >
                     {{ $t('common.networkMode.' + getInstanceNetworkMode(instance)) }}
                   </span>
@@ -2544,10 +2489,9 @@ async function confirmBatchDestroy(): Promise<void> {
                   <button
                     v-for="months in batchRenewMonthOptions"
                     :key="months"
-                    class="px-3 py-2 rounded-lg border text-sm transition-colors"
-                    :class="months === batchRenewMonths
-                      ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-300'
-                      : 'border-themed text-themed-muted hover:border-primary-500/40 hover:text-themed'"
+                    class="touch-target"
+                    :aria-pressed="months === batchRenewMonths"
+                    :class="months === batchRenewMonths ? 'btn-primary' : 'btn-secondary'"
                     @click="batchRenewMonths = months"
                   >
                     {{ getBatchRenewMonthsLabel(months) }}
@@ -2819,8 +2763,7 @@ async function confirmBatchDestroy(): Promise<void> {
                 {{ $t('common.cancel') }}
               </button>
               <button
-                class="btn-sm text-white"
-                :class="themeStore.isDark ? 'bg-red-500/80 hover:bg-red-500 disabled:bg-red-500/40' : 'bg-red-500 hover:bg-red-600 disabled:bg-red-300'"
+                class="btn-danger btn-sm touch-target"
                 :disabled="!batchDestroyCanSubmit"
                 @click="confirmBatchDestroy"
               >
@@ -2840,14 +2783,27 @@ async function confirmBatchDestroy(): Promise<void> {
 
 <style scoped>
 .instance-card-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
-.instance-row-actions button, .instance-row-actions :deep(.instance-order-trigger) {
-  min-height: 2.75rem;
-  min-width: 2.75rem;
+.instance-row-actions :is(button, summary),
+.instance-row-actions :deep(.instance-order-trigger) {
+  max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 .instance-row-actions details[open] { width: 100%; }
 .kawaii-instances-page :is(th, td) { overflow-wrap: anywhere; padding-inline: 0.375rem; }
+.kawaii-instances-page :is(th, td):has(> label > input[type="checkbox"]) { padding-inline: 0; }
+.instance-mobile-properties > div { gap: 0.75rem; }
+.instance-mobile-properties > div > :first-child { flex: none; max-width: 40%; }
+.instance-mobile-properties > div > :last-child { min-width: 0; text-align: end; }
+
+@media (max-width: 767px), (pointer: coarse) {
+  .instance-row-actions :is(button, summary),
+  .instance-row-actions :deep(.instance-order-trigger) {
+    min-height: var(--tap-target);
+    min-width: min(100%, var(--tap-target));
+  }
+  .instance-row-actions summary { padding-block: 0.75rem; }
+}
 
 .instance-table-order-move,
 .instance-stack-order-move,
@@ -2859,14 +2815,9 @@ async function confirmBatchDestroy(): Promise<void> {
     border-color 520ms ease;
 }
 
-.is-order-feedback-light {
-  background-color: rgb(249 250 251);
-  box-shadow: 0 10px 28px rgb(15 23 42 / 0.08);
-}
-
-.is-order-feedback-dark {
-  background-color: rgb(17 24 39 / 0.82);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
+.is-order-feedback {
+  background-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2874,36 +2825,6 @@ async function confirmBatchDestroy(): Promise<void> {
   .instance-stack-order-move,
   .instance-card-order-move {
     transition-duration: 1ms;
-  }
-}
-
-/* Nimbus: interactive card hover-lift (mobile instance stack) */
-.nimbus-card-lift {
-  transition:
-    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 200ms ease,
-    border-color 200ms ease;
-  will-change: transform;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .nimbus-card-lift:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 14px 32px rgb(15 23 42 / 0.12);
-  }
-
-  :global(.dark) .nimbus-card-lift:hover {
-    box-shadow: 0 16px 34px rgb(0 0 0 / 0.5);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nimbus-card-lift {
-    transition-duration: 1ms;
-  }
-
-  .nimbus-card-lift:hover {
-    transform: none;
   }
 }
 </style>

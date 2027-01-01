@@ -526,21 +526,18 @@ function getActionTypeBadgeClass(actionType: string | null): string {
   const classes: Record<string, string> = {
     purchase: 'badge-success',
     renew: 'badge-info',
-    upgrade: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
     destroy: 'badge-error',
-    unfreeze: 'badge-warning',
-    withdraw: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
-    admin_adjust: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+    unfreeze: 'badge-warning'
   }
-  return classes[actionType || ''] || 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+  return classes[actionType || ''] || 'badge-default'
 }
 
 function getMetricCardClass(tone: MetricTone): string {
   const classes: Record<MetricTone, string> = {
     default: 'border-themed bg-themed-tertiary',
-    success: 'border-emerald-500/15 bg-emerald-500/[0.06]',
-    warning: 'border-amber-500/15 bg-amber-500/[0.06]',
-    info: 'border-blue-500/15 bg-blue-500/[0.06]'
+    success: 'metric-success',
+    warning: 'metric-warning',
+    info: 'metric-info'
   }
 
   return classes[tone]
@@ -549,32 +546,16 @@ function getMetricCardClass(tone: MetricTone): string {
 function getMetricValueClass(tone: MetricTone): string {
   const classes: Record<MetricTone, string> = {
     default: 'text-themed',
-    success: 'text-emerald-600 dark:text-emerald-300',
-    warning: 'text-amber-600 dark:text-amber-300',
-    info: 'text-blue-600 dark:text-blue-300'
+    success: 'text-[var(--success)]',
+    warning: 'text-[var(--warning)]',
+    info: 'text-[var(--info)]'
   }
 
   return classes[tone]
 }
 
 function getFlowCardClass(index: number): string {
-  const classes = [
-    'border-blue-500/15 bg-blue-500/[0.04]',
-    'border-amber-500/15 bg-amber-500/[0.04]',
-    'border-emerald-500/15 bg-emerald-500/[0.04]'
-  ]
-
-  return classes[index] || 'border-themed bg-themed-tertiary'
-}
-
-function getFlowIndexClass(index: number): string {
-  const classes = [
-    'bg-accent text-white dark:text-black',
-    'bg-amber-500 text-white',
-    'bg-emerald-600 text-white dark:bg-emerald-500'
-  ]
-
-  return classes[index] || 'bg-themed-secondary text-themed'
+  return ['metric-info', 'metric-warning', 'metric-success'][index] || 'border-themed bg-themed-tertiary'
 }
 
 onMounted(async () => {
@@ -585,8 +566,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="kawaii-page space-y-5 animate-fade-in">
-    <div class="page-header flex-col gap-4 sm:flex-row sm:gap-0">
+  <div class="kawaii-page hosting-wallet min-w-0 space-y-5 animate-fade-in">
+    <div class="page-header flex-col sm:flex-row">
       <div class="min-w-0">
         <h1 class="page-title">{{ t('hostingWallet.title') }}</h1>
         <p class="page-description">{{ t('hostingWallet.description') }}</p>
@@ -603,16 +584,16 @@ onMounted(async () => {
       </button>
     </div>
 
-    <!-- Nimbus 下划线 Tabs -->
-    <div class="nimbus-tabs border-b border-themed">
+    <div role="group" :aria-label="t('hostingWallet.title')" class="border-b border-themed">
       <div class="flex flex-wrap gap-1 -mb-px">
         <button
           v-for="tab in tabs"
           :key="tab.key"
+          :aria-pressed="activeTab === tab.key"
           :class="[
-            'nimbus-tab whitespace-nowrap border-b-2 px-4 py-2.5 text-sm',
+            'wallet-tab min-h-8 border-b-2 px-3 py-1 text-sm transition-colors',
             activeTab === tab.key
-              ? 'border-primary-500 font-semibold text-primary-600 dark:text-primary-300'
+              ? 'border-current font-semibold text-[var(--primary)]'
               : 'border-transparent font-medium text-themed-muted hover:text-themed'
           ]"
           @click="handleTabChange(tab.key)"
@@ -645,7 +626,7 @@ onMounted(async () => {
     
     <template v-else>
       <!-- 头部统计区 -->
-      <div v-if="activeTab === 'overview'" class="card nimbus-lift rounded-xl p-4 sm:p-6 lg:p-7">
+      <div v-if="activeTab === 'overview'" class="card p-4 sm:p-6">
         <div class="flex flex-col gap-5 xl:flex-row xl:items-stretch xl:justify-between">
           <div class="min-w-0 flex-1">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -680,15 +661,13 @@ onMounted(async () => {
 
               <div class="flex flex-wrap gap-2 sm:justify-end">
                 <button
-                  class="wallet-withdraw-btn wallet-withdraw-btn--hero"
+                  class="btn btn-primary"
                   :disabled="!canWithdraw"
                   @click="showWithdrawModal = true"
                 >
-                  <span class="wallet-withdraw-btn__icon">
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9l-5 5-5-5m10 6H7" />
-                    </svg>
-                  </span>
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9l-5 5-5-5m10 6H7" />
+                  </svg>
                   <span>{{ t('hostingWallet.withdraw.button') }}</span>
                 </button>
                 <button
@@ -701,10 +680,10 @@ onMounted(async () => {
             </div>
 
             <div class="mt-5 rounded-xl border border-themed bg-themed-secondary p-5 sm:p-6">
-              <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+              <div class="text-sm font-medium text-themed-muted">
                 {{ t('hostingWallet.balance.available') }}
               </div>
-              <div class="mt-3 text-4xl font-semibold figure-hero text-themed font-mono tabular-nums sm:text-5xl lg:text-6xl">
+              <div class="mt-3 text-3xl font-semibold tracking-tight text-themed tabular-nums sm:text-4xl">
                 {{ formatMoney(balance?.available || 0) }}
               </div>
               <div class="mt-4 flex flex-wrap items-center gap-2 text-sm text-themed-muted">
@@ -716,7 +695,7 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3 xl:w-[22rem]">
+          <div class="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:w-[22rem]">
             <div
               v-for="item in headerStats"
               :key="item.key"
@@ -724,11 +703,11 @@ onMounted(async () => {
             >
               <div class="flex items-center gap-2">
                 <span :class="['h-1.5 w-1.5 rounded-full bg-current', getMetricValueClass(item.tone)]"></span>
-                <span class="text-[11px] font-medium uppercase tracking-[0.18em] text-themed-muted">
+                <span class="text-sm font-medium text-themed-muted">
                   {{ item.label }}
                 </span>
               </div>
-              <div :class="['mt-3 text-xl font-semibold figure-stat font-mono tabular-nums sm:text-2xl', getMetricValueClass(item.tone)]">
+              <div :class="['mt-3 text-xl font-semibold tracking-tight tabular-nums sm:text-2xl', getMetricValueClass(item.tone)]">
                 {{ item.value }}
               </div>
             </div>
@@ -742,7 +721,7 @@ onMounted(async () => {
             <div class="text-sm font-semibold text-themed">{{ t('hostingWallet.tabs.logs') }}</div>
             <div class="mt-1 text-sm text-themed-muted">{{ t('hostingWallet.balance.frozenNote') }}</div>
           </div>
-          <div class="grid grid-cols-3 gap-2 sm:gap-3 lg:w-auto">
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3 lg:w-auto">
             <div
               v-for="item in logSummaryStats"
               :key="item.key"
@@ -750,11 +729,11 @@ onMounted(async () => {
             >
               <div class="flex items-center gap-1.5">
                 <span :class="['h-1.5 w-1.5 rounded-full bg-current', getMetricValueClass(item.tone)]"></span>
-                <span class="text-[11px] font-medium uppercase tracking-[0.16em] text-themed-muted">
+                <span class="text-sm font-medium text-themed-muted">
                   {{ item.label }}
                 </span>
               </div>
-              <div :class="['mt-2 text-base font-semibold figure-stat font-mono tabular-nums sm:text-lg', getMetricValueClass(item.tone)]">
+              <div :class="['mt-2 text-base font-semibold tracking-tight tabular-nums sm:text-lg', getMetricValueClass(item.tone)]">
                 {{ item.value }}
               </div>
             </div>
@@ -769,7 +748,7 @@ onMounted(async () => {
             <div class="mt-1 text-sm text-themed-muted">{{ withdrawalHint }}</div>
           </div>
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div class="grid grid-cols-3 gap-2 sm:gap-3">
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
               <div
                 v-for="item in withdrawalSummaryStats"
                 :key="item.key"
@@ -777,11 +756,11 @@ onMounted(async () => {
               >
                 <div class="flex items-center gap-1.5">
                   <span :class="['h-1.5 w-1.5 rounded-full bg-current', getMetricValueClass(item.tone)]"></span>
-                  <span class="text-[11px] font-medium uppercase tracking-[0.16em] text-themed-muted">
+                  <span class="text-sm font-medium text-themed-muted">
                     {{ item.label }}
                   </span>
                 </div>
-                <div :class="['mt-2 text-base font-semibold figure-stat font-mono tabular-nums sm:text-lg', getMetricValueClass(item.tone)]">
+                <div :class="['mt-2 text-base font-semibold tracking-tight tabular-nums sm:text-lg', getMetricValueClass(item.tone)]">
                   {{ item.value }}
                 </div>
               </div>
@@ -822,7 +801,7 @@ onMounted(async () => {
               :class="['rounded-xl border p-4 sm:p-5', getFlowCardClass(index)]"
             >
               <div class="flex items-start gap-3">
-                <div :class="['flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-xs font-semibold', getFlowIndexClass(index)]">
+                <div class="flow-index flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sm font-semibold">
                   {{ index + 1 }}
                 </div>
                 <div class="min-w-0">
@@ -838,7 +817,7 @@ onMounted(async () => {
             class="mt-5 rounded-xl border border-themed bg-themed-secondary p-4 sm:p-5"
           >
             <div class="flex items-center gap-2">
-              <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-300">
+              <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-[var(--primary)]">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z" />
                 </svg>
@@ -869,22 +848,20 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div :class="['rounded-xl border p-5 sm:p-6', canWithdraw ? 'border-emerald-500/20 bg-emerald-500/[0.06]' : 'border-themed bg-themed-secondary']">
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div :class="['rounded-xl border p-5 sm:p-6', canWithdraw ? 'metric-success' : 'border-themed bg-themed-secondary']">
+            <div class="flex flex-wrap items-center justify-between gap-4">
               <div class="min-w-0">
                 <div class="text-sm font-semibold text-themed">{{ t('hostingWallet.withdraw.button') }}</div>
                 <div class="mt-1 text-sm leading-6 text-themed-muted">{{ withdrawalHint }}</div>
               </div>
               <button
-                class="wallet-withdraw-btn wallet-withdraw-btn--hero shrink-0"
+                class="btn btn-primary"
                 :disabled="!canWithdraw"
                 @click="showWithdrawModal = true"
               >
-                <span class="wallet-withdraw-btn__icon">
-                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9l-5 5-5-5m10 6H7" />
-                  </svg>
-                </span>
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9l-5 5-5-5m10 6H7" />
+                </svg>
                 <span>{{ t('hostingWallet.withdraw.button') }}</span>
               </button>
             </div>
@@ -897,21 +874,22 @@ onMounted(async () => {
         <!-- 搜索和筛选 -->
         <div class="border-b border-themed p-4 sm:p-5">
           <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div class="flex w-full items-center gap-2 xl:max-w-xl">
-              <div class="relative flex-1">
+            <div class="flex w-full min-w-0 items-center gap-2 xl:max-w-xl">
+              <div class="relative min-w-0 flex-1">
                 <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-themed-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
                 <input
                   v-model="logsSearchInput"
+                  :aria-label="t('hostingWallet.logs.searchPlaceholder')"
                   type="text"
                   :placeholder="t('hostingWallet.logs.searchPlaceholder')"
-                  class="input h-12 rounded-xl bg-themed pl-9"
+                  class="input pl-9"
                   @keyup.enter="handleLogsSearch"
                 />
               </div>
               <button
-                class="btn btn-secondary h-12 shrink-0 whitespace-nowrap px-4 sm:px-5"
+                class="btn btn-secondary shrink-0"
                 @click="handleLogsSearch"
               >
                 {{ t('common.search') }}
@@ -920,11 +898,12 @@ onMounted(async () => {
 
             <div class="flex flex-col gap-3 lg:flex-row lg:items-center xl:justify-end">
               <div class="w-full lg:w-auto">
-                <div class="flex w-full min-w-0 gap-1 rounded-2xl border border-themed bg-themed-tertiary p-1 lg:inline-flex lg:min-w-max">
+                <div class="flex w-full min-w-0 flex-wrap gap-1 rounded-md bg-themed-secondary p-1">
                   <button
                     v-for="filter in logFilterOptions"
                     :key="filter.key"
-                    class="min-w-0 flex-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-medium transition-all lg:flex-none lg:px-4"
+                    class="btn btn-sm min-w-0 grow lg:grow-0"
+                    :aria-pressed="logsFilter === filter.key"
                     :class="logsFilter === filter.key
                       ? 'bg-themed text-themed shadow-sm border border-themed'
                       : 'text-themed-muted hover:bg-themed-hover hover:text-themed'"
@@ -937,7 +916,8 @@ onMounted(async () => {
 
               <select
                 v-model="logsPageSize"
-                class="input w-full rounded-xl bg-themed lg:w-auto"
+                :aria-label="t('hostingWallet.perPage')"
+                class="input w-full lg:w-auto"
                 @change="handleLogsPageSizeChange"
               >
                 <option v-for="size in pageSizeOptions" :key="size" :value="size">{{ size }} {{ t('hostingWallet.perPage') }}</option>
@@ -977,12 +957,12 @@ onMounted(async () => {
             <table class="w-full table-fixed">
               <thead class="bg-themed-secondary">
                 <tr>
-                  <th class="w-[13%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.logs.columns.type') }}</th>
-                  <th class="w-[14%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.logs.columns.amount') }}</th>
-                  <th class="w-[14%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.logs.columns.status') }}</th>
-                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.logs.columns.buyer') }}</th>
-                  <th class="w-[25%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.logs.columns.instance') }}</th>
-                  <th class="w-[16%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.logs.columns.time') }}</th>
+                  <th class="w-[13%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.logs.columns.type') }}</th>
+                  <th class="w-[14%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.logs.columns.amount') }}</th>
+                  <th class="w-[14%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.logs.columns.status') }}</th>
+                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.logs.columns.buyer') }}</th>
+                  <th class="w-[25%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.logs.columns.instance') }}</th>
+                  <th class="w-[16%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.logs.columns.time') }}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-themed">
@@ -993,17 +973,17 @@ onMounted(async () => {
                     </span>
                   </td>
                   <td class="px-4 py-3">
-                    <span :class="['font-mono font-semibold', log.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400']">
+                    <span :class="['font-mono font-semibold', log.amount >= 0 ? 'text-[var(--success)]' : 'text-[var(--destructive)]']">
                       {{ log.amount >= 0 ? '+' : '' }}{{ formatMoney(log.amount) }}
                     </span>
                   </td>
                   <td class="px-4 py-3">
-                    <span v-if="log.frozen" class="inline-flex items-center gap-1.5 text-yellow-600 dark:text-yellow-400 text-sm">
-                      <span class="w-2 h-2 bg-yellow-500 rounded-full"></span>
+                    <span v-if="log.frozen" class="inline-flex items-center gap-1.5 text-[var(--warning)] text-sm">
+                      <span class="w-2 h-2 shrink-0 bg-current rounded-full"></span>
                       {{ t('hostingWallet.logs.status.frozen') }}
                     </span>
-                    <span v-else class="inline-flex items-center gap-1.5 text-green-600 dark:text-green-400 text-sm">
-                      <span class="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span v-else class="inline-flex items-center gap-1.5 text-[var(--success)] text-sm">
+                      <span class="w-2 h-2 shrink-0 bg-current rounded-full"></span>
                       {{ t('hostingWallet.logs.status.unfrozen') }}
                     </span>
                   </td>
@@ -1019,7 +999,7 @@ onMounted(async () => {
                       <div class="truncate text-sm text-themed">
                         <RouterLink
                           :to="{ name: 'instance-detail', params: { id: log.instance.id } }"
-                          class="text-blue-500 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300 hover:underline font-mono"
+                          class="link-primary font-mono"
                         >
                           {{ log.instance.id }}
                         </RouterLink>
@@ -1029,7 +1009,7 @@ onMounted(async () => {
                       <div class="truncate text-xs text-themed-muted">
                         <RouterLink
                           :to="{ name: 'my-host-detail', params: { id: log.instance.host.id } }"
-                          class="hover:text-blue-500 dark:hover:text-blue-400 hover:underline"
+                          class="hover:text-[var(--primary)] hover:underline"
                         >
                           {{ log.instance.host.name }}
                         </RouterLink>
@@ -1037,7 +1017,7 @@ onMounted(async () => {
                     </template>
                     <span v-else class="text-sm text-themed-muted">-</span>
                   </td>
-                  <td class="px-4 py-3 text-sm text-themed-muted whitespace-nowrap">{{ formatShortDate(log.createdAt) }}</td>
+                  <td class="px-4 py-3 text-sm text-themed-muted">{{ formatShortDate(log.createdAt) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1056,7 +1036,7 @@ onMounted(async () => {
                   <span :class="['badge', getActionTypeBadgeClass(log.actionType)]">
                     {{ getActionTypeLabel(log.actionType) }}
                   </span>
-                  <span :class="['font-mono font-semibold text-sm', log.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400']">
+                  <span :class="['font-mono font-semibold text-sm', log.amount >= 0 ? 'text-[var(--success)]' : 'text-[var(--destructive)]']">
                     {{ log.amount >= 0 ? '+' : '' }}{{ formatMoney(log.amount) }}
                   </span>
                 </div>
@@ -1071,7 +1051,7 @@ onMounted(async () => {
                     <span :class="['badge', getActionTypeBadgeClass(log.actionType)]">
                       {{ getActionTypeLabel(log.actionType) }}
                     </span>
-                    <span :class="['font-mono font-semibold text-sm', log.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400']">
+                    <span :class="['font-mono font-semibold text-sm', log.amount >= 0 ? 'text-[var(--success)]' : 'text-[var(--destructive)]']">
                       {{ log.amount >= 0 ? '+' : '' }}{{ formatMoney(log.amount) }}
                     </span>
                   </div>
@@ -1086,14 +1066,14 @@ onMounted(async () => {
                   <span class="truncate">
                     <RouterLink
                       :to="{ name: 'instance-detail', params: { id: log.instance.id } }"
-                      class="text-blue-500 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300 hover:underline font-mono"
+                      class="link-primary font-mono"
                     >{{ log.instance.id }}</RouterLink>
                     <span class="mx-0.5">{{ log.instance.name }}</span>
                     <span v-if="log.instance.deleted" class="text-themed-muted">({{ t('common.deleted') }})</span>
                     <span class="mx-0.5">·</span>
                     <RouterLink
                       :to="{ name: 'my-host-detail', params: { id: log.instance.host.id } }"
-                      class="hover:text-blue-500 dark:hover:text-blue-400 hover:underline"
+                      class="hover:text-[var(--primary)] hover:underline"
                     >{{ log.instance.host.name }}</RouterLink>
                   </span>
                   <span class="whitespace-nowrap">{{ formatShortDate(log.createdAt) }}</span>
@@ -1138,7 +1118,8 @@ onMounted(async () => {
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
               <select
                 v-model="withdrawalsPageSize"
-                class="input w-full rounded-xl bg-themed sm:w-auto"
+                :aria-label="t('hostingWallet.perPage')"
+                class="input w-full sm:w-auto"
                 @change="handleWithdrawalsPageSizeChange"
               >
                 <option v-for="size in pageSizeOptions" :key="size" :value="size">{{ size }} {{ t('hostingWallet.perPage') }}</option>
@@ -1175,14 +1156,12 @@ onMounted(async () => {
           <div class="text-sm text-themed-muted mt-1">{{ t('hostingWallet.withdrawals.emptyHint') }}</div>
           <button
             v-if="canWithdraw"
-            class="wallet-withdraw-btn wallet-withdraw-btn--hero mt-4"
+            class="btn btn-primary mt-4"
             @click="showWithdrawModal = true"
           >
-            <span class="wallet-withdraw-btn__icon">
-              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9l-5 5-5-5m10 6H7" />
-              </svg>
-            </span>
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9l-5 5-5-5m10 6H7" />
+            </svg>
             <span>{{ t('hostingWallet.withdrawals.startEarning') }}</span>
           </button>
         </div>
@@ -1193,11 +1172,11 @@ onMounted(async () => {
             <table class="w-full table-fixed">
               <thead class="bg-themed-secondary">
                 <tr>
-                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.withdrawals.columns.amount') }}</th>
-                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('billingUX.payout') }}</th>
-                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.withdrawals.columns.target') }}</th>
-                  <th class="w-[28%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.withdrawals.columns.status') }}</th>
-                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted uppercase">{{ t('hostingWallet.withdrawals.columns.time') }}</th>
+                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.withdrawals.columns.amount') }}</th>
+                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('billingUX.payout') }}</th>
+                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.withdrawals.columns.target') }}</th>
+                  <th class="w-[28%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.withdrawals.columns.status') }}</th>
+                  <th class="w-[18%] px-4 py-3 text-left text-xs font-medium text-themed-muted">{{ t('hostingWallet.withdrawals.columns.time') }}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-themed">
@@ -1269,13 +1248,13 @@ onMounted(async () => {
               <input id="hosting-wallet-block-search"
                 v-model="blockSearch"
                 type="text"
-                class="input h-12 rounded-xl bg-themed"
+                class="input"
                 :placeholder="t('hostingWallet.blocks.searchPlaceholder')"
                 @keyup.enter="searchBlockCandidates"
               />
             </div>
             <button
-              class="btn btn-primary h-12 px-5"
+              class="btn btn-primary"
               :disabled="blockSearching"
               @click="searchBlockCandidates"
             >
@@ -1388,15 +1367,16 @@ onMounted(async () => {
           
           <div class="modal-body space-y-4">
             <div>
-              <label class="label">{{ t('hostingWallet.modal.amount') }}</label>
+              <label for="hosting-withdraw-amount" class="mb-2 block text-sm font-medium">{{ t('hostingWallet.modal.amount') }}</label>
               <div class="relative">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-themed-muted font-medium">¥</span>
                 <input
+                  id="hosting-withdraw-amount"
                   v-model.number="withdrawForm.amount"
                   type="number"
                   :min="config?.minWithdrawalAmount || 10"
                   :max="balance?.available || 0"
-                  class="input w-full pl-7 rounded-xl font-mono"
+                  class="input w-full pl-7 font-mono"
                 />
               </div>
               <div class="text-xs text-themed-muted mt-2">{{ t('hostingWallet.modal.availableNote', { amount: formatMoney(balance?.available || 0) }) }}</div>
@@ -1404,7 +1384,7 @@ onMounted(async () => {
 
             <div class="p-4 rounded-xl border border-themed bg-themed-secondary">
               <div class="flex items-center gap-2">
-                <span class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-300">
+                <span class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-[var(--primary)]">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                   </svg>
@@ -1417,17 +1397,17 @@ onMounted(async () => {
             </div>
 
             <div class="bg-themed-secondary rounded-xl border border-themed p-4 space-y-2">
-              <div class="flex justify-between text-sm">
+              <div class="flex flex-wrap justify-between gap-2 text-sm">
                 <span class="text-themed-muted">{{ t('hostingWallet.modal.summary.amount') }}</span>
                 <span class="font-mono text-themed">{{ formatMoney(withdrawForm.amount) }}</span>
               </div>
-              <div class="flex justify-between text-sm">
+              <div class="flex flex-wrap justify-between gap-2 text-sm">
                 <span class="text-themed-muted">{{ t('hostingWallet.modal.summary.fee') }}</span>
-                <span class="font-mono text-red-500">-{{ formatMoney(withdrawForm.amount - estimatedAmount) }}</span>
+                <span class="font-mono text-[var(--destructive)]">-{{ formatMoney(withdrawForm.amount - estimatedAmount) }}</span>
               </div>
-              <div class="flex justify-between text-base pt-2 border-t border-themed">
+              <div class="flex flex-wrap justify-between gap-2 text-base pt-2 border-t border-themed">
                 <span class="font-medium text-themed">{{ t('hostingWallet.modal.summary.actual') }}</span>
-                <span class="font-mono font-bold text-green-600 dark:text-green-400">{{ formatMoney(estimatedAmount) }}</span>
+                <span class="font-mono font-bold text-[var(--success)]">{{ formatMoney(estimatedAmount) }}</span>
               </div>
             </div>
           </div>
@@ -1452,90 +1432,43 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-/* 类型标签样式 */
-.badge-success {
-  @apply bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400;
+.hosting-wallet,
+.modal-body {
+  overflow-wrap: anywhere;
 }
-.badge-warning {
-  @apply bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400;
-}
-.badge-error {
-  @apply bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400;
-}
+
 .badge-info {
-  @apply bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400;
+  color: var(--info);
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
-/* Nimbus 下划线 Tabs：靛蓝下划线 + 平滑过渡 */
-.nimbus-tab {
-  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+.metric-success { --metric: var(--success); }
+.metric-warning { --metric: var(--warning); }
+.metric-info { --metric: var(--info); }
+
+:is(.metric-success, .metric-warning, .metric-info) {
+  border-color: color-mix(in srgb, var(--metric) 18%, var(--border));
+  background: color-mix(in srgb, var(--metric) 5%, var(--card));
 }
 
-/* 卡片轻微悬浮 */
-.nimbus-lift {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-.nimbus-lift:hover {
-  transform: translateY(-1px);
+.flow-index {
+  background: color-mix(in srgb, var(--metric, var(--primary)) 10%, transparent);
+  color: var(--metric, var(--primary));
 }
 
-/* 提现 CTA：靛蓝主按钮 */
-.wallet-withdraw-btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary-600 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-primary-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:pointer-events-none;
+.hosting-wallet table :is(th, td) {
+  padding: 0.5rem;
+  overflow-wrap: anywhere;
 }
 
-.wallet-withdraw-btn--hero {
-  @apply h-11 px-4;
+.hosting-wallet table .badge {
+  max-width: 100%;
+  white-space: normal;
 }
 
-.wallet-withdraw-btn--compact {
-  @apply h-12 px-4;
-}
-
-.wallet-withdraw-btn__icon {
-  @apply flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 text-white transition-colors duration-200;
-}
-
-.light .wallet-withdraw-btn {
-  --tw-ring-offset-color: #ffffff;
-}
-
-.dark .wallet-withdraw-btn {
-  --tw-ring-offset-color: #0a0a0a;
-}
-
-.light .wallet-withdraw-btn:disabled {
-  @apply border-gray-200 bg-gray-100 text-gray-400 shadow-none;
-}
-
-.dark .wallet-withdraw-btn:disabled {
-  @apply border-gray-800 bg-gray-900 text-gray-500 shadow-none;
-}
-
-.wallet-withdraw-btn:disabled .wallet-withdraw-btn__icon {
-  @apply bg-transparent;
-}
-
-/* Linear 样板：关键 display 数字字距收紧 */
-.figure-hero {
-  letter-spacing: -0.04em;
-  font-feature-settings: 'tnum';
-}
-
-.figure-stat {
-  letter-spacing: -0.03em;
-  font-feature-settings: 'tnum';
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nimbus-tab,
-  .nimbus-lift,
-  .wallet-withdraw-btn,
-  .wallet-withdraw-btn__icon {
-    transition: none;
-  }
-  .nimbus-lift:hover {
-    transform: none;
+@media (pointer: coarse), (max-width: 767px) {
+  .wallet-tab {
+    min-height: var(--tap-target);
   }
 }
 </style>

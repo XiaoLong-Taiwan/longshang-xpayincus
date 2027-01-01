@@ -1,0 +1,69 @@
+name: Build panel packages
+
+# Build a commit for review without tagging, publishing images or deploying.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  panel:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: XPayincus/pnpm-lock.yaml
+      - name: Build the native panel and both web entries
+        run: bash scripts/build-server-release.sh
+      - name: Verify customer and administrator bundle separation
+        working-directory: XPayincus
+        run: pnpm --filter server test:frontend-dist-boundary-guards
+      - name: Package the two web entries and committed Dashboard sources
+        if: matrix.arch == 'amd64'
+        run: |
+          bash scripts/package-dashboard-release.sh
+          tar -czf "dist/unified/xpayincus-web-${GITHUB_SHA:0:12}.tar.gz" -C XPayincus/client/dist user admin
+      - name: Build and package the documentation
+        if: matrix.arch == 'amd64'
+        working-directory: XPayincus/docs-site
+        run: |
+          pnpm --ignore-workspace install --frozen-lockfile
+          pnpm --ignore-workspace build
+          test -s docs/.vitepress/dist/index.html
+          tar -czf "../../dist/unified/xpayincus-docs-${GITHUB_SHA:0:12}.tar.gz" -C docs/.vitepress/dist .
+      - name: Record the source commit and verify archives
+        working-directory: dist/unified
+        run: |
+          for archive in *.tar.gz; do tar -tzf "$archive" > /dev/null; done
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT
+          sha256sum *.tar.gz SOURCE_COMMIT > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panel-${{ matrix.arch }}-${{ github.sha }}
+          path: |
+            dist/unified/*.tar.gz
+            dist/unified/SOURCE_COMMIT
+            dist/unified/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

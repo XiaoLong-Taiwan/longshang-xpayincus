@@ -1285,7 +1285,7 @@ function goToPortConfig(id: number) {
       <div class="relative">
         <select
           v-model="statusFilter"
-          class="h-[38px] pl-3 pr-8 rounded-lg border-0 ring-1 ring-inset focus:ring-2 focus:ring-primary cursor-pointer text-sm appearance-none"
+          class="min-h-8 pl-3 pr-8 rounded-lg border-0 ring-1 ring-inset focus:ring-2 focus:ring-primary cursor-pointer text-sm appearance-none"
           :class="themeStore.isDark 
             ? 'bg-gray-800 text-gray-300 ring-gray-700 hover:ring-gray-600' 
             : 'bg-white text-gray-700 ring-gray-200 hover:ring-gray-300'"
@@ -1305,17 +1305,17 @@ function goToPortConfig(id: number) {
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
         </svg>
       </div>
-      <button class="btn-primary h-[38px] px-4" @click="handleSearch">
+      <button class="btn-primary min-h-8 px-4" @click="handleSearch">
         {{ t('admin.hosts.search') }}
       </button>
       <button 
         v-if="searchQuery" 
-        class="btn-ghost h-[38px] px-4" 
+        class="btn-ghost min-h-8 px-4"
         @click="clearSearch"
       >
         {{ t('common.reset') }}
       </button>
-      <button class="btn-ghost h-[38px] px-4" @click="toggleSort">
+      <button class="btn-ghost min-h-8 px-4"@click="toggleSort">
         {{ t('instance.createdAt') }} {{ sortOrder === 'desc' ? '↓' : '↑' }}
       </button>
     </div>

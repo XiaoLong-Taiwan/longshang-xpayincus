@@ -1344,13 +1344,13 @@ async function handleSubmit(): Promise<void> {
 </script>
 
 <template>
-  <div class="purchase-page kawaii-page animate-fade-in flex h-full min-w-0 flex-col">
+  <div class="purchase-page kawaii-page flex h-full min-w-0 flex-col [overflow-wrap:anywhere]">
     <header class="mb-2 flex shrink-0 items-center justify-between gap-2 border-b border-themed pb-2 sm:mb-4 sm:items-end sm:gap-4 sm:pb-4 lg:mb-3">
       <div class="min-w-0">
-        <h1 class="text-xl font-semibold text-themed sm:text-2xl sm:tracking-tight">{{ $t('instance.createPage.title') }}</h1>
+        <h1 class="page-title">{{ $t('instance.createPage.title') }}</h1>
         <p class="mt-1.5 hidden text-sm text-themed-muted sm:block">{{ $t('instance.createPage.description') }}</p>
       </div>
-      <RouterLink :to="instancesPath()" class="btn btn-secondary purchase-back shrink-0 justify-center gap-1.5">
+      <RouterLink :to="instancesPath()" class="btn-secondary purchase-back shrink-0">
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
         {{ $t('common.back') }}
       </RouterLink>
@@ -1362,22 +1362,18 @@ async function handleSubmit(): Promise<void> {
     </div>
     <div v-if="!loading && activeStep === 1" class="mb-2 flex shrink-0 justify-start sm:mb-4 sm:justify-center lg:mb-3">
       <div
-        class="nimbus-segmented inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-themed bg-themed-surface p-0.5 scrollbar-hide sm:p-1"
+        class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md bg-themed-secondary p-0.5"
       >
         <button
           v-for="source in sourceTabs"
           :key="source.key"
           type="button"
           :disabled="sourceLoading"
-          class="nimbus-seg-pill relative inline-flex shrink-0 items-center rounded-md px-3 py-1 text-sm font-medium transition-all duration-200 max-sm:min-h-11 max-sm:min-w-11 sm:px-4 sm:py-2"
+          class="nimbus-seg-pill btn btn-sm max-w-full shrink-0"
           :aria-pressed="packageSource === source.key"
-          :class="[
-            packageSource === source.key ? 'active' : '',
-            sourceLoading ? 'cursor-not-allowed opacity-50' : ''
-          ]"
           @click="switchPackageSource(source.key)"
         >
-          <span class="relative z-10 flex items-center gap-1.5">
+          <span class="flex min-w-0 items-center gap-1.5">
             <!-- 加载中 -->
             <svg 
               v-if="sourceLoading && packageSource === source.key"
@@ -1443,8 +1439,8 @@ async function handleSubmit(): Promise<void> {
       <p class="font-semibold text-themed">{{ pricingLabel }} · {{ summaryPrice }}</p>
     </aside>
     <form ref="rightPanelScrollRef" :inert="submitting || sourceLoading" class="min-h-0 space-y-4 overflow-y-auto min-w-0 overscroll-y-contain" @submit.prevent>
-      <div class="mx-auto w-full max-w-5xl space-y-5 pb-5">
-        <div class="nimbus-pane p-4 sm:space-y-5 sm:p-6" :class="activeStep === 1 ? 'purchase-catalog' : 'space-y-5'">
+      <div class="mx-auto w-full max-w-5xl space-y-4 pb-4">
+        <div class="space-y-4 p-0.5" :class="{ 'purchase-catalog': activeStep === 1 }">
           <section v-if="activeStep === 1" class="create-step-heading purchase-source-heading">
             <span class="create-step-number">1</span>
             <div><h2>{{ getCreatePageText('sourceTitle') }}</h2><p>{{ getCreatePageText('sourceHint') }}</p></div>
@@ -1460,7 +1456,6 @@ async function handleSubmit(): Promise<void> {
           </div>
           <RegionSelector
             v-if="activeStep === 1 && regions.length > 0"
-            class="purchase-regions"
             :regions="regions"
             :selected-region="selectedRegion"
             :loading="regionsLoading"
@@ -1479,7 +1474,7 @@ async function handleSubmit(): Promise<void> {
             @select="selectPackage"
             @show-owner-info="(packageId) => loadHostOwnerInfo(packageId)"
           />
-          <div class="nimbus-pane min-h-0 space-y-6 border-t border-themed pt-5">
+          <div class="min-h-0 space-y-4 empty:hidden">
             <button v-if="activeStep === 1 && selectedPackage && !plansLoading && plansLoadedPackageId !== form.packageId" type="button"
               class="btn btn-secondary" @click="selectPackage(selectedPackage)">{{ t('instanceUX.retryPlan') }}</button>
             <section v-if="activeStep === 2" class="create-step-heading">
@@ -1570,7 +1565,7 @@ async function handleSubmit(): Promise<void> {
             />
             <div v-if="activeStep === 2" class="space-y-3">
               <div class="flex flex-wrap items-center gap-2 text-sm text-themed-muted">
-                <button type="button" class="btn-secondary px-3 py-1" :aria-pressed="form.sshKeyId === null" @click="form.sshKeyId = null">
+                <button type="button" class="btn-secondary aria-pressed:border-primary aria-pressed:text-primary" :aria-pressed="form.sshKeyId === null" @click="form.sshKeyId = null">
                   {{ t('instance.createPage.passwordOnly') }}
                 </button>
                 <router-link v-if="sshKeys.length === 0" :to="profilePath()" class="underline">
@@ -1583,7 +1578,7 @@ async function handleSubmit(): Promise<void> {
                   <span class="mb-1 block">{{ t('instance.createPage.rootPassword') }}</span>
                   <div class="flex gap-2">
                     <input v-model="rootPassword" :type="showRootPassword ? 'text' : 'password'" autocomplete="new-password" class="input min-w-0 flex-1" />
-                    <button type="button" class="btn-secondary px-3" :aria-label="t(showRootPassword ? 'instance.createPage.hidePassword' : 'instance.createPage.showPassword')" @click="showRootPassword = !showRootPassword">{{ t(showRootPassword ? 'instance.createPage.hidePassword' : 'instance.createPage.showPassword') }}</button>
+                    <button type="button" class="btn-secondary" :aria-label="t(showRootPassword ? 'instance.createPage.hidePassword' : 'instance.createPage.showPassword')" @click="showRootPassword = !showRootPassword">{{ t(showRootPassword ? 'instance.createPage.hidePassword' : 'instance.createPage.showPassword') }}</button>
                   </div>
                 </label>
                 <label class="block text-sm text-themed-muted">
@@ -1609,7 +1604,7 @@ async function handleSubmit(): Promise<void> {
                 <div class="min-w-0 p-4 rounded-xl border border-themed bg-themed-tertiary">
                   <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-themed-secondary text-themed-secondary">{{ getBillingCycleLabel(selectedPlan.billingCycle) }}</span>
-                    <span v-if="selectedPlan.slaGuarantee" class="flex items-center gap-1 text-xs text-green-500">
+                    <span v-if="selectedPlan.slaGuarantee" class="flex items-center gap-1 text-xs text-success">
                       <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" /></svg>
                       SLA {{ selectedPlan.slaGuarantee }}%
                     </span>
@@ -1620,7 +1615,7 @@ async function handleSubmit(): Promise<void> {
                       <div class="text-lg font-mono font-semibold tabular-nums text-themed">{{ formatMemory(selectedPlan.memory) }}</div>
                       <div class="text-xs text-themed-muted leading-tight">
                         <div>{{ $t('instance.memory') }}</div>
-                        <div v-if="selectedPackage?.instance_type !== 'vm' && selectedPlan.swapSize > 0" class="mt-0.5 flex items-center justify-center gap-1 text-green-500">
+                        <div v-if="selectedPackage?.instance_type !== 'vm' && selectedPlan.swapSize > 0" class="mt-0.5 flex items-center justify-center gap-1 text-success">
                           <span>SWAP</span>
                           <svg class="h-3 w-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 010 1.4l-7.5 7.5a1 1 0 01-1.4 0L3.3 9.7a1 1 0 111.4-1.4l3.1 3.1 6.8-6.8a1 1 0 011.4 0z" clip-rule="evenodd" /></svg>
                         </div>
@@ -1640,11 +1635,11 @@ async function handleSubmit(): Promise<void> {
                     <div class="relative">
                       <input id="instance-create-promo-code" v-model="form.promoCode" type="text" class="input w-full pr-10" :placeholder="isHostedMarketPackage ? (configStore.freeSiteMode ? freeSiteCopy.createPromoHostedDisabled : $t('aff.promoCodeHostedDisabled')) : (configStore.freeSiteMode ? freeSiteCopy.createPromoPlaceholder : $t('aff.promoCodePlaceholder'))" :disabled="promoCodeVerifying || isHostedMarketPackage" @blur="verifyPromoCode" @keyup.enter="verifyPromoCode" />
                       <div v-if="promoCodeVerifying" class="absolute right-3 top-1/2 -translate-y-1/2"><svg class="w-5 h-5 animate-spin text-themed-muted" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></div>
-                      <div v-else-if="promoCodeValid === true" class="absolute right-3 top-1/2 -translate-y-1/2"><svg class="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg></div>
-                      <div v-else-if="promoCodeValid === false" class="absolute right-3 top-1/2 -translate-y-1/2"><svg class="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></div>
+                      <div v-else-if="promoCodeValid === true" class="absolute right-3 top-1/2 -translate-y-1/2"><svg class="w-5 h-5 text-success" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg></div>
+                      <div v-else-if="promoCodeValid === false" class="absolute right-3 top-1/2 -translate-y-1/2"><svg class="w-5 h-5 text-error" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></div>
                     </div>
-                    <p v-if="promoCodeValid === true" class="text-xs text-green-500 mt-1.5 flex items-center gap-1"><svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" /></svg>{{ configStore.freeSiteMode ? freeSiteCopy.createPromoValid.replace('{rate}', (promoCodeDiscount * 100).toFixed(0) + '%') : $t('aff.promoCodeValid', { rate: (promoCodeDiscount * 100).toFixed(0) + '%' }) }}</p>
-                    <p v-else-if="promoCodeError" class="text-xs text-red-500 mt-1.5">{{ promoCodeError }}</p>
+                    <p v-if="promoCodeValid === true" class="text-xs text-success mt-1.5 flex items-center gap-1"><svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" /></svg>{{ configStore.freeSiteMode ? freeSiteCopy.createPromoValid.replace('{rate}', (promoCodeDiscount * 100).toFixed(0) + '%') : $t('aff.promoCodeValid', { rate: (promoCodeDiscount * 100).toFixed(0) + '%' }) }}</p>
+                    <p v-else-if="promoCodeError" class="text-xs text-error mt-1.5">{{ promoCodeError }}</p>
                   </div>
                   <div v-if="promoCodeValid === true" class="p-3 rounded-xl border border-themed bg-themed-tertiary text-sm text-themed-secondary">
                     <div class="flex items-start gap-2">
@@ -1659,9 +1654,9 @@ async function handleSubmit(): Promise<void> {
                 </div>
                 <div v-if="planPriceInfo" class="space-y-3">
                   <div v-if="promoCodeValid && planPriceInfo.discountAmount > 0" class="p-4 rounded-xl space-y-2 bg-themed-tertiary">
-                    <div class="flex justify-between text-sm"><span class="text-themed-muted">{{ configStore.freeSiteMode ? freeSiteCopy.createPlanFee : $t('instance.createPage.planFee') }}</span><span class="font-mono tabular-nums font-medium text-themed">¥{{ planPriceInfo.planPrice.toFixed(2) }}</span></div>
-                    <div v-if="promoCodeValid && planPriceInfo.discountAmount > 0" class="flex justify-between text-sm pt-1 border-t border-themed/40">
-                      <span class="text-green-500 flex items-center gap-1"><svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5 2a2 2 0 00-2 2v14l3.5-2 3.5 2 3.5-2 3.5 2V4a2 2 0 00-2-2H5zm2.5 3a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm6.207.293a1 1 0 00-1.414 0l-6 6a1 1 0 101.414 1.414l6-6a1 1 0 000-1.414zM12.5 10a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" clip-rule="evenodd" /></svg>{{ $t('aff.discountAmount') }} (-{{ (planPriceInfo.discountRate * 100).toFixed(0) }}%)</span>
+                    <div class="flex flex-wrap justify-between gap-1 text-sm"><span class="text-themed-muted">{{ configStore.freeSiteMode ? freeSiteCopy.createPlanFee : $t('instance.createPage.planFee') }}</span><span class="font-mono tabular-nums font-medium text-themed">¥{{ planPriceInfo.planPrice.toFixed(2) }}</span></div>
+                    <div v-if="promoCodeValid && planPriceInfo.discountAmount > 0" class="flex flex-wrap justify-between gap-1 text-sm pt-1 border-t border-themed/40">
+                      <span class="text-success flex items-center gap-1"><svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5 2a2 2 0 00-2 2v14l3.5-2 3.5 2 3.5-2 3.5 2V4a2 2 0 00-2-2H5zm2.5 3a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm6.207.293a1 1 0 00-1.414 0l-6 6a1 1 0 101.414 1.414l6-6a1 1 0 000-1.414zM12.5 10a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" clip-rule="evenodd" /></svg>{{ $t('aff.discountAmount') }} (-{{ (planPriceInfo.discountRate * 100).toFixed(0) }}%)</span>
                       <span class="font-mono tabular-nums font-medium text-green-600 dark:text-green-400">-¥{{ planPriceInfo.discountAmount.toFixed(2) }}</span>
                     </div>
                   </div>
@@ -1683,7 +1678,7 @@ async function handleSubmit(): Promise<void> {
                 </div>
               </div>
             </div>
-            <section v-if="activeStep === 3 || activeStep === 4" class="nimbus-submit card p-4 space-y-4">
+            <section v-if="activeStep === 3 || activeStep === 4" class="card space-y-4 p-3 sm:p-4">
               <div class="create-step-heading">
                 <span class="create-step-number">{{ regions.length > 0 ? 7 : 6 }}</span>
                 <div><h2>{{ t('instance.createPage.identityTitle') }}</h2><p>{{ t('instance.createPage.identityHint') }}</p></div>
@@ -1706,7 +1701,7 @@ async function handleSubmit(): Promise<void> {
                 />
                 <button
                   type="button"
-                  class="btn-secondary w-full shrink-0 px-3 text-sm sm:w-auto"
+                  class="btn-secondary w-full shrink-0 sm:w-auto"
                   :disabled="!form.hostId"
                   @click="refreshGeneratedInstanceName(true)"
                 >
@@ -1828,7 +1823,7 @@ async function handleSubmit(): Promise<void> {
         <div v-dialog-focus @keydown.esc.stop="showHostOwnerModal = false" class="modal-content max-w-sm">
           <div class="modal-header">
             <h3 class="modal-title">{{ $t('instance.detail.info.hostOwnerTitle') }}</h3>
-            <button type="button" class="text-themed-muted hover:text-themed" :aria-label="$t('common.close')" @click="showHostOwnerModal = false">
+            <button type="button" class="btn-ghost text-themed-muted" :aria-label="$t('common.close')" @click="showHostOwnerModal = false">
               <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -1945,47 +1940,19 @@ async function handleSubmit(): Promise<void> {
   .purchase-page > header, .purchase-intro { display: none; }
 }
 
-.nimbus-segmented {
-  backdrop-filter: blur(8px);
+.nimbus-seg-pill {
+  color: var(--muted-foreground);
 }
-
-.nimbus-seg-pill:not(.active) {
-  color: var(--kawaii-muted);
+.nimbus-seg-pill:hover {
+  color: var(--foreground);
 }
-
-.nimbus-seg-pill:not(.active):not(:disabled):hover {
-  color: var(--kawaii-text);
-  background: color-mix(in srgb, var(--kawaii-text) 7%, transparent);
+.nimbus-seg-pill[aria-pressed="true"] {
+  color: var(--foreground);
+  background: var(--card);
+  box-shadow: var(--surface-shadow);
 }
-
-.nimbus-seg-pill.active {
-  @apply bg-primary-600 text-white;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18), 0 5px 12px -5px color-mix(in srgb, var(--kawaii-primary) 55%, transparent);
-}
-
-.nimbus-pane :deep(button.card),
-.nimbus-pane :deep([role="button"].card) {
-  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
-  animation: nimbus-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.nimbus-pane :deep(button.card:hover),
-.nimbus-pane :deep([role="button"].card:hover) {
-  transform: translateY(-2px);
-  box-shadow: 0 14px 30px -16px rgb(0 0 0 / 0.35);
-}
-
-.nimbus-pane :deep(button.card:nth-child(1)),
-.nimbus-pane :deep([role="button"].card:nth-child(1)) { animation-delay: 0.02s; }
-.nimbus-pane :deep(button.card:nth-child(2)),
-.nimbus-pane :deep([role="button"].card:nth-child(2)) { animation-delay: 0.06s; }
-.nimbus-pane :deep(button.card:nth-child(3)),
-.nimbus-pane :deep([role="button"].card:nth-child(3)) { animation-delay: 0.10s; }
-.nimbus-pane :deep(button.card:nth-child(n + 4)),
-.nimbus-pane :deep([role="button"].card:nth-child(n + 4)) { animation-delay: 0.14s; }
-
-.nimbus-submit {
-  box-shadow: 0 -10px 26px -20px rgb(0 0 0 / 0.55), 0 1px 3px 0 rgb(0 0 0 / 0.08);
+@media (max-width: 767px), (pointer: coarse) {
+  .nimbus-seg-pill, .purchase-back { min-height: var(--tap-target); }
 }
 
 .create-step-heading {
@@ -2011,75 +1978,8 @@ async function handleSubmit(): Promise<void> {
   display: none;
 }
 
-@keyframes nimbus-rise {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 @media (max-width: 639px) {
-  .purchase-back {
-    min-height: 2.75rem;
-    min-width: 2.75rem;
-  }
-
-  .purchase-catalog {
-    display: grid;
-    gap: 0.5rem;
-    padding: 0;
-  }
-
-  .purchase-catalog > .purchase-source-heading,
-  .purchase-catalog > .nimbus-pane:empty {
-    display: none;
-  }
-
-  .purchase-catalog :deep(> .card) {
-    min-width: 0;
-    padding: 0.5rem;
-  }
-
-  .purchase-catalog :deep(> .card > .mb-4) {
-    margin-bottom: 0.375rem;
-  }
-
-  .purchase-regions :deep(.grid-cols-2) {
-    gap: 0.25rem;
-  }
-
-  .purchase-regions :deep(.grid-cols-2 > button) {
-    min-height: 2.75rem;
-  }
-}
-
-@media (max-width: 359px) {
-  .purchase-regions :deep(.grid-cols-2) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .purchase-regions :deep(.grid-cols-2 > button) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0 0.25rem;
-    padding: 0.125rem 0.25rem;
-    text-align: left;
-  }
-
-  .purchase-regions :deep(.grid-cols-2 > button > span:last-child) {
-    grid-column: 2;
-    padding-block: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nimbus-seg-pill,
-  .nimbus-pane :deep(button.card),
-  .nimbus-pane :deep([role="button"].card) {
-    transition: none !important;
-    animation: none !important;
-  }
-  .nimbus-pane :deep(button.card:hover),
-  .nimbus-pane :deep([role="button"].card:hover) {
-    transform: none;
-  }
+  .purchase-catalog > .purchase-source-heading { display: none; }
+  .purchase-catalog > :deep(.card) { padding: 0.625rem; }
 }
 </style>

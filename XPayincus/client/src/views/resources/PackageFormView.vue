@@ -1058,13 +1058,13 @@ function goBack(): void {
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                 </div>
-                <button type="button" class="btn-secondary h-[38px] px-4 justify-center" @click="applyHostSearch">
+                <button type="button" class="btn-secondary min-h-8 px-4 justify-center" @click="applyHostSearch">
                   {{ t('common.search') }}
                 </button>
                 <button
                   v-if="hasHostSearch"
                   type="button"
-                  class="btn-ghost h-[38px] px-3 justify-center"
+                  class="btn-ghost min-h-8 px-3 justify-center"
                   @click="clearHostSearch"
                 >
                   {{ t('resources.packages.clearSearch') }}
