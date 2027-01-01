@@ -70,6 +70,13 @@ export const rateLimitRules: RateLimitRule[] = [
         description: '刷新令牌 - 适中限制'
     },
     {
+        path: '/api/auth/2fa/email/request',
+        method: 'POST',
+        max: 5,
+        timeWindow: '1 hour',
+        description: '发送登入 2FA 邮件验证码 - 防止滥发'
+    },
+    {
         path: '/api/auth/2fa/*',
         method: '*',
         max: 10,

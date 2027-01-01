@@ -16,7 +16,7 @@ type Letter = { subject: string; text: string; html: string }
 const sent: Letter[] = []
 const config: Record<string, string> = { brand_name: 'Demo & Co', smtp_from_email: 'demo@example.invalid' }
 const imports: Record<string, unknown> = {
-  'nodemailer': { createTransport: () => ({ sendMail: (letter: Letter) => sent.push(letter) }) },
+  'nodemailer': { createTransport: () => ({ sendMail: (letter: Letter) => { sent.push(letter); return { accepted: ['reader@example.invalid'], rejected: [], pending: [] } } }) },
   '../db/system-config.js': {
     getSystemConfig: (key: string) => config[key] || 'fixture',
     getSystemConfigBoolean: () => true,
@@ -36,7 +36,7 @@ for (const [locale, codeLabel, alert] of [
   ['zh-TW', '驗證碼', '登入詳情'],
   ['en', 'Verification code', 'Sign-in details']
 ] as const) {
-  for (const purpose of ['register', 'reset_password', 'change_email'] as const) {
+  for (const purpose of ['register', 'reset_password', 'change_email', 'two_factor_login'] as const) {
     const result = await mailer.sendVerificationEmail('reader@example.invalid', '123456', 10, purpose, locale)
     assert(result.success)
     const verification = sent.pop()!

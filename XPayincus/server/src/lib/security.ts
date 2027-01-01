@@ -1096,6 +1096,14 @@ export function decryptSensitiveDataStrict(ciphertext: string): string | null {
         const parts = ciphertext.split(':')
         if (parts.length !== 3) return null
         const [ivHex, tagHex, encrypted] = parts
+        // Buffer.from(value, 'hex') silently ignores malformed trailing bytes.
+        // Validate every component before handing it to the authenticated cipher.
+        if (
+            !/^[0-9a-f]+$/i.test(ivHex) ||
+            !/^[0-9a-f]+$/i.test(tagHex) ||
+            !/^[0-9a-f]*$/i.test(encrypted) ||
+            encrypted.length % 2 !== 0
+        ) return null
         const key = getEncryptionKey()
         const iv = Buffer.from(ivHex, 'hex')
         const tag = Buffer.from(tagHex, 'hex')
@@ -1108,6 +1116,20 @@ export function decryptSensitiveDataStrict(ciphertext: string): string | null {
     } catch {
         return null
     }
+}
+
+/**
+ * 解密 2FA 使用的敏感資料。
+ *
+ * 早期版本可能儲存未加密的 TOTP secret 或恢復碼 JSON，這些資料仍然
+ * 允許相容讀取。只要資料看起來是加密格式，就不會在驗證失敗時把密文
+ * 當成明文返回，避免密鑰或 JSON 損壞時產生難以診斷的驗證錯誤。
+ */
+export function decryptTwoFactorData(value: string): string | null {
+    if (!value.includes(':')) {
+        return value
+    }
+    return decryptSensitiveDataStrict(value)
 }
 
 /**
@@ -1134,13 +1156,51 @@ const TWO_FACTOR_CONFIG = {
     issuer: 'Incudal',
     algorithm: 'sha1',
     digits: 6,
-    period: 30
+    period: 30,
+    // 允許前後一個時間步長，降低手機與伺服器時鐘輕微偏差造成的誤判。
+    window: 1
 }
 
 // 配置 authenticator
 authenticator.options = {
     digits: TWO_FACTOR_CONFIG.digits,
-    period: TWO_FACTOR_CONFIG.period
+    period: TWO_FACTOR_CONFIG.period,
+    window: TWO_FACTOR_CONFIG.window
+}
+
+function normalizeUnicodeDigits(value: string): string {
+    return Array.from(value, character => {
+        const codePoint = character.codePointAt(0) ?? 0
+        // ASCII characters are already canonical. Convert common full-width
+        // digits and Latin letters so pasted codes work consistently across locales.
+        if (codePoint >= 0xff10 && codePoint <= 0xff19) {
+            return String.fromCharCode(codePoint - 0xff10 + 0x30)
+        }
+        if (codePoint >= 0xff21 && codePoint <= 0xff3a) {
+            return String.fromCharCode(codePoint - 0xff21 + 0x41)
+        }
+        if (codePoint >= 0xff41 && codePoint <= 0xff5a) {
+            return String.fromCharCode(codePoint - 0xff41 + 0x61)
+        }
+        return character
+    }).join('')
+}
+
+/** 將 TOTP 或郵件驗證碼轉為固定的 6 位 ASCII 數字。 */
+export function normalizeTwoFactorCode(value: unknown): string | null {
+    if (typeof value !== 'string') return null
+    const normalized = normalizeUnicodeDigits(value)
+        .replace(/[\s\-‐‑‒–—―]/g, '')
+    return /^\d{6}$/.test(normalized) ? normalized : null
+}
+
+/** 將恢復碼轉為不含分隔符、大小寫不敏感的 canonical 形式。 */
+export function normalizeRecoveryCode(value: unknown): string | null {
+    if (typeof value !== 'string') return null
+    const normalized = normalizeUnicodeDigits(value)
+        .toUpperCase()
+        .replace(/[\s\-‐‑‒–—―]/g, '')
+    return /^[A-Z0-9]{8,32}$/.test(normalized) ? normalized : null
 }
 
 /**
@@ -1170,7 +1230,9 @@ export async function generate2FAQRCode(username: string, secret: string): Promi
  */
 export function verify2FAToken(token: string, secret: string): boolean {
     try {
-        return authenticator.verify({ token, secret })
+        const normalizedToken = normalizeTwoFactorCode(token)
+        if (!normalizedToken || !secret) return false
+        return authenticator.verify({ token: normalizedToken, secret })
     } catch {
         return false
     }

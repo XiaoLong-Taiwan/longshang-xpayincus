@@ -99,6 +99,10 @@ export function useRechargePayment(refresh: (orderNo: string) => Promise<void>) 
     toast.error(t('wallet.noPayUrl'))
   }
 
+  function closeManualPayment() {
+    manualPaymentInfo.value = null
+  }
+
   async function run(kind: Action, orderNo: string, providerName?: string, payableAmount?: number) {
     if (busyOrderNo.value || !active) return
     const previous = receipt.value?.orderNo === orderNo ? receipt.value : null
@@ -156,7 +160,7 @@ export function useRechargePayment(refresh: (orderNo: string) => Promise<void>) 
     }
   }
 
-  return reactive({ resume, checkingReturn, returnFailed, returnedOrderNo, receipt, action, busyOrderNo, manualPaymentInfo, presentPayment, run, statusLabel })
+  return reactive({ resume, checkingReturn, returnFailed, returnedOrderNo, receipt, action, busyOrderNo, manualPaymentInfo, presentPayment, closeManualPayment, run, statusLabel })
 }
 
 export type RechargePayment = ReturnType<typeof useRechargePayment>

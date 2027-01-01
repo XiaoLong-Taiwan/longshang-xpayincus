@@ -1315,7 +1315,7 @@ function goToPortConfig(id: number) {
       >
         {{ t('common.reset') }}
       </button>
-      <button class="btn-ghost min-h-8 px-4"@click="toggleSort">
+      <button class="btn-ghost min-h-8 px-4" @click="toggleSort">
         {{ t('instance.createdAt') }} {{ sortOrder === 'desc' ? '↓' : '↑' }}
       </button>
     </div>

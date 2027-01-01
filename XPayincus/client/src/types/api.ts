@@ -13,6 +13,10 @@ export interface LoginRequest {
   username: string
   password: string
   turnstileToken?: string
+  totpCode?: string
+  recoveryCode?: string
+  emailChallenge?: string
+  emailCode?: string
 }
 
 export interface LoginResponse {

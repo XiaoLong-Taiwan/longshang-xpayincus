@@ -5,7 +5,7 @@
 import { prisma } from './prisma.js'
 import crypto from 'crypto'
 
-export type EmailVerificationPurpose = 'register' | 'password_reset' | 'change_email'
+export type EmailVerificationPurpose = 'register' | 'password_reset' | 'change_email' | 'two_factor_login'
 
 // Verification code expiration time in minutes
 const CODE_EXPIRATION_MINUTES = 10
@@ -25,6 +25,15 @@ export function generateVerificationCode(): string {
 
 function hashVerificationCode(code: string): string {
     return `sha256:${crypto.createHash('sha256').update(code).digest('hex')}`
+}
+
+function normalizeVerificationCode(code: string): string {
+    return Array.from(code, character => {
+        const codePoint = character.codePointAt(0) ?? 0
+        return codePoint >= 0xff10 && codePoint <= 0xff19
+            ? String.fromCharCode(codePoint - 0xff10 + 0x30)
+            : character
+    }).join('').replace(/[\s\-‐‑‒–—―]/g, '')
 }
 
 function verificationCodeMatches(storedCode: string, inputCode: string): boolean {
@@ -97,7 +106,8 @@ export async function verifyCode(
     purpose: EmailVerificationPurpose
 ): Promise<boolean> {
     const normalizedEmail = email.toLowerCase().trim()
-    const codeHash = hashVerificationCode(code)
+    const normalizedCode = normalizeVerificationCode(code)
+    const codeHash = hashVerificationCode(normalizedCode)
     
     const candidates = await prisma.emailVerificationCode.findMany({
         where: {
@@ -108,7 +118,7 @@ export async function verifyCode(
         orderBy: { createdAt: 'desc' }
     })
     const record = candidates.find(candidate => (
-        candidate.code === codeHash || verificationCodeMatches(candidate.code, code)
+        candidate.code === codeHash || verificationCodeMatches(candidate.code, normalizedCode)
     ))
 
     if (!record) {

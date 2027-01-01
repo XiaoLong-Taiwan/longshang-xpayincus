@@ -86,9 +86,10 @@ async function loadLogs(silent = false): Promise<void> {
   } catch {
     if (id === sequence) failed.value = true
   } finally {
-    if (id !== sequence) return
-    loading.value = false
-    refreshing.value = false
+    if (id === sequence) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 

@@ -38,8 +38,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function login(username: string, password: string, totpCode?: string, recoveryCode?: string, turnstileToken?: string) {
-    const response = await api.auth.login(username, password, totpCode, recoveryCode, turnstileToken)
+  async function login(username: string, password: string, totpCode?: string, recoveryCode?: string, turnstileToken?: string, emailChallenge?: string, emailCode?: string) {
+    const response = await api.auth.login(username, password, totpCode, recoveryCode, turnstileToken, emailChallenge, emailCode)
 
     token.value = response.token
     applyAuthUser(response.user)

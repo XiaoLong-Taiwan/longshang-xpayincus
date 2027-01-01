@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -15,6 +15,7 @@ import PasswordField from '@/components/profile/PasswordField.vue'
 import { buildApiUrl } from '@/utils/api-url'
 import { forgotPasswordPath, registerPath } from '@/utils/app-paths'
 import { getDemoLoginAccount } from '@/utils/demo-login'
+import { translateError } from '@/utils/errorHandler'
 
 const router = useRouter()
 const route = useRoute()
@@ -30,6 +31,13 @@ const recoveryCode = ref<string>('')
 const useRecoveryCode = ref<boolean>(false)
 const loading = ref<boolean>(false)
 const error = ref<string>('')
+const emailFallbackVisible = ref<boolean>(false)
+const emailCodeSent = ref<boolean>(false)
+const emailChallenge = ref<string>('')
+const emailCode = ref<string>('')
+const emailSending = ref<boolean>(false)
+const emailCooldown = ref<number>(0)
+let emailCooldownTimer: number | null = null
 
 // Turnstile 验证
 const turnstileEnabled = ref<boolean>(false)
@@ -51,6 +59,78 @@ const demoAccount = computed(() => getDemoLoginAccount('user'))
 
 // OAuth 提供商
 const oauthProviders = ref<string[]>([])
+
+function normalizeTotpCode(value: string): string {
+  return value
+    .replace(/[０-９]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xff10 + 0x30))
+    .replace(/\D/g, '')
+    .slice(0, 6)
+}
+
+function normalizeRecoveryCode(value: string): string {
+  return value
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-‐‑‒–—―]/g, '')
+}
+
+function normalizeEmailCode(value: string): string {
+  return normalizeTotpCode(value)
+}
+
+function isTwoFactorError(err: any): boolean {
+  const code = err?.code || err?.response?.data?.code
+  return code === 'TWO_FA_REQUIRED' || code === 'INVALID_2FA_CODE'
+}
+
+function stopEmailCooldown(): void {
+  if (emailCooldownTimer !== null) {
+    window.clearInterval(emailCooldownTimer)
+    emailCooldownTimer = null
+  }
+}
+
+function startEmailCooldown(seconds = 60): void {
+  stopEmailCooldown()
+  emailCooldown.value = seconds
+  emailCooldownTimer = window.setInterval(() => {
+    emailCooldown.value = Math.max(0, emailCooldown.value - 1)
+    if (emailCooldown.value === 0) stopEmailCooldown()
+  }, 1000)
+}
+
+async function requestEmailCode(): Promise<void> {
+  if (!username.value || !password.value) {
+    error.value = t('auth.enterUsernameOrEmailPassword')
+    return
+  }
+  if (emailSending.value || emailCooldown.value > 0) return
+  const verificationToken = getLoginTurnstileToken()
+  if (verificationToken === null) return
+
+  emailSending.value = true
+  error.value = ''
+  try {
+    const result = await api.auth.request2FAEmailCode(username.value.trim(), password.value, verificationToken || undefined)
+    emailChallenge.value = result.challenge
+    emailCode.value = ''
+    emailCodeSent.value = true
+    // Turnstile tokens are single-use. Requesting the email challenge consumes
+    // the token, so force a fresh challenge before the subsequent login call.
+    turnstileRef.value?.reset?.()
+    turnstileToken.value = ''
+    startEmailCooldown()
+  } catch (err: any) {
+    error.value = translateError(err)
+    if (turnstileRef.value) turnstileRef.value.reset?.()
+    turnstileToken.value = ''
+  } finally {
+    emailSending.value = false
+  }
+}
+
+onUnmounted(stopEmailCooldown)
 
 onMounted(async (): Promise<void> => {
   // 加载 Turnstile 配置和 OAuth 提供商
@@ -135,12 +215,17 @@ async function handleLogin(): Promise<void> {
 
   try {
     // 始终发送2FA代码（如果有），后端会根据用户是否启用2FA来决定是否验证
+    totpCode.value = normalizeTotpCode(totpCode.value)
+    recoveryCode.value = normalizeRecoveryCode(recoveryCode.value)
+    emailCode.value = normalizeEmailCode(emailCode.value)
     await authStore.login(
       username.value,
       password.value,
       !useRecoveryCode.value && totpCode.value ? totpCode.value : undefined,
       useRecoveryCode.value && recoveryCode.value ? recoveryCode.value : undefined,
-      verificationToken || undefined
+      verificationToken || undefined,
+      emailChallenge.value && emailCode.value ? emailChallenge.value : undefined,
+      emailChallenge.value && emailCode.value ? emailCode.value : undefined
     )
     
     if (authStore.isAdmin) {
@@ -153,7 +238,8 @@ async function handleLogin(): Promise<void> {
     const safeRedirect = getSafeRedirectUrl(route.query.redirect as string, '/dashboard')
     await router.replace(safeRedirect)
   } catch (err: any) {
-    error.value = err?.message || String(err)
+    error.value = translateError(err)
+    if (isTwoFactorError(err)) emailFallbackVisible.value = true
     // 如果验证码错误，清空验证码让用户重新输入
     if (useRecoveryCode.value) {
       recoveryCode.value = ''
@@ -268,6 +354,7 @@ function getProviderInfo(provider: string): ProviderInfo {
             class="input font-mono tracking-[0.3em]"
             :placeholder="$t('auth.twoFactorCodePlaceholder')"
             autocomplete="one-time-code"
+            @input="totpCode = normalizeTotpCode(totpCode)"
           />
           <p id="login-totpCode-hint" class="auth-hint">
             {{ $t('auth.twoFactorOptionalHint') }}
@@ -283,6 +370,7 @@ function getProviderInfo(provider: string): ProviderInfo {
             type="text"
             class="input font-mono"
             :placeholder="$t('auth.recoveryCodePlaceholder')"
+            @input="recoveryCode = normalizeRecoveryCode(recoveryCode)"
           />
           <p id="login-recoveryCode-hint" class="auth-hint">
             {{ $t('auth.recoveryCodeHint') }}
@@ -296,6 +384,30 @@ function getProviderInfo(provider: string): ProviderInfo {
         >
           {{ useRecoveryCode ? $t('auth.useTotpCode') : $t('auth.useRecoveryCode') }}
         </button>
+        <div v-if="emailFallbackVisible" class="mt-3 rounded-md border border-themed bg-themed-secondary p-3">
+          <p class="text-sm font-medium">{{ $t('auth.email2faTitle') }}</p>
+          <p class="mt-1 text-xs text-themed-muted">{{ $t('auth.email2faHint') }}</p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button" class="btn-secondary btn-sm"
+              :disabled="emailSending || emailCooldown > 0 || !username || !password"
+              @click="requestEmailCode"
+            >
+              {{ emailSending ? $t('auth.email2faSending') : emailCooldown > 0 ? $t('auth.email2faResendIn', { seconds: emailCooldown }) : emailCodeSent ? $t('auth.email2faResend') : $t('auth.email2faSend') }}
+            </button>
+            <span v-if="emailCodeSent" class="text-xs text-themed-muted">{{ $t('auth.email2faCodeSent') }}</span>
+          </div>
+          <div v-if="emailCodeSent" class="mt-3">
+            <label for="login-emailCode" class="auth-label">{{ $t('auth.email2faCode') }}</label>
+            <input
+              id="login-emailCode" v-model="emailCode" inputmode="numeric" autocomplete="one-time-code"
+              type="text" maxlength="6" class="input font-mono tracking-[0.3em]"
+              :placeholder="$t('auth.email2faCodePlaceholder')"
+              @input="emailCode = normalizeEmailCode(emailCode)"
+            />
+            <p class="auth-hint">{{ $t('auth.email2faCodeHint') }}</p>
+          </div>
+        </div>
       </div>
 
       <!-- Turnstile 验证 -->

@@ -11,20 +11,22 @@ const signedIn = computed(() => auth.isAuthenticated && auth.isAdmin === isAdmin
 const destination = computed(() => signedIn.value ? dashboardPath() : isAdminEntry ? loginPath() : '/')
 const previous = computed(() => {
   const back = router.options.history.state.back
-  if (typeof back !== 'string' || !/^\/(?![\/\\])/.test(back)) return
+  if (typeof back !== 'string' || !/^\/(?![/\\])/.test(back)) return undefined
   const resolved = router.resolve(back)
   if (!resolved.name || resolved.name === 'not-found' || resolved.path === destination.value ||
     resolved.matched.some(record => record.redirect) || (resolved.meta.requiresAuth && !signedIn.value) ||
-    (resolved.meta.requiresAdmin && !auth.isAdmin) || (resolved.meta.requiresUser && auth.isAdmin)) return
+    (resolved.meta.requiresAdmin && !auth.isAdmin) || (resolved.meta.requiresUser && auth.isAdmin)) return undefined
   if (resolved.meta.requiresAuth || ['portal', 'market', 'help', 'help-article'].includes(String(resolved.name))) return resolved.path
+  return undefined
 })
 
 const publicHelp = computed(() => {
-  if (!isAdminEntry || !CUSTOMER_BASE_URL) return
+  if (!isAdminEntry || !CUSTOMER_BASE_URL) return undefined
   try {
     const url = new URL('/help', CUSTOMER_BASE_URL)
     if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && url.origin !== location.origin) return url.href
   } catch { /* Unconfigured external portal. */ }
+  return undefined
 })
 </script>
 

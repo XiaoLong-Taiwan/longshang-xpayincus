@@ -5,6 +5,7 @@
 // @ts-ignore - bcryptjs has its own types
 import bcrypt from 'bcryptjs'
 import { nanoid } from 'nanoid'
+import crypto from 'crypto'
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import * as db from '../db/index.js'
 import { createLog } from '../db/logs.js'
@@ -28,7 +29,9 @@ import {
   verify2FAToken,
   generateRecoveryCodes,
   encryptSensitiveData,
-  decryptSensitiveData,
+  decryptTwoFactorData,
+  normalizeTwoFactorCode,
+  normalizeRecoveryCode,
   validateIdentifier,
   containsDangerousChars,
   detectNewLoginLocation
@@ -85,6 +88,43 @@ interface LoginWith2FARequest extends LoginRequest {
   totpCode?: string
   recoveryCode?: string
   turnstileToken?: string
+  emailChallenge?: string
+  emailCode?: string
+}
+
+interface TwoFactorEmailChallenge {
+  userId: number
+  email: string
+  ip: string
+  userAgent: string
+  expiresAt: number
+  attempts: number
+}
+
+const TWO_FACTOR_EMAIL_CHALLENGE_TTL_MS = 10 * 60 * 1000
+const TWO_FACTOR_EMAIL_MAX_ATTEMPTS = 5
+const twoFactorEmailChallenges = new Map<string, TwoFactorEmailChallenge>()
+
+function hashTwoFactorEmailChallenge(challenge: string): string {
+  return crypto.createHash('sha256').update(challenge).digest('hex')
+}
+
+function pruneTwoFactorEmailChallenges(now = Date.now()): void {
+  for (const [hash, challenge] of twoFactorEmailChallenges) {
+    if (challenge.expiresAt <= now) twoFactorEmailChallenges.delete(hash)
+  }
+}
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@')
+  if (!local || !domain) return '***'
+  const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2)
+  return `${visible}${'*'.repeat(Math.max(1, local.length - visible.length))}@${domain}`
+}
+
+function requestUserAgent(request: FastifyRequest): string {
+  const value = request.headers['user-agent']
+  return typeof value === 'string' && value.length <= 512 ? value : 'unknown'
 }
 
 async function buildAuthUserPayload(user: {
@@ -151,6 +191,89 @@ export default async function authRoutes(fastify: FastifyInstance) {
     return { requires2FA: twoFAEnabled }
   })
 
+  // 在已驗證帳密後寄送登入用的 2FA 郵件備援碼。
+  // challenge 只保存在單一後端程序記憶體中，部署架構目前要求後端單程序運行。
+  fastify.post<{ Body: { username: string; password: string; turnstileToken?: string } }>('/2fa/email/request', {
+    preHandler: [turnstileVerifier],
+    schema: {
+      body: {
+        type: 'object',
+        required: ['username', 'password'],
+        properties: {
+          username: { type: 'string', minLength: 3, maxLength: LOGIN_IDENTIFIER_MAX_LENGTH },
+          password: { type: 'string', minLength: 6, maxLength: 128 },
+          turnstileToken: { type: 'string' }
+        }
+      }
+    }
+  }, async (request: FastifyRequest<{ Body: { username: string; password: string; turnstileToken?: string } }>, reply: FastifyReply) => {
+    pruneTwoFactorEmailChallenges()
+    const { username, password } = request.body
+    const clientIp = request.ip
+    const user = await db.findUserByUsernameOrEmail(username)
+
+    const lockStatus = checkLoginLock(clientIp, user ? `user:${user.id}` : username.toLowerCase().trim())
+    if (lockStatus.locked) {
+      return reply.code(429).send(apiError(ErrorCode.TOO_MANY_ATTEMPTS, `${Math.ceil((lockStatus.retryAfter || 0) / 60)} minutes`))
+    }
+
+    // 帳號不存在或密碼錯誤時使用相同回應，避免此端點成為帳號枚舉工具。
+    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      recordLoginFailure(clientIp, user ? `user:${user.id}` : username.toLowerCase().trim())
+      await logSecurityEvent(SecurityEventType.LOGIN_FAILED, user?.id || null, {
+        ip: clientIp,
+        username: user?.username || username,
+        reason: 'Invalid credentials for email 2FA challenge'
+      })
+      return reply.code(401).send(apiError(ErrorCode.INVALID_CREDENTIALS))
+    }
+
+    if (user.status === 'banned') {
+      return reply.code(403).send(apiError(ErrorCode.ACCOUNT_BANNED))
+    }
+
+    if (!await db.is2FAEnabled(user.id)) {
+      return reply.code(400).send(apiError(ErrorCode.INVALID_2FA_CODE))
+    }
+
+    if (!user.email || !await isSmtpEnabled()) {
+      return reply.code(400).send(apiError(ErrorCode.EMAIL_VERIFICATION_DISABLED))
+    }
+
+    const verification = await createVerificationCode(user.email, 'two_factor_login')
+    if (!verification) {
+      return reply.code(429).send(apiError(ErrorCode.TOO_MANY_VERIFICATION_REQUESTS))
+    }
+
+    const sendResult = await sendVerificationEmail(
+      user.email,
+      verification.code,
+      10,
+      'two_factor_login',
+      request.headers['accept-language']
+    )
+    if (!sendResult.success) {
+      return reply.code(500).send(apiError(ErrorCode.EMAIL_SEND_FAILED))
+    }
+
+    const rawChallenge = nanoid(48)
+    const challengeExpiresAt = Date.now() + TWO_FACTOR_EMAIL_CHALLENGE_TTL_MS
+    twoFactorEmailChallenges.set(hashTwoFactorEmailChallenge(rawChallenge), {
+      userId: user.id,
+      email: user.email.toLowerCase().trim(),
+      ip: clientIp,
+      userAgent: requestUserAgent(request),
+      expiresAt: challengeExpiresAt,
+      attempts: 0
+    })
+
+    return {
+      challenge: rawChallenge,
+      expiresAt: new Date(challengeExpiresAt).toISOString(),
+      maskedEmail: maskEmail(user.email)
+    }
+  })
+
   // 用户登录 (支持 2FA)
   fastify.post<{ Body: LoginWith2FARequest }>('/login', {
     preHandler: [turnstileVerifier],
@@ -161,18 +284,22 @@ export default async function authRoutes(fastify: FastifyInstance) {
         properties: {
           username: { type: 'string', minLength: 3, maxLength: LOGIN_IDENTIFIER_MAX_LENGTH },
           password: { type: 'string', minLength: 6, maxLength: 128 },
-          totpCode: { type: 'string', minLength: 6, maxLength: 6 },
-          recoveryCode: { type: 'string', minLength: 8, maxLength: 20 },
-          turnstileToken: { type: 'string' }
+          // 輸入會在驗證前移除空白、連字號與全形字元，因此 schema 不能
+          // 先用固定 6 字元拒絕常見的貼上格式。
+          totpCode: { type: 'string', minLength: 1, maxLength: 32 },
+          recoveryCode: { type: 'string', minLength: 1, maxLength: 64 },
+          turnstileToken: { type: 'string' },
+          emailChallenge: { type: 'string', minLength: 20, maxLength: 128 },
+          emailCode: { type: 'string', minLength: 1, maxLength: 32 }
         }
       }
     }
   }, async (request: FastifyRequest<{ Body: LoginWith2FARequest }>, reply: FastifyReply) => {
-    const { username, password, totpCode, recoveryCode } = request.body
+    const { username, password, totpCode, recoveryCode, emailChallenge, emailCode } = request.body
     const clientIp = request.ip
 
     // 调试日志（生产环境可通过 LOG_LEVEL=debug 启用）
-    request.log.debug({ username, passwordLength: password?.length, has2FA: !!totpCode || !!recoveryCode }, '[login] 登录请求')
+    request.log.debug({ username, passwordLength: password?.length, has2FA: !!totpCode || !!recoveryCode || !!emailCode }, '[login] 登录请求')
 
     // 查询用户（支持用户名或邮箱登录）
     // 注意：先查询用户，以便后续使用用户ID进行锁定检查（更准确）
@@ -246,7 +373,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
     const twoFAEnabled = await db.is2FAEnabled(user.id)
     if (twoFAEnabled) {
       // 用户启用了2FA，必须提供验证码或恢复码
-      if (!totpCode && !recoveryCode) {
+      if (!totpCode && !recoveryCode && !emailCode) {
         recordLoginFailure(clientIp, `user:${user.id}`)
         await logSecurityEvent(SecurityEventType.LOGIN_FAILED, user.id, {
           ip: clientIp,
@@ -262,7 +389,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       if (totpCode) {
         const secret = await db.get2FASecret(user.id)
         if (secret) {
-          const decryptedSecret = decryptSensitiveData(secret)
+          const decryptedSecret = decryptTwoFactorData(secret)
           if (decryptedSecret && verify2FAToken(totpCode, decryptedSecret)) {
             verified = true
           }
@@ -273,26 +400,68 @@ export default async function authRoutes(fastify: FastifyInstance) {
       if (!verified && recoveryCode) {
         const encryptedCodes = await db.get2FARecoveryCodes(user.id)
         if (encryptedCodes) {
-          const decryptedCodesJson = decryptSensitiveData(encryptedCodes)
+          const decryptedCodesJson = decryptTwoFactorData(encryptedCodes)
           if (decryptedCodesJson) {
             try {
               const codes: string[] = JSON.parse(decryptedCodesJson)
-              const codeIndex = codes.indexOf(recoveryCode.toUpperCase())
+              const normalizedRecoveryCode = normalizeRecoveryCode(recoveryCode)
+              const codeIndex = normalizedRecoveryCode
+                ? codes.findIndex(code => normalizeRecoveryCode(code) === normalizedRecoveryCode)
+                : -1
               if (codeIndex !== -1) {
                 // 恢复码有效，移除已使用的恢复码
                 codes.splice(codeIndex, 1)
                 const newEncryptedCodes = encryptSensitiveData(JSON.stringify(codes))
-                await db.save2FARecoveryCodes(user.id, newEncryptedCodes)
-                verified = true
-
-                await logSecurityEvent(SecurityEventType.LOGIN_SUCCESS, user.id, {
-                  ip: clientIp,
-                  username,
-                  reason: `Used recovery code, ${codes.length} remaining`
+                // 使用原值作为条件，保证并发登录时只有一个请求能消耗恢复码。
+                const updated = await db.prisma.user.updateMany({
+                  where: {
+                    id: user.id,
+                    twoFactorRecoveryCodes: encryptedCodes
+                  },
+                  data: {
+                    twoFactorRecoveryCodes: newEncryptedCodes
+                  }
                 })
+                verified = updated.count === 1
+
+                if (verified) {
+                  await logSecurityEvent(SecurityEventType.LOGIN_SUCCESS, user.id, {
+                    ip: clientIp,
+                    username,
+                    reason: `Used recovery code, ${codes.length} remaining`
+                  })
+                }
               }
             } catch {
               // JSON 解析失败，忽略
+            }
+          }
+        }
+      }
+
+      // TOTP 與恢復碼都失敗時，才嘗試已綁定的電子郵件 challenge。
+      if (!verified && emailChallenge && emailCode) {
+        pruneTwoFactorEmailChallenges()
+        const challengeHash = hashTwoFactorEmailChallenge(emailChallenge)
+        const challenge = twoFactorEmailChallenges.get(challengeHash)
+        const challengeMatches = challenge
+          && challenge.userId === user.id
+          && challenge.email === (user.email || '').toLowerCase().trim()
+          && challenge.ip === clientIp
+          && challenge.userAgent === requestUserAgent(request)
+          && challenge.expiresAt > Date.now()
+        if (challengeMatches && challenge) {
+          const normalizedEmailCode = normalizeTwoFactorCode(emailCode)
+          const validEmailCode = normalizedEmailCode
+            ? await verifyCode(challenge.email, normalizedEmailCode, 'two_factor_login')
+            : false
+          if (validEmailCode) {
+            twoFactorEmailChallenges.delete(challengeHash)
+            verified = true
+          } else {
+            challenge.attempts += 1
+            if (challenge.attempts >= TWO_FACTOR_EMAIL_MAX_ATTEMPTS) {
+              twoFactorEmailChallenges.delete(challengeHash)
             }
           }
         }
@@ -1050,7 +1219,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
         type: 'object',
         required: ['code'],
         properties: {
-          code: { type: 'string', minLength: 6, maxLength: 6 }
+          // 驗證前會移除全形數字、空白與連字號，允許常見的貼上格式先通過 schema。
+          code: { type: 'string', minLength: 1, maxLength: 32 }
         }
       }
     }
@@ -1064,7 +1234,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
     }
 
     // 解密并验证
-    const secret = decryptSensitiveData(encryptedSecret)
+    const secret = decryptTwoFactorData(encryptedSecret)
     if (!secret || !verify2FAToken(code, secret)) {
       return reply.code(400).send(apiError(ErrorCode.INVALID_2FA_CODE))
     }
@@ -1095,7 +1265,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
         required: ['password', 'code'],
         properties: {
           password: { type: 'string' },
-          code: { type: 'string', minLength: 6, maxLength: 6 }
+          code: { type: 'string', minLength: 1, maxLength: 32 }
         }
       }
     }
@@ -1117,7 +1287,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
     // 验证 2FA 码
     const encryptedSecret = await db.get2FASecret(request.user.id)
     if (encryptedSecret) {
-      const secret = decryptSensitiveData(encryptedSecret)
+      const secret = decryptTwoFactorData(encryptedSecret)
       if (!secret || !verify2FAToken(code, secret)) {
         return reply.code(400).send(apiError(ErrorCode.INVALID_2FA_CODE))
       }
@@ -1164,7 +1334,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       return { total: 8, remaining: 0, used: 8 }
     }
 
-    const decryptedCodesJson = decryptSensitiveData(encryptedCodes)
+    const decryptedCodesJson = decryptTwoFactorData(encryptedCodes)
     if (!decryptedCodesJson) {
       return { total: 8, remaining: 0, used: 8 }
     }
@@ -1186,7 +1356,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
         required: ['password', 'code'],
         properties: {
           password: { type: 'string' },
-          code: { type: 'string', minLength: 6, maxLength: 6 }
+          code: { type: 'string', minLength: 1, maxLength: 32 }
         }
       }
     }
@@ -1214,7 +1384,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
     // 验证 2FA 码
     const encryptedSecret = await db.get2FASecret(request.user.id)
     if (encryptedSecret) {
-      const secret = decryptSensitiveData(encryptedSecret)
+      const secret = decryptTwoFactorData(encryptedSecret)
       if (!secret || !verify2FAToken(code, secret)) {
         return reply.code(400).send(apiError(ErrorCode.INVALID_2FA_CODE))
       }

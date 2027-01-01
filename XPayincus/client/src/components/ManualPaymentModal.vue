@@ -8,7 +8,7 @@ const { t, locale } = useI18n()
 const props = defineProps<{ payment: RechargePayment }>()
 const manualPaymentInfo = computed(() => props.payment.manualPaymentInfo)
 function close() {
-  props.payment.manualPaymentInfo = null
+  props.payment.closeManualPayment()
 }
 </script>
 

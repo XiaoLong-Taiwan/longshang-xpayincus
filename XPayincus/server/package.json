@@ -196,7 +196,8 @@
     "test:nat-ipv4-allocation-guards": "node --import tsx scripts/test-nat-ipv4-allocation-guards.ts",
     "test:panel-backup-guards": "node --import tsx scripts/test-panel-backup-guards.ts",
     "test:update-manifest-contract": "node --import tsx scripts/test-update-manifest-contract.ts",
-    "test:native-panel-download": "node --import tsx scripts/test-native-panel-download.ts"
+    "test:native-panel-download": "node --import tsx scripts/test-native-panel-download.ts",
+    "test:two-factor-auth-guards": "node --import tsx scripts/test-two-factor-auth-guards.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1075.0",

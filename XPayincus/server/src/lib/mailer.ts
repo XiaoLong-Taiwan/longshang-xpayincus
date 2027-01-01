@@ -607,7 +607,7 @@ function generateEmailText(options: {
 /**
  * 验证码邮件用途
  */
-export type VerificationPurpose = 'register' | 'reset_password' | 'change_email'
+export type VerificationPurpose = 'register' | 'reset_password' | 'change_email' | 'two_factor_login'
 
 export async function sendNotificationEmail(
     email: unknown,
@@ -654,6 +654,10 @@ export async function sendVerificationEmail(
     language?: string
 ): Promise<{ success: boolean; error?: string }> {
     try {
+        if (typeof email !== 'string' || email.length > 254 || !/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(email)) {
+            return { success: false, error: 'Invalid email address' }
+        }
+
         const transporter = await getTransporter()
 
         if (!transporter) {
@@ -676,13 +680,20 @@ export async function sendVerificationEmail(
             brandLogoUrl
         }
 
-        await transporter.sendMail({
+        const info = await transporter.sendMail({
             from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
             to: email,
             subject: formatBrandSubject(brandName, `${copy.code} ${code}`),
             text: generateEmailText(content),
             html: generateEmailHtml(content)
         })
+
+        // SMTP transports can resolve sendMail while still reporting a rejected
+        // or deferred recipient. Treat that as a failed delivery so callers do
+        // not issue a challenge that can never be completed.
+        if (!info.accepted?.length || info.rejected?.length || info.pending?.length) {
+            return { success: false, error: 'SMTP did not accept verification recipient' }
+        }
 
         return { success: true }
     } catch (error: unknown) {
