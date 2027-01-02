@@ -460,7 +460,7 @@ try {
     assert.equal(await brand.inputValue(), 'Unsaved brand')
     assert.deepEqual(settings.writes, [{ method: 'PUT', name: '/system-config', keys: ['footer_contact_email'] }])
     page.once('dialog', dialog => dialog.dismiss())
-    await page.locator('main nav a[href="/admin/settings/mail"]').click()
+    await page.locator('#console-side-nav a[href="/admin/settings/mail"]').click()
     assert.equal(await brand.inputValue(), 'Unsaved brand')
     await layout(settings, [[320,568],[767,1024],[768,1024],[1024,768],[1920,1080]])
     await finish(settings)
