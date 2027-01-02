@@ -85,10 +85,13 @@ const charts = computed(() => {
 </script>
 
 <template>
-  <section class="card space-y-4 p-4 text-themed sm:p-5" :aria-label="t('instance.monitoring.historyTab')">
-    <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-      <h2 class="text-sm font-semibold">{{ t('instance.monitoring.historyReference') }}</h2>
-      <p class="flex flex-wrap items-center gap-x-2 text-xs">
+  <section class="monitoring-panel card space-y-5 p-4 text-themed sm:p-5" :aria-label="t('instance.monitoring.historyTab')">
+    <header class="monitoring-panel-header flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div class="min-w-0">
+        <p class="monitoring-eyebrow">{{ t('instance.monitoring.historyTab') }}</p>
+        <h2 class="monitoring-panel-title">{{ t('instance.monitoring.historyReference') }}</h2>
+      </div>
+      <p class="monitoring-status flex flex-wrap items-center gap-x-2 text-xs">
         <span class="inline-flex items-center gap-1.5 font-medium" :class="liveStatusClasses[monitoringStatus]" role="status">
           <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
           {{ t(liveStatusLabels[monitoringStatus]) }}
@@ -99,10 +102,10 @@ const charts = computed(() => {
       </p>
     </header>
 
-    <dl v-if="monitoringStatus === 'connected' && metrics" class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 xl:grid-cols-4">
-      <div v-for="metric in instanceMetrics" :key="metric">
+    <dl v-if="monitoringStatus === 'connected' && metrics" class="monitoring-live-grid grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-3 xl:grid-cols-4">
+      <div v-for="metric in instanceMetrics" :key="metric" class="monitoring-live-card">
         <dt class="text-themed-muted">{{ t(metricLabels[metric]) }}</dt>
-        <dd class="font-medium tabular-nums">{{ formatMetric(metrics[metric], metric) }}</dd>
+        <dd class="mt-1 font-semibold tabular-nums">{{ formatMetric(metrics[metric], metric) }}</dd>
       </div>
     </dl>
     <div :aria-busy="historyLoading" class="space-y-3">
@@ -111,41 +114,51 @@ const charts = computed(() => {
         {{ t('instance.monitoring.historyLoadFailed') }}<span v-if="historyError.code">（{{ historyError.code }}）</span>
       </p>
       <template v-else-if="trend">
-        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-themed-muted">
-          <p class="tabular-nums">
+        <div class="monitoring-range-bar flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs">
+          <p class="min-w-0 tabular-nums text-themed-muted">
+            <span class="monitoring-range-label">{{ t('instance.monitoring.historyTab') }}</span>
             <time :datetime="trend.from">{{ timeFormat.format(new Date(trend.from)) }}</time>
-            –
+            <span aria-hidden="true">–</span>
             <time :datetime="trend.to">{{ timeFormat.format(new Date(trend.to)) }}</time>
           </p>
-          <p>{{ t('instanceUX.resolution', { sec: trend.resolutionSeconds }) }}</p>
-          <p v-if="trend.incomplete || trend.capacityTruncated || trend.bucketsTruncated" class="text-amber-600 dark:text-amber-400">
-            {{ t('instance.monitoring.incomplete') }}
-          </p>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-themed-muted">
+            <p>{{ t('instanceUX.resolution', { sec: trend.resolutionSeconds }) }}</p>
+            <p v-if="trend.incomplete || trend.capacityTruncated || trend.bucketsTruncated" class="monitoring-incomplete text-amber-600 dark:text-amber-400">
+              {{ t('instance.monitoring.incomplete') }}
+            </p>
+          </div>
         </div>
 
-        <div v-if="charts.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <figure v-for="chart in charts" :key="chart.key" class="min-w-0 space-y-2 rounded-xl border border-themed p-3">
-            <figcaption class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span class="text-sm font-medium">{{ t(metricLabels[chart.key]) }}</span>
-              <span class="text-xs text-themed-muted tabular-nums">
+        <div v-if="charts.length" class="monitoring-chart-grid grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+          <figure v-for="chart in charts" :key="chart.key" class="monitoring-chart-card min-w-0 space-y-3 rounded-xl border border-themed p-3">
+            <figcaption class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+              <span class="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                <span class="monitoring-chart-dot" aria-hidden="true" />
+                <span class="truncate">{{ t(metricLabels[chart.key]) }}</span>
+              </span>
+              <span class="monitoring-chart-average text-xs text-themed-muted tabular-nums">
                 {{ t('instance.monitoring.average') }} {{ formatMetric(trend.summary[chart.key]?.avg, chart.key) }}
               </span>
             </figcaption>
-            <div class="flex items-stretch gap-2" aria-hidden="true">
-              <div class="flex shrink-0 flex-col justify-between text-xs text-themed-muted tabular-nums">
+            <div class="monitoring-chart-area flex items-stretch gap-2" aria-hidden="true">
+              <div class="flex shrink-0 flex-col justify-between py-0.5 text-[11px] text-themed-muted tabular-nums">
                 <span>{{ formatMetric(chart.scaleMax, chart.key) }}</span>
+                <span>{{ formatMetric(chart.scaleMax / 2, chart.key) }}</span>
                 <span>{{ formatMetric(0, chart.key) }}</span>
               </div>
-              <svg class="h-20 min-w-0 flex-1 border-b border-l border-themed" viewBox="0 0 300 64" preserveAspectRatio="none">
-                <path :d="chart.path" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+              <svg class="monitoring-chart-svg h-24 min-w-0 flex-1" viewBox="0 0 300 64" preserveAspectRatio="none">
+                <g class="monitoring-chart-grid" stroke-width=".6">
+                  <line v-for="y in [2, 32, 62]" :key="y" x1="2" :y1="y" x2="298" :y2="y" />
+                </g>
+                <path class="monitoring-chart-path" :d="chart.path" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
               </svg>
             </div>
-            <MonitoringReading :trend="trend" :metric="chart.key" :label="t(metricLabels[chart.key])" />
+            <MonitoringReading class="monitoring-reading" :trend="trend" :metric="chart.key" :label="t(metricLabels[chart.key])" />
           </figure>
         </div>
         <p v-else class="text-sm text-themed-muted">{{ t('instance.monitoring.empty') }}</p>
 
-        <dl v-if="counters.some(counter => trend?.summaryCounters[counter.key])" class="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+        <dl v-if="counters.some(counter => trend?.summaryCounters[counter.key])" class="monitoring-counters flex flex-wrap gap-2 text-xs">
           <div v-for="counter in counters" :key="counter.key" class="flex items-baseline gap-2">
             <dt class="text-themed-muted">{{ t(counter.label) }}</dt>
             <dd class="tabular-nums">{{ formatCounterDelta(trend.summaryCounters[counter.key]) }}</dd>
@@ -156,3 +169,125 @@ const charts = computed(() => {
     </div>
   </section>
 </template>
+
+<style scoped>
+.monitoring-panel {
+  background: color-mix(in srgb, var(--card) 96%, var(--muted));
+}
+.monitoring-panel-header {
+  padding-bottom: .25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+.monitoring-eyebrow {
+  color: var(--primary);
+  font-size: .6875rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+.monitoring-panel-title {
+  margin-top: .25rem;
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.monitoring-status {
+  min-height: 2rem;
+  padding: .375rem .625rem;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 48%, transparent);
+}
+.monitoring-live-card {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  padding: .75rem .875rem;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--muted) 36%, var(--card));
+}
+.monitoring-live-card::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: .1875rem;
+  background: var(--primary);
+  content: '';
+}
+.monitoring-live-card dt,
+.monitoring-live-card dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.monitoring-range-bar {
+  padding: .625rem .75rem;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--muted) 24%, transparent);
+}
+.monitoring-range-label {
+  margin-right: .5rem;
+  color: var(--foreground);
+  font-weight: 600;
+}
+.monitoring-incomplete {
+  font-weight: 600;
+}
+.monitoring-chart-card {
+  background: color-mix(in srgb, var(--card) 92%, var(--muted));
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.monitoring-chart-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--foreground) 8%, transparent);
+  transform: translateY(-1px);
+}
+.monitoring-chart-dot {
+  width: .5rem;
+  height: .5rem;
+  flex: 0 0 .5rem;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.monitoring-chart-average {
+  white-space: nowrap;
+}
+.monitoring-chart-area {
+  min-height: 6rem;
+}
+.monitoring-chart-svg {
+  display: block;
+  overflow: visible;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: .625rem;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+}
+.monitoring-chart-grid line {
+  stroke: var(--border);
+  stroke-dasharray: 2 3;
+  stroke-opacity: .7;
+}
+.monitoring-chart-path {
+  color: var(--primary);
+}
+.monitoring-reading {
+  padding-top: .25rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+}
+.monitoring-counters {
+  padding-top: .25rem;
+}
+.monitoring-counters > div {
+  padding: .5rem .75rem;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 28%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .monitoring-chart-card { transition: none; }
+  .monitoring-chart-card:hover { transform: none; }
+}
+</style>
