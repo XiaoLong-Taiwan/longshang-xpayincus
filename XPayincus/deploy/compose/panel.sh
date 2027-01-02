@@ -24,6 +24,7 @@ usage() {
     'bash deploy/compose/panel.sh doctor [--json]  (唯讀診斷，不需要 pnpm)' \
     'bash deploy/compose/panel.sh migration-plan /private/export [--target-schema /path/schema.prisma] [--json]' \
     'bash deploy/compose/panel.sh recover [--json|--resume-up|--retry-preflight]  (預設唯讀；明確選項才持鎖恢復)' \
+    'bash deploy/compose/panel.sh admin-rescue  (本機隱藏輸入密碼、停用管理員 2FA 並撤銷既有 sessions)' \
     'bash deploy/compose/panel.sh update  (官方最新正式 Release、驗證、備份並安全納管後 up)' \
     'bash deploy/compose/panel.sh update VERSION SHA256  (驗證 Release 並準備部署檔案；完成後另執行 up)' \
     'bash deploy/compose/panel.sh install [directory]  (預設目前目錄，必須為空目錄)' \
@@ -71,11 +72,11 @@ case "$command_name" in
     if [[ "$command_name" == update-plan ]]; then exec python3 "$base/update.py" "$base" --plan; fi
     exec python3 "$base/update.py" "$base"
     ;;
-  install|init|wizard|up|pull|down|status|kill|logs|export|import) ;;
+  install|init|wizard|up|pull|down|status|kill|logs|export|import|admin-rescue|rescue-admin) ;;
   *) usage; exit 2 ;;
 esac
 case "$command_name" in
-  wizard|up|pull|down|status|kill|logs|export|import) bash "$base/download.sh" docker-check || die 'Docker 前置檢查未通過。' ;;
+  wizard|up|pull|down|status|kill|logs|export|import|admin-rescue|rescue-admin) bash "$base/download.sh" docker-check || die 'Docker 前置檢查未通過。' ;;
 esac
 
 source_root="$(cd -- "$base/../.." && pwd -P)"
@@ -411,6 +412,62 @@ export_database() {
   scratch=''
   printf '已匯出：%s\n' "$destination"
 }
+
+admin_rescue() {
+  local admin_username password confirmation
+  { exec 8<>/dev/tty; } 2>/dev/null || die '管理員救援需要可用的 /dev/tty；請在部署主機的互動終端執行。'
+  check_secrets
+  "${compose[@]}" config --quiet || die 'Compose 設定檢查未通過，未執行管理員救援。'
+  printf '%s\n' '這是本機管理員救援。它會重設指定管理員密碼、停用該帳戶 2FA 並撤銷既有登入 sessions。' >&8
+  printf '%s\n' '完成登入後，請立即在管理端重新啟用 2FA。此操作不會建立新的管理員帳戶。' >&8
+  printf '管理員帳號 [admin]：' >&8
+  IFS= read -r admin_username <&8 || die '讀取管理員帳號失敗。'
+  admin_username="${admin_username:-admin}"
+  [[ "$admin_username" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$ ]] || die '管理員帳號格式無效。'
+  printf '新管理員密碼（隱藏）：' >&8
+  IFS= read -r -s password <&8 || die '讀取新管理員密碼失敗。'
+  printf '\n再次輸入新管理員密碼（隱藏）：' >&8
+  IFS= read -r -s confirmation <&8 || die '讀取密碼確認失敗。'
+  printf '\n' >&8
+  [[ -n "$password" && "$password" == "$confirmation" ]] || die '密碼為空或兩次輸入不一致。'
+  printf '最後確認請輸入 RECOVER-ADMIN：' >&8
+  IFS= read -r confirmation <&8 || die '讀取救援確認失敗。'
+  [[ "$confirmation" == RECOVER-ADMIN ]] || die '未輸入 RECOVER-ADMIN，未執行救援。'
+
+  if ! printf '%s\n' "$password" | "${compose[@]}" exec -T \
+      -e RESET_ADMIN_USERNAME="$admin_username" \
+      -e RESET_ADMIN_PASSWORD_STDIN=1 \
+      -e RESET_ADMIN_REQUIRE_EXISTING=1 \
+      -e RESET_ADMIN_REQUIRE_ADMIN_ROLE=1 \
+      -e RESET_ADMIN_PRESERVE_EMAIL=1 \
+      -e RESET_ADMIN_DISABLE_2FA=1 \
+      api sh -eu -c '
+      db_password="$(cat /run/secrets/postgres_password)"
+      jwt_secret="$(cat /run/secrets/jwt_secret)"
+      cookie_secret="$(cat /run/secrets/cookie_secret)"
+      encryption_key="$(cat /run/secrets/encryption_key)"
+      case "$db_password" in
+        ""|*[!a-f0-9]*)
+          printf "%s\\n" "PostgreSQL secret format is invalid; rescue aborted." >&2
+          exit 1
+          ;;
+      esac
+      export DATABASE_URL="postgresql://incudal:${db_password}@db:5432/incudal"
+      export JWT_SECRET="$jwt_secret" COOKIE_SECRET="$cookie_secret" ENCRYPTION_KEY="$encryption_key"
+      unset db_password jwt_secret cookie_secret encryption_key
+      exec gosu node node --import tsx scripts/reset-admin-password.ts
+    '; then
+    unset password confirmation admin_username
+    die '管理員救援失敗；未宣告完成，請查看上方錯誤並保留現有資料。'
+  fi
+  unset password confirmation admin_username
+  printf '%s\n' '管理員救援完成。請使用新密碼登入管理端，並立即重新啟用 2FA。' >&8
+}
+
+if [[ "$command_name" == admin-rescue || "$command_name" == rescue-admin ]]; then
+  admin_rescue
+  exit 0
+fi
 
 case "$command_name" in
   up)

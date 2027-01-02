@@ -2,6 +2,7 @@ import '../src/config/env.js'
 
 // @ts-ignore - bcryptjs has its own types in this project setup
 import bcrypt from 'bcryptjs'
+import { readFileSync } from 'node:fs'
 import { closePrismaDatabase, prisma } from '../src/db/prisma.js'
 import { invalidateUserAccessTokens, revokeAllUserRefreshTokens } from '../src/lib/security.js'
 
@@ -22,6 +23,18 @@ const unsafePasswordPatterns = [
 ]
 
 function getPassword(): string {
+  if (process.env.RESET_ADMIN_PASSWORD_STDIN === '1') {
+    if (process.env.RESET_ADMIN_PASSWORD) {
+      throw new Error('RESET_ADMIN_PASSWORD and RESET_ADMIN_PASSWORD_STDIN cannot be used together')
+    }
+
+    const input = readFileSync(0, 'utf8')
+    if (!/^.*(?:\r\n|\n|\r)$/.test(input) || /[\r\n]/.test(input.replace(/(?:\r\n|\n|\r)$/, ''))) {
+      throw new Error('RESET_ADMIN_PASSWORD_STDIN must contain exactly one password line')
+    }
+    return validatePassword(input.replace(/(?:\r\n|\n|\r)$/, ''))
+  }
+
   const password = (
     process.env.RESET_ADMIN_PASSWORD ||
     process.env.ADMIN_PASSWORD ||
@@ -32,8 +45,12 @@ function getPassword(): string {
     throw new Error('RESET_ADMIN_PASSWORD or ADMIN_PASSWORD is required')
   }
 
-  if (password.length < 6 || password.length > 128) {
-    throw new Error('Admin password must be between 6 and 128 characters')
+  return validatePassword(password)
+}
+
+function validatePassword(password: string): string {
+  if (password.length < 6 || password.length > 128 || /[\u0000-\u001f\u007f]/.test(password)) {
+    throw new Error('Admin password must be between 6 and 128 characters and contain no control characters')
   }
 
   if (process.env.NODE_ENV === 'production') {
@@ -66,6 +83,9 @@ async function resetAdminPassword(): Promise<void> {
   const email = (process.env.RESET_ADMIN_EMAIL || process.env.ADMIN_EMAIL || 'admin@isvoro.com').trim()
   const password = getPassword()
   const disable2FA = process.env.RESET_ADMIN_DISABLE_2FA === '1' || process.env.RESET_ADMIN_DISABLE_2FA === 'true'
+  const requireExisting = process.env.RESET_ADMIN_REQUIRE_EXISTING === '1' || process.env.RESET_ADMIN_REQUIRE_EXISTING === 'true'
+  const requireAdminRole = process.env.RESET_ADMIN_REQUIRE_ADMIN_ROLE === '1' || process.env.RESET_ADMIN_REQUIRE_ADMIN_ROLE === 'true'
+  const preserveEmail = process.env.RESET_ADMIN_PRESERVE_EMAIL === '1' || process.env.RESET_ADMIN_PRESERVE_EMAIL === 'true'
   const passwordHash = await bcrypt.hash(password, 12)
 
   const existing = await prisma.user.findUnique({
@@ -73,25 +93,30 @@ async function resetAdminPassword(): Promise<void> {
     include: { quota: true }
   })
 
+  if (existing && requireAdminRole && existing.role !== 'admin') {
+    throw new Error(`Account is not an existing admin: ${username}`)
+  }
+
   let userId: number
 
   if (existing) {
+    const updateData = {
+      ...(preserveEmail ? {} : { email }),
+      passwordHash,
+      role: 'admin' as const,
+      status: 'active' as const,
+      banReason: null,
+      ...(disable2FA
+        ? {
+            twoFactorEnabled: false,
+            twoFactorSecret: null,
+            twoFactorRecoveryCodes: null
+          }
+        : {})
+    }
     await prisma.user.update({
       where: { id: existing.id },
-      data: {
-        email,
-        passwordHash,
-        role: 'admin',
-        status: 'active',
-        banReason: null,
-        ...(disable2FA
-          ? {
-              twoFactorEnabled: false,
-              twoFactorSecret: null,
-              twoFactorRecoveryCodes: null
-            }
-          : {})
-      }
+      data: updateData
     })
 
     if (!existing.quota) {
@@ -107,6 +132,9 @@ async function resetAdminPassword(): Promise<void> {
 
     userId = existing.id
   } else {
+    if (requireExisting) {
+      throw new Error(`Admin account not found: ${username}`)
+    }
     const user = await prisma.user.create({
       data: {
         username,

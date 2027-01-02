@@ -380,6 +380,7 @@ dashboard_menu() {
       '  [8] 移動部署目錄' \
       '  [9] 重建容器' \
       ' [10] 唯讀檢查部署' \
+      ' [11] 管理員救援（重設密碼並停用 2FA）' \
       '  [0] 退出腳本，返回 shell' >&8
     printf '選擇功能 › ' >&8
     IFS= read -r choice <&8 || return 0
@@ -419,7 +420,7 @@ dashboard_menu() {
           fi
         fi
         ;;
-      1|2|4|5|6|7|9)
+      1|2|4|5|6|7|9|11)
         method=configured
         if ! deployment_check "$directory" "$method" 2>&8; then
           if [[ "$choice" == 1 ]] && deployment_check "$directory" inspect >&8 2>&1; then
@@ -501,6 +502,9 @@ dashboard_menu() {
             [[ "$value" == rebuild ]] || continue
             bash "$directory/panel.sh" up pull --force-recreate || printf '重建失敗，設定與資料保留；請查看日誌。\n' >&8
             ;;
+          11)
+            bash "$directory/panel.sh" admin-rescue || printf '管理員救援失敗或已取消，未宣告登入恢復。\n' >&8
+            ;;
         esac
         ;;
       8)
@@ -575,7 +579,7 @@ MOVE_CHECK_PY
         trusted="$directory"
         printf '部署資料已搬移至 %s。\n' "$directory" >&8
         ;;
-      *) printf '請輸入 0 至 10 的選項。\n' >&8 ;;
+      *) printf '請輸入 0 至 11 的選項。\n' >&8 ;;
     esac
   done
 }
