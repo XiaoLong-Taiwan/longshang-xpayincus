@@ -10,6 +10,7 @@ import { useBrand } from '@/composables/useBrand'
 import { useConfigStore } from '@/stores/config'
 import { useCatalogDisplay } from '@/composables/useCatalogDisplay'
 import { useCatalogComparison } from '@/stores/catalogComparison'
+import FlagIcon from '@/components/FlagIcon.vue'
 import CatalogComparison from '@/components/public/CatalogComparison.vue'
 import {
   availablePublicRegions, catalogCandidates, catalogFilterQuery, parseCatalogFilters, publicPlanKey,
@@ -80,6 +81,10 @@ const inStock = computed(() => matches.value.filter(pkg => !pkg.soldOut))
 const spotlight = computed(() => inStock.value.slice(0, 4))
 const firstOffer = computed(() => inStock.value[0])
 const soldOut = computed(() => matches.value.find(pkg => pkg.soldOut && pkg.plans.length))
+function packageRegionCode(pkg: PublicPackage): string {
+  const code = regions.value.find(item => item.packageIds.includes(pkg.id))?.code.trim().toLowerCase()
+  return code && /^[a-z]{2}$/.test(code) ? code : 'xx'
+}
 const purposes = computed(() => [
   { id: 'web' as const, name: t('catalogUX.website'), rule: t('catalogUX.webReason') },
   { id: 'dev' as const, name: t('catalogUX.development'), rule: t('catalogUX.devReason') },
@@ -366,7 +371,7 @@ onMounted(() => {
         <div v-if="spotlight.length" class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <article v-for="pkg in spotlight" :key="pkg.id" class="plan">
             <div class="flex items-center gap-3">
-              <span class="plan-icon"><Server :size="21" aria-hidden="true" /></span>
+              <span class="plan-icon"><FlagIcon :code="packageRegionCode(pkg)" size="lg" /></span>
               <div class="min-w-0">
                 <h3 class="font-mono text-[15px] font-semibold">{{ pkg.name }}</h3>
                 <p class="mt-1 text-xs text-themed-muted">{{ pkg.sourceType === 'official' ? t('publicSite.market.official') : t('publicSite.market.market') }} · {{ pkg.instance_type === 'vm' ? 'KVM' : 'LXC' }}</p>
