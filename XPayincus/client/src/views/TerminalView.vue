@@ -1118,7 +1118,7 @@ function handleVisibilityChange() {
 </script>
 
 <template>
-  <div class="terminal-page kawaii-page space-y-6 animate-fade-in">
+  <div class="terminal-page kawaii-page flex min-h-0 flex-col space-y-6 animate-fade-in">
     <!-- 页面头部 -->
     <header :class="{ 'session-heading': activeTab }" class="flex flex-col gap-4 border-b border-themed pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div class="min-w-0">
@@ -1927,6 +1927,23 @@ function handleVisibilityChange() {
   min-height: calc(100dvh - 2rem);
 }
 
+@media (min-width: 768px) {
+  .terminal-page {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .terminal-page > .terminal-shell {
+    min-height: 0;
+    flex: 1 1 0;
+  }
+
+  .terminal-area {
+    height: auto;
+  }
+}
+
 @media (max-width: 767px) {
   .terminal-page {
     min-height: 100dvh;
@@ -1972,8 +1989,8 @@ function handleVisibilityChange() {
   }
 }
 
-.terminal-area { background-color: #0a0a0a; height: 50dvh; min-height: 0; }
-.terminal-shell { container-type: inline-size; }
+.terminal-area { background-color: #0a0a0a; height: 50dvh; min-height: 0; flex: 1 1 auto; }
+.terminal-shell { container-type: inline-size; display: flex; min-height: 0; flex-direction: column; }
 .terminal-shell:fullscreen { width: 100%; height: 100%; border-radius: 0; }
 @container (max-width: 52rem) {
   .terminal-tools > div:last-child > span, .terminal-tools > div:last-child > select { display: none; }

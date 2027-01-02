@@ -24,6 +24,8 @@ const searchShortcut = /Mac|iPad|iPhone/.test(navigator.platform) ? '⌘ K' : 'C
 
 // 分栏布局页面：左栏独立滚动，右栏固定
 const isSplitPane = computed(() => route.name === 'instance-create')
+// 終端頁需要把高度交給終端面板本身，避免桌面工作區因頁面內距產生外層捲軸。
+const isTerminalPane = computed(() => route.name === 'terminal')
 const authStore = useAuthStore()
 const inboxStore = useInboxStore()
 const brand = useBrand()
@@ -274,9 +276,9 @@ onUnmounted(() => {
       <main
         ref="workspace" :inert="mobileMenuOpen"
         class="kawaii-workspace min-h-0 min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-5 lg:px-8"
-        :class="isSplitPane || mobileMenuOpen ? 'overflow-hidden' : 'overflow-auto'"
+        :class="isSplitPane || mobileMenuOpen ? 'overflow-hidden' : isTerminalPane ? 'overflow-auto md:overflow-hidden' : 'overflow-auto'"
       >
-        <div class="mx-auto w-full" :class="isSplitPane ? 'h-full' : 'max-w-[1680px]'">
+        <div class="mx-auto w-full" :class="isSplitPane || isTerminalPane ? 'h-full' : 'max-w-[1680px]'">
           <slot />
         </div>
       </main>
