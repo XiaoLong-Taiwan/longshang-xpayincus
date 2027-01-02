@@ -20,6 +20,18 @@ import { helpPath } from '@/utils/app-paths'
 
 defineOptions({ name: 'PortalView' })
 
+type HomeTemplate = 'showcase' | 'catalog' | 'minimal'
+const homeTemplateStorageKey = 'xpayincus.home-template'
+
+function readHomeTemplate(): HomeTemplate {
+  try {
+    const value = window.localStorage.getItem(homeTemplateStorageKey)
+    return value === 'showcase' || value === 'catalog' || value === 'minimal' ? value : 'catalog'
+  } catch {
+    return 'catalog'
+  }
+}
+
 const TermsOfServiceModal = defineAsyncComponent(() => import('@/components/TermsOfServiceModal.vue'))
 const router = useRouter()
 const { t, locale } = useI18n()
@@ -47,6 +59,7 @@ const loadError = ref(false)
 const regionError = ref(false)
 const updatedAt = ref<Date>()
 const termsOpen = ref(false)
+const homeTemplate = ref<HomeTemplate>(readHomeTemplate())
 const purpose = ref<'' | 'web' | 'dev' | 'vm'>('')
 const region = ref('')
 const budget = ref<number | ''>('')
@@ -82,6 +95,11 @@ const questions = computed(() => [
   { q: t('catalogUX.ipQuestion'), a: t('catalogUX.ipAnswer') },
   { q: t('catalogUX.vmQuestion'), a: t('catalogUX.vmAnswer') },
   { q: t('catalogUX.sourceQuestion'), a: t('catalogUX.sourceAnswer') }
+])
+const templateOptions = computed(() => [
+  { id: 'catalog' as const, label: t('catalogUX.templateOptions.catalog'), description: t('catalogUX.templateDescriptions.catalog') },
+  { id: 'showcase' as const, label: t('catalogUX.templateOptions.showcase'), description: t('catalogUX.templateDescriptions.showcase') },
+  { id: 'minimal' as const, label: t('catalogUX.templateOptions.minimal'), description: t('catalogUX.templateDescriptions.minimal') }
 ])
 const email = computed(() => {
   const contact = config.loaded && config.footerContactEmail?.trim()
@@ -120,6 +138,15 @@ function resetFilters() {
   purpose.value = ''
   region.value = ''
   budget.value = ''
+}
+
+function selectHomeTemplate(template: HomeTemplate): void {
+  homeTemplate.value = template
+  try {
+    window.localStorage.setItem(homeTemplateStorageKey, template)
+  } catch {
+    // Private browsing or a disabled storage API should not block the homepage.
+  }
 }
 
 function goToConsole() {
@@ -165,10 +192,27 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="kawaii-page kawaii-home-page portal text-themed">
+  <div :class="['kawaii-page', 'kawaii-home-page', 'portal', `home-template-${homeTemplate}`, 'text-themed']">
     <section class="hero" aria-labelledby="store-heading">
       <div class="hero-landscape" aria-hidden="true"></div>
       <div class="public-frame hero-content">
+        <div class="home-template-picker" role="group" :aria-label="t('catalogUX.templateLabel')">
+          <span class="home-template-picker-label">{{ t('catalogUX.templateLabel') }}</span>
+          <div class="home-template-options">
+            <button
+              v-for="option in templateOptions"
+              :key="option.id"
+              type="button"
+              class="home-template-option"
+              :class="homeTemplate === option.id ? 'active' : ''"
+              :aria-pressed="homeTemplate === option.id"
+              :title="option.description"
+              @click="selectHomeTemplate(option.id)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
         <div class="hero-copy">
           <h1 id="store-heading" :key="locale" class="hero-title" :aria-label="heading.join(locale === 'en' ? ' ' : '')">
             <span v-for="(line, row) in heading" :key="row" aria-hidden="true" class="block">
@@ -188,6 +232,18 @@ onMounted(() => {
               <LogIn v-else class="hidden md:block" :size="16" aria-hidden="true" />
               {{ authStore.isAuthenticated ? t('catalogUX.console') : t('publicSite.actions.signIn') }}
             </button>
+          </div>
+          <div v-if="!loading && !loadError && packages.length" class="hero-inventory" aria-live="polite">
+            <span><span class="hero-inventory-dot" aria-hidden="true"></span>{{ t('catalogUX.inventoryAvailable', { count: inStock.length }) }}</span>
+            <span><Globe2 :size="15" aria-hidden="true" />{{ t('catalogUX.inventoryRegions', { count: availableRegions.length }) }}</span>
+            <RouterLink v-if="firstOffer" :to="marketLink(firstOffer)">{{ firstOffer.name }} · {{ startingPrice(firstOffer) }} <ArrowRight :size="14" aria-hidden="true" /></RouterLink>
+          </div>
+          <div v-if="homeTemplate === 'catalog' && !loading && !loadError && spotlight.length" class="hero-machine-rail" :aria-label="t('catalogUX.inventoryTitle')">
+            <RouterLink v-for="pkg in spotlight.slice(0, 3)" :key="pkg.id" class="hero-machine-card" :to="marketLink(pkg)">
+              <span class="hero-machine-card-status">{{ t('catalogUX.inStock') }}</span>
+              <strong>{{ pkg.name }}</strong>
+              <span>{{ pkg.plans[0]?.name || t('catalogUX.packageLimits') }}</span>
+            </RouterLink>
           </div>
           <div v-if="!loading && !loadError && comparison.plans.length" class="mt-4 flex flex-wrap items-center justify-center gap-x-4 text-sm md:justify-start">
             <a class="store-link" href="#catalog-comparison" @click.prevent="focusComparison">{{ t('catalogUX.resume', { count: comparison.plans.length }) }}</a>
@@ -599,5 +655,115 @@ dd { font-weight: 600; font-size: .875rem; font-variant-numeric: tabular-nums; }
 }
 @media (min-width: 56rem) {
   .offer-overview:has(.stock-overview) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+}
+
+.home-template-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem .75rem;
+  padding-top: 1rem;
+}
+.home-template-picker-label {
+  color: color-mix(in srgb, var(--foreground) 66%, transparent);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.home-template-options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  padding: .25rem;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--foreground) 8%, transparent);
+  backdrop-filter: blur(10px);
+}
+.home-template-option {
+  min-height: 2rem;
+  padding: .25rem .75rem;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: .75rem;
+  font-weight: 600;
+  transition: color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.home-template-option:hover { color: var(--foreground); background: color-mix(in srgb, var(--muted) 72%, transparent); }
+.home-template-option.active {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+.hero-inventory {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem .75rem;
+  margin-top: 1rem;
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  font-size: .75rem;
+}
+.hero-inventory > span,
+.hero-inventory > a {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 2rem;
+  padding: .25rem .65rem;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  backdrop-filter: blur(8px);
+}
+.hero-inventory > a { color: var(--primary); font-weight: 600; }
+.hero-inventory-dot { width: .45rem; height: .45rem; border-radius: 999px; background: var(--success); box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--success) 18%, transparent); }
+.hero-machine-rail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .625rem;
+  max-width: 48rem;
+  margin-top: 1.25rem;
+}
+.hero-machine-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .25rem;
+  padding: .75rem .875rem;
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  border-radius: calc(var(--radius) + .125rem);
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--foreground) 8%, transparent);
+  backdrop-filter: blur(12px);
+  transition: transform .18s ease, border-color .18s ease, background-color .18s ease;
+}
+.hero-machine-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); background: color-mix(in srgb, var(--card) 88%, transparent); }
+.hero-machine-card strong { overflow: hidden; font-size: .875rem; text-overflow: ellipsis; white-space: nowrap; }
+.hero-machine-card > span:last-child { overflow: hidden; color: var(--muted-foreground); font-size: .6875rem; text-overflow: ellipsis; white-space: nowrap; }
+.hero-machine-card-status { color: var(--success); font-size: .625rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+
+.home-template-catalog .hero { min-height: min(88dvh, 58rem); }
+.home-template-catalog .hero-content { padding-block: max(calc(var(--site-header-height) + 1.5rem), 22dvh) 2rem; }
+.home-template-catalog .hero-copy { text-align: left; }
+.home-template-catalog .hero-actions { justify-content: flex-start; }
+.home-template-catalog .hero-inventory { justify-content: flex-start; }
+.home-template-minimal .hero { min-height: 76dvh; }
+.home-template-minimal .hero-landscape { opacity: .18; filter: saturate(.35) grayscale(.2); }
+.home-template-minimal .hero-content { padding-block: max(calc(var(--site-header-height) + 1.5rem), 30dvh) 1.5rem; }
+.home-template-minimal .character { animation: none; }
+.home-template-minimal .home-template-options { box-shadow: none; }
+
+@media (max-width: 47.99rem) {
+  .home-template-picker { justify-content: center; }
+  .home-template-catalog .hero-copy { text-align: center; }
+  .home-template-catalog .hero-actions,
+  .home-template-catalog .hero-inventory { justify-content: center; }
+  .hero-machine-rail { grid-template-columns: 1fr; }
 }
 </style>
