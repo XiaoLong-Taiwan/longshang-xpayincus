@@ -116,6 +116,8 @@ export async function initSystemConfig(): Promise<void> {
         { key: 'smtp_password', value: '', type: 'secret', label: 'SMTP 密码', description: 'SMTP 认证密码' },
         { key: 'smtp_from_email', value: '', type: 'string', label: '发件人邮箱', description: '邮件发件人地址' },
         { key: 'smtp_from_name', value: 'Incudal', type: 'string', label: '发件人名称', description: '邮件发件人显示名称' },
+        { key: 'mail_templates', value: '{}', type: 'json', label: '邮件模板', description: '可编辑的邮件主题与 HTML 模板，留空使用系统默认模板' },
+        { key: 'mail_branding', value: '{}', type: 'json', label: '邮件品牌页尾', description: '邮件 Logo、公司名称、客服信箱与商务声明' },
         // 邮箱域名白名单配置
         { key: 'email_domain_whitelist_enabled', value: 'false', type: 'boolean', label: '邮箱域名白名单', description: '是否启用邮箱域名白名单限制' },
         { key: 'email_allowed_domains', value: '', type: 'string', label: '允许的邮箱域名', description: '允许注册的邮箱域名列表，逗号分隔' },

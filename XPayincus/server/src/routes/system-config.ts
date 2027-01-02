@@ -7,7 +7,19 @@ import * as db from '../db/index.js'
 import { prisma } from '../db/prisma.js'
 import { createLog } from '../db/logs.js'
 import { apiError, ErrorCode } from '../lib/errors.js'
-import { testSmtpConnection, sendTestEmail, clearTransporterCache } from '../lib/mailer.js'
+import {
+    testSmtpConnection,
+    sendTestEmail,
+    sendMailTemplateTest,
+    previewMailTemplate,
+    getMailTemplateCatalog,
+    validateMailTemplatesConfig,
+    validateMailBrandingConfig,
+    clearTransporterCache,
+    type MailBrandingConfig,
+    type MailTemplateDraft,
+    type MailTemplateKind
+} from '../lib/mailer.js'
 import { logAdminAction } from '../lib/security.js'
 import { isSupportedInviteCostResource, serializeInviteCostOptions, type InviteCostOption } from '../lib/invite-pricing.js'
 import { assertSafeHttpUrl } from '../lib/outbound-security.js'
@@ -450,6 +462,8 @@ export default async function systemConfigRoutes(fastify: FastifyInstance) {
             'smtp_password',
             'smtp_from_email',
             'smtp_from_name',
+            'mail_templates',
+            'mail_branding',
             // Email domain whitelist
             'email_domain_whitelist_enabled',
             'email_allowed_domains',
@@ -495,6 +509,8 @@ export default async function systemConfigRoutes(fastify: FastifyInstance) {
             'smtp_password',
             'smtp_from_email',
             'smtp_from_name',
+            'mail_templates',
+            'mail_branding',
             'email_allowed_domains',
             'ticket_image_lsky_base_url',
             'ticket_image_lsky_token',
@@ -534,6 +550,16 @@ export default async function systemConfigRoutes(fastify: FastifyInstance) {
                 }
                 if (config.key === 'popup_announcement' && config.value.length > 5000) {
                     return reply.code(400).send(apiError(ErrorCode.CONFIG_INVALID_VALUE, config.key))
+                }
+                if (config.key === 'mail_templates') {
+                    if (config.value.length > 120000 || !validateMailTemplatesConfig(config.value)) {
+                        return reply.code(400).send(apiError(ErrorCode.CONFIG_INVALID_VALUE, config.key))
+                    }
+                }
+                if (config.key === 'mail_branding') {
+                    if (config.value.length > 10000 || !validateMailBrandingConfig(config.value)) {
+                        return reply.code(400).send(apiError(ErrorCode.CONFIG_INVALID_VALUE, config.key))
+                    }
                 }
                 if (config.key === 'brand_name') {
                     config.value = config.value.trim()
@@ -874,6 +900,119 @@ export default async function systemConfigRoutes(fastify: FastifyInstance) {
         })
 
         return { message: 'Config updated' }
+    })
+
+    fastify.get('/mail/templates/catalog', {
+        onRequest: [fastify.authenticateAdmin]
+    }, async () => {
+        return getMailTemplateCatalog()
+    })
+
+    fastify.post<{
+        Body: {
+            kind: MailTemplateKind
+            template: MailTemplateDraft | null
+            branding: MailBrandingConfig
+        }
+    }>('/mail/templates/preview', {
+        onRequest: [fastify.authenticateAdmin],
+        schema: {
+            body: {
+                type: 'object',
+                required: ['kind', 'branding'],
+                additionalProperties: false,
+                properties: {
+                    kind: { type: 'string', maxLength: 64 },
+                    template: {
+                        anyOf: [
+                            { type: 'null' },
+                            {
+                                type: 'object',
+                                required: ['subject', 'body'],
+                                additionalProperties: false,
+                                properties: {
+                                    subject: { type: 'string', maxLength: 500 },
+                                    body: { type: 'string', maxLength: 20000 }
+                                }
+                            }
+                        ]
+                    },
+                    branding: {
+                        type: 'object',
+                        required: ['logo_url', 'company_name', 'support_email', 'business_statement'],
+                        additionalProperties: false,
+                        properties: {
+                            logo_url: { type: 'string', maxLength: 2048 },
+                            company_name: { type: 'string', maxLength: 200 },
+                            support_email: { type: 'string', maxLength: 254 },
+                            business_statement: { type: 'string', maxLength: 4000 }
+                        }
+                    }
+                }
+            }
+        }
+    }, async (request, reply) => {
+        try {
+            return previewMailTemplate(request.body.kind, request.body.template, request.body.branding)
+        } catch (error) {
+            request.log.warn({ error }, 'Mail template preview rejected')
+            return reply.code(400).send(apiError(ErrorCode.CONFIG_INVALID_VALUE, 'mail_templates'))
+        }
+    })
+
+    fastify.post<{
+        Body: {
+            to: string
+            kind: MailTemplateKind
+            template: MailTemplateDraft | null
+            branding: MailBrandingConfig
+        }
+    }>('/mail/templates/test', {
+        onRequest: [fastify.authenticateAdmin],
+        config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+        schema: {
+            body: {
+                type: 'object',
+                required: ['to', 'kind', 'branding'],
+                additionalProperties: false,
+                properties: {
+                    to: { type: 'string', format: 'email', maxLength: 254 },
+                    kind: { type: 'string', maxLength: 64 },
+                    template: {
+                        anyOf: [
+                            { type: 'null' },
+                            {
+                                type: 'object',
+                                required: ['subject', 'body'],
+                                additionalProperties: false,
+                                properties: {
+                                    subject: { type: 'string', maxLength: 500 },
+                                    body: { type: 'string', maxLength: 20000 }
+                                }
+                            }
+                        ]
+                    },
+                    branding: {
+                        type: 'object',
+                        required: ['logo_url', 'company_name', 'support_email', 'business_statement'],
+                        additionalProperties: false,
+                        properties: {
+                            logo_url: { type: 'string', maxLength: 2048 },
+                            company_name: { type: 'string', maxLength: 200 },
+                            support_email: { type: 'string', maxLength: 254 },
+                            business_statement: { type: 'string', maxLength: 4000 }
+                        }
+                    }
+                }
+            }
+        }
+    }, async (request, reply) => {
+        const result = await sendMailTemplateTest(request.body.to, request.body.kind, request.body.template, request.body.branding)
+        if (!result.success) {
+            return reply.code(400).send({ success: false, error: result.error || 'Failed to send test email' })
+        }
+        await createLog(request.user.id, 'system', 'mail.template_test', `Mail template test accepted for recipient domain ${getEmailDomainForAudit(request.body.to)}`, 'success')
+        return result
     })
 
     // Test SMTP connection (admin)

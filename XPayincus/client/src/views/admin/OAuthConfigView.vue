@@ -76,7 +76,7 @@ async function loadOAuthScopes(): Promise<void> {
     const response = await api.oauthApps.listScopes()
     availableOAuthScopes.value = response.scopes
   } catch (err: any) {
-    toast.error('加载 OAuth scope 元数据失败：' + (err?.message || String(err)))
+    toast.error(t('admin.oauth.messages.loadScopesFailed') + ': ' + (err?.message || String(err)))
   }
 }
 
@@ -120,7 +120,7 @@ async function loadOAuthApps(): Promise<void> {
     const response = await api.oauthApps.list()
     oauthApps.value = response.apps
   } catch (err: any) {
-    toast.error('加载对外 OAuth 应用失败：' + (err?.message || String(err)))
+    toast.error(t('admin.oauth.messages.loadAppsFailed') + ': ' + (err?.message || String(err)))
   } finally {
     oauthAppsLoading.value = false
   }
@@ -140,7 +140,7 @@ async function loadOAuthAuthorizations(): Promise<void> {
     oauthAuthorizationTotal.value = response.total
     oauthAuthorizationTotalPages.value = response.totalPages
   } catch (err: any) {
-    toast.error('加载 OAuth 授权记录失败：' + (err?.message || String(err)))
+    toast.error(t('admin.oauth.messages.loadAuthorizationsFailed') + ': ' + (err?.message || String(err)))
   } finally {
     oauthAuthorizationsLoading.value = false
   }
@@ -152,20 +152,20 @@ function applyOAuthAuthorizationFilters(): void {
 }
 
 async function revokeOAuthAuthorization(authorization: AdminOAuthAuthorization): Promise<void> {
-  if (!confirm(`确认撤销 ${authorization.user.username} 对 ${authorization.app.name} 的授权？相关 access token 和 refresh token 会立即失效。`)) return
+  if (!confirm(t('admin.oauth.messages.revokeConfirm', { user: authorization.user.username, app: authorization.app.name }))) return
   try {
     await api.oauthApps.revokeAuthorization(authorization.id)
-    toast.success('OAuth 授权已撤销')
+    toast.success(t('admin.oauth.messages.revoked'))
     await loadOAuthAuthorizations()
   } catch (err: any) {
-    toast.error('撤销 OAuth 授权失败：' + (err?.message || String(err)))
+    toast.error(t('admin.oauth.messages.revokeFailed') + ': ' + (err?.message || String(err)))
   }
 }
 
 function formatOAuthAuthorizationStatus(authorization: AdminOAuthAuthorization): string {
-  if (authorization.revokedAt) return '已撤销'
-  if (!authorization.app.enabled) return '应用停用'
-  return '有效'
+  if (authorization.revokedAt) return t('admin.oauth.authorizationStatus.revoked')
+  if (!authorization.app.enabled) return t('admin.oauth.authorizationStatus.appDisabled')
+  return t('admin.oauth.authorizationStatus.active')
 }
 
 function setOAuthAuthorizationPage(page: number): void {
@@ -201,15 +201,15 @@ function parseRedirectUrisInput(value: string): string[] {
 async function saveOAuthApp(): Promise<void> {
   const redirectUris = parseRedirectUrisInput(oauthAppForm.value.redirectUris)
   if (!oauthAppForm.value.name.trim()) {
-    toast.error('请输入应用名称')
+    toast.error(t('admin.oauth.messages.appNameRequired'))
     return
   }
   if (redirectUris.length === 0) {
-    toast.error('至少需要一个 Redirect URI')
+    toast.error(t('admin.oauth.messages.redirectUriRequired'))
     return
   }
   if (oauthAppForm.value.scopes.length === 0) {
-    toast.error('至少需要一个 scope')
+    toast.error(t('admin.oauth.messages.scopeRequired'))
     return
   }
   oauthAppSaving.value = true
@@ -222,42 +222,42 @@ async function saveOAuthApp(): Promise<void> {
     }
     if (oauthAppForm.value.id) {
       await api.oauthApps.update(oauthAppForm.value.id, payload)
-      toast.success('OAuth 应用已更新')
+      toast.success(t('admin.oauth.messages.appUpdated'))
     } else {
       const response = await api.oauthApps.create(payload)
       oauthAppSecret.value = response.clientSecret
-      toast.success('OAuth 应用已创建，请立即保存 Client Secret')
+      toast.success(t('admin.oauth.messages.appCreated'))
     }
     resetOAuthAppForm()
     await Promise.all([loadOAuthApps(), loadOAuthAuthorizations()])
   } catch (err: any) {
-    toast.error('保存 OAuth 应用失败：' + (err?.message || String(err)))
+    toast.error(t('admin.oauth.messages.saveAppFailed') + ': ' + (err?.message || String(err)))
   } finally {
     oauthAppSaving.value = false
   }
 }
 
 async function rotateOAuthAppSecret(app: OAuthClientApp): Promise<void> {
-  if (!confirm(`确认轮换 ${app.name} 的 Client Secret？旧 secret 将立即失效。`)) return
+  if (!confirm(t('admin.oauth.messages.rotateConfirm', { name: app.name }))) return
   try {
     const response = await api.oauthApps.rotateSecret(app.id)
     oauthAppSecret.value = response.clientSecret
-    toast.success('Client Secret 已轮换，请立即保存')
+    toast.success(t('admin.oauth.messages.secretRotated'))
     await Promise.all([loadOAuthApps(), loadOAuthAuthorizations()])
   } catch (err: any) {
-    toast.error('轮换 Client Secret 失败：' + (err?.message || String(err)))
+    toast.error(t('admin.oauth.messages.rotateFailed') + ': ' + (err?.message || String(err)))
   }
 }
 
 async function deleteOAuthApp(app: OAuthClientApp): Promise<void> {
-  if (!confirm(`确认删除 ${app.name}？关联授权码和 access token 会一起失效。`)) return
+  if (!confirm(t('admin.oauth.messages.deleteConfirm', { name: app.name }))) return
   try {
     await api.oauthApps.delete(app.id)
-    toast.success('OAuth 应用已删除')
+    toast.success(t('admin.oauth.messages.appDeleted'))
     if (oauthAppForm.value.id === app.id) resetOAuthAppForm()
     await Promise.all([loadOAuthApps(), loadOAuthAuthorizations()])
   } catch (err: any) {
-    toast.error('删除 OAuth 应用失败：' + (err?.message || String(err)))
+    toast.error(t('admin.oauth.messages.deleteFailed') + ': ' + (err?.message || String(err)))
   }
 }
 
@@ -310,7 +310,7 @@ async function saveConfig(): Promise<void> {
 }
 
 async function deleteConfig(provider: ProviderType): Promise<void> {
-  if (!confirm(`Delete ${provider.toUpperCase()} config?`)) return
+  if (!confirm(t('admin.oauth.messages.deleteConfigConfirm', { provider: provider.toUpperCase() }))) return
   
   try {
     await api.oauth.deleteConfig(provider)
@@ -371,19 +371,11 @@ function getCallbackUrl(path?: string): string {
 }
 
 function formatScopeRisk(risk: PublicApiScopeMetadata['risk']): string {
-  return {
-    low: '低风险',
-    medium: '中风险',
-    high: '高风险'
-  }[risk]
+  return t(`admin.oauth.risk.${risk}`)
 }
 
 function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
-  return {
-    read: '读取',
-    write: '写入',
-    operate: '操作'
-  }[access]
+  return t(`admin.oauth.access.${access}`)
 }
 </script>
 
@@ -462,11 +454,11 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
 
         <div v-if="config.configured" class="space-y-2 text-sm">
           <div class="flex justify-between">
-            <span class="text-themed-secondary">Client ID</span>
+            <span class="text-themed-secondary">{{ t('admin.oauth.clientId') }}</span>
             <span class="text-themed font-mono text-xs">{{ config.clientId }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-themed-secondary">Client Secret</span>
+            <span class="text-themed-secondary">{{ t('admin.oauth.clientSecret') }}</span>
             <span class="text-themed font-mono text-xs">{{ config.clientSecret }}</span>
           </div>
         </div>
@@ -511,12 +503,12 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
     <div class="nimbus-card overflow-hidden rounded-xl border border-themed bg-themed-surface">
       <div class="flex flex-col gap-3 border-b border-themed px-6 py-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h3 class="font-semibold text-themed">XPayincus OAuth 服务端</h3>
-          <p class="mt-1 text-sm text-themed-muted">为第三方应用创建 OAuth 应用，通过授权码换取 Bearer token 后访问 /api/v1。</p>
+          <h3 class="font-semibold text-themed">{{ t('admin.oauth.app.title') }}</h3>
+          <p class="mt-1 text-sm text-themed-muted">{{ t('admin.oauth.app.description') }}</p>
         </div>
         <button class="btn-secondary shrink-0" :disabled="oauthAppsLoading" @click="loadOAuthApps">
           <span v-if="oauthAppsLoading" class="loading-spinner h-4 w-4"></span>
-          {{ oauthAppsLoading ? '加载中...' : '刷新应用' }}
+          {{ oauthAppsLoading ? t('admin.oauth.loading') : t('admin.oauth.app.refresh') }}
         </button>
       </div>
 
@@ -526,7 +518,7 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
           </svg>
           <div class="min-w-0 flex-1">
-            <div class="font-medium">Client Secret 只显示一次</div>
+            <div class="font-medium">{{ t('admin.oauth.secretOnce') }}</div>
             <code class="mt-2 block break-all rounded-lg bg-themed-surface/70 p-2 font-mono text-xs text-themed">{{ oauthAppSecret }}</code>
           </div>
         </div>
@@ -535,24 +527,24 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
       <form class="grid min-w-0 gap-4 p-6 xl:grid-cols-[minmax(360px,1fr)_minmax(360px,480px)]" @submit.prevent="saveOAuthApp">
         <div class="grid min-w-0 gap-4 md:grid-cols-2">
           <div>
-            <label for="oauth-config-oauth-app-form-name" class="mb-1.5 block text-sm text-themed-secondary">应用名称</label>
-            <input id="oauth-config-oauth-app-form-name" v-model="oauthAppForm.name" class="input" type="text" placeholder="Flash Sale App" />
+            <label for="oauth-config-oauth-app-form-name" class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.oauth.app.name') }}</label>
+            <input id="oauth-config-oauth-app-form-name" v-model="oauthAppForm.name" class="input" type="text" :placeholder="t('admin.oauth.app.namePlaceholder')" />
           </div>
           <div>
-            <label class="mb-1.5 block text-sm text-themed-secondary">状态</label>
+            <label class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.oauth.app.status') }}</label>
             <label class="flex h-10 items-center gap-2 text-sm text-themed">
               <input v-model="oauthAppForm.enabled" type="checkbox" class="h-4 w-4 rounded text-accent" />
-              启用此 OAuth App
+              {{ t('admin.oauth.app.enable') }}
             </label>
           </div>
           <div class="md:col-span-2">
-            <label for="oauth-config-oauth-app-form-redirect-uris" class="mb-1.5 block text-sm text-themed-secondary">Redirect URI，每行一个</label>
-            <textarea id="oauth-config-oauth-app-form-redirect-uris" v-model="oauthAppForm.redirectUris" class="input min-h-[86px]" placeholder="https://example.com/oauth/callback"></textarea>
+            <label for="oauth-config-oauth-app-form-redirect-uris" class="mb-1.5 block text-sm text-themed-secondary">{{ t('admin.oauth.app.redirectUris') }}</label>
+            <textarea id="oauth-config-oauth-app-form-redirect-uris" v-model="oauthAppForm.redirectUris" class="input min-h-[86px]" :placeholder="t('admin.oauth.app.redirectUrisPlaceholder')"></textarea>
           </div>
         </div>
 
         <div class="min-w-0 rounded-xl border border-themed p-4">
-          <div class="text-sm font-medium text-themed">授权 Scope</div>
+          <div class="text-sm font-medium text-themed">{{ t('admin.oauth.app.scopes') }}</div>
           <div class="mt-3 grid gap-2 text-sm text-themed">
             <label v-for="scope in availableOAuthScopes" :key="scope.scope" class="flex min-w-0 items-start gap-2 rounded-lg border border-themed px-3 py-2 transition-colors hover:bg-themed-hover">
               <input v-model="oauthAppForm.scopes" type="checkbox" :value="scope.scope" class="mt-1 h-4 w-4 rounded text-accent" />
@@ -571,9 +563,9 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
           <div class="mt-4 flex gap-2">
             <button type="submit" class="btn-primary" :disabled="oauthAppSaving">
               <span v-if="oauthAppSaving" class="loading-spinner h-4 w-4"></span>
-              {{ oauthAppSaving ? '保存中...' : (oauthAppForm.id ? '更新应用' : '创建应用') }}
+              {{ oauthAppSaving ? t('admin.oauth.saving') : (oauthAppForm.id ? t('admin.oauth.app.update') : t('admin.oauth.app.create')) }}
             </button>
-            <button type="button" class="btn-secondary" @click="resetOAuthAppForm">清空</button>
+            <button type="button" class="btn-secondary" @click="resetOAuthAppForm">{{ t('admin.oauth.app.clear') }}</button>
           </div>
         </div>
       </form>
@@ -581,7 +573,7 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
       <div class="mt-6 space-y-3 lg:hidden">
         <div class="space-y-3 px-6 pb-6">
           <div v-if="oauthApps.length === 0" class="rounded-xl border border-dashed border-themed p-6 text-center text-sm text-themed-muted">
-            暂无对外 OAuth 应用。
+            {{ t('admin.oauth.app.empty') }}
           </div>
           <div v-for="appItem in oauthApps" :key="appItem.id" class="rounded-xl border border-themed bg-themed-secondary p-4 text-sm">
             <div class="flex items-start justify-between gap-3">
@@ -589,15 +581,15 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
                 <div class="font-medium text-themed">{{ appItem.name }}</div>
                 <div class="mt-1 break-all font-mono text-xs text-themed-muted">{{ appItem.clientId }}</div>
               </div>
-              <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-medium" :class="appItem.enabled ? 'border-success/30 text-success' : 'border-warning/30 text-warning'">{{ appItem.enabled ? '启用' : '停用' }}</span>
+              <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-medium" :class="appItem.enabled ? 'border-success/30 text-success' : 'border-warning/30 text-warning'">{{ appItem.enabled ? t('admin.oauth.enabled') : t('admin.oauth.disabled') }}</span>
             </div>
             <div class="mt-3 space-y-2 text-xs text-themed-muted">
               <div>
-                <div class="mb-1 font-medium text-themed">Redirect URI</div>
+                <div class="mb-1 font-medium text-themed">{{ t('admin.oauth.app.redirectUri') }}</div>
                 <div v-for="uri in appItem.redirectUris" :key="uri" class="break-all font-mono">{{ uri }}</div>
               </div>
               <div>
-                <div class="mb-1 font-medium text-themed">Scope</div>
+                <div class="mb-1 font-medium text-themed">{{ t('admin.oauth.app.scope') }}</div>
                 <div class="flex flex-wrap gap-1">
                   <span v-for="scope in appItem.scopes" :key="scope" class="rounded-full bg-themed px-2 py-0.5 font-mono text-2xs text-themed">
                     {{ scope }}
@@ -606,9 +598,9 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
               </div>
             </div>
             <div class="mt-3 flex flex-wrap gap-2">
-              <button class="btn-secondary btn-sm" @click="editOAuthApp(appItem)">编辑</button>
-              <button class="btn-secondary btn-sm" @click="rotateOAuthAppSecret(appItem)">轮换 Secret</button>
-              <button class="btn-ghost btn-sm text-error" @click="deleteOAuthApp(appItem)">删除</button>
+              <button class="btn-secondary btn-sm" @click="editOAuthApp(appItem)">{{ t('admin.oauth.app.edit') }}</button>
+              <button class="btn-secondary btn-sm" @click="rotateOAuthAppSecret(appItem)">{{ t('admin.oauth.app.rotate') }}</button>
+              <button class="btn-ghost btn-sm text-error" @click="deleteOAuthApp(appItem)">{{ t('admin.oauth.app.delete') }}</button>
             </div>
           </div>
         </div>
@@ -617,11 +609,11 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
         <table class="w-full table-fixed text-sm">
           <thead>
             <tr class="border-b border-themed text-left text-2xs font-medium uppercase tracking-[0.06em] text-themed-faint">
-              <th class="w-[20%] py-3 pr-4 pl-6">应用</th>
-              <th class="w-[24%] py-3 pr-4">Redirect URI</th>
-              <th class="w-[25%] py-3 pr-4">Scope</th>
-              <th class="w-[9%] py-3 pr-4">状态</th>
-              <th class="w-[22%] py-3 pr-6">操作</th>
+              <th class="w-[20%] py-3 pr-4 pl-6">{{ t('admin.oauth.app.name') }}</th>
+              <th class="w-[24%] py-3 pr-4">{{ t('admin.oauth.app.redirectUri') }}</th>
+              <th class="w-[25%] py-3 pr-4">{{ t('admin.oauth.app.scope') }}</th>
+              <th class="w-[9%] py-3 pr-4">{{ t('admin.oauth.app.status') }}</th>
+              <th class="w-[22%] py-3 pr-6">{{ t('admin.oauth.app.actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -641,18 +633,18 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
                 </div>
               </td>
               <td class="py-3 pr-4">
-                <span class="inline-flex rounded-full border px-2 py-0.5 text-2xs font-medium" :class="appItem.enabled ? 'border-success/30 text-success' : 'border-warning/30 text-warning'">{{ appItem.enabled ? '启用' : '停用' }}</span>
+                <span class="inline-flex rounded-full border px-2 py-0.5 text-2xs font-medium" :class="appItem.enabled ? 'border-success/30 text-success' : 'border-warning/30 text-warning'">{{ appItem.enabled ? t('admin.oauth.enabled') : t('admin.oauth.disabled') }}</span>
               </td>
               <td class="py-3 pr-6">
                 <div class="flex flex-wrap gap-2">
-                  <button class="btn-secondary btn-sm" @click="editOAuthApp(appItem)">编辑</button>
-                  <button class="btn-secondary btn-sm" @click="rotateOAuthAppSecret(appItem)">轮换 Secret</button>
-                  <button class="btn-ghost btn-sm text-error" @click="deleteOAuthApp(appItem)">删除</button>
+                  <button class="btn-secondary btn-sm" @click="editOAuthApp(appItem)">{{ t('admin.oauth.app.edit') }}</button>
+                  <button class="btn-secondary btn-sm" @click="rotateOAuthAppSecret(appItem)">{{ t('admin.oauth.app.rotate') }}</button>
+                  <button class="btn-ghost btn-sm text-error" @click="deleteOAuthApp(appItem)">{{ t('admin.oauth.app.delete') }}</button>
                 </div>
               </td>
             </tr>
             <tr v-if="oauthApps.length === 0">
-              <td colspan="5" class="py-8 text-center text-themed-muted">暂无对外 OAuth 应用。</td>
+              <td colspan="5" class="py-8 text-center text-themed-muted">{{ t('admin.oauth.app.empty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -662,40 +654,40 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
     <div class="nimbus-card overflow-hidden rounded-xl border border-themed bg-themed-surface">
       <div class="flex flex-col gap-3 border-b border-themed px-6 py-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h3 class="font-semibold text-themed">OAuth 授权审计</h3>
-          <p class="mt-1 text-sm text-themed-muted">按应用、用户和状态筛选第三方授权记录，可撤销授权并使关联 access token / refresh token 失效。</p>
+          <h3 class="font-semibold text-themed">{{ t('admin.oauth.audit.title') }}</h3>
+          <p class="mt-1 text-sm text-themed-muted">{{ t('admin.oauth.audit.description') }}</p>
         </div>
         <button class="btn-secondary shrink-0" :disabled="oauthAuthorizationsLoading" @click="loadOAuthAuthorizations">
           <span v-if="oauthAuthorizationsLoading" class="loading-spinner h-4 w-4"></span>
-          {{ oauthAuthorizationsLoading ? '加载中...' : '刷新授权' }}
+          {{ oauthAuthorizationsLoading ? t('admin.oauth.loading') : t('admin.oauth.audit.refresh') }}
         </button>
       </div>
 
       <div class="grid gap-3 px-6 pt-5 md:grid-cols-[220px_minmax(0,1fr)_180px_auto]">
         <select v-model="oauthAuthorizationFilters.appId" class="input">
-          <option :value="null">全部 OAuth App</option>
+          <option :value="null">{{ t('admin.oauth.audit.allApps') }}</option>
           <option v-for="appItem in oauthApps" :key="appItem.id" :value="appItem.id">{{ appItem.name }}</option>
         </select>
         <input
           v-model="oauthAuthorizationFilters.user"
           class="input"
           type="search"
-          placeholder="按用户 ID、用户名或邮箱搜索"
+          :placeholder="t('admin.oauth.audit.userSearchPlaceholder')"
           @keyup.enter="applyOAuthAuthorizationFilters"
         />
         <select v-model="oauthAuthorizationFilters.status" class="input">
-          <option value="all">全部状态</option>
-          <option value="active">有效授权</option>
-          <option value="revoked">已撤销</option>
-          <option value="disabled">应用停用</option>
+          <option value="all">{{ t('admin.oauth.audit.allStatuses') }}</option>
+          <option value="active">{{ t('admin.oauth.audit.active') }}</option>
+          <option value="revoked">{{ t('admin.oauth.audit.revoked') }}</option>
+          <option value="disabled">{{ t('admin.oauth.audit.disabled') }}</option>
         </select>
-        <button class="btn-primary" @click="applyOAuthAuthorizationFilters">筛选</button>
+        <button class="btn-primary" @click="applyOAuthAuthorizationFilters">{{ t('admin.oauth.audit.filter') }}</button>
       </div>
 
       <div class="mt-6 space-y-3 lg:hidden">
         <div class="space-y-3 px-6">
           <div v-if="oauthAuthorizations.length === 0" class="rounded-xl border border-dashed border-themed p-6 text-center text-sm text-themed-muted">
-            暂无 OAuth 授权记录。
+            {{ t('admin.oauth.audit.empty') }}
           </div>
           <div
             v-for="authorization in oauthAuthorizations"
@@ -705,7 +697,7 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="font-medium text-themed">{{ authorization.user.username }}</div>
-                <div class="mt-1 break-all text-xs text-themed-muted">#{{ authorization.user.id }} · {{ authorization.user.email || '无邮箱' }}</div>
+                <div class="mt-1 break-all text-xs text-themed-muted">#{{ authorization.user.id }} · {{ authorization.user.email || t('admin.oauth.audit.noEmail') }}</div>
               </div>
               <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-medium" :class="authorization.active ? 'border-success/30 text-success' : 'border-warning/30 text-warning'">
                 {{ formatOAuthAuthorizationStatus(authorization) }}
@@ -713,17 +705,17 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
             </div>
             <div class="mt-3 grid gap-2 text-xs text-themed-muted sm:grid-cols-2">
               <div class="rounded-lg bg-themed p-2">
-                <div class="text-themed-muted">应用</div>
+                <div class="text-themed-muted">{{ t('admin.oauth.audit.app') }}</div>
                 <div class="mt-1 font-medium text-themed">{{ authorization.app.name }}</div>
                 <div class="mt-1 break-all font-mono">{{ authorization.app.clientId }}</div>
               </div>
               <div class="rounded-lg bg-themed p-2">
-                <div class="text-themed-muted">活跃 Token</div>
-                <div class="mt-1 font-mono tabular-nums text-themed">Access: {{ authorization.tokenStats.activeAccessTokens }}</div>
-                <div class="mt-1 font-mono tabular-nums text-themed">Refresh: {{ authorization.tokenStats.activeRefreshTokens }}</div>
+                <div class="text-themed-muted">{{ t('admin.oauth.audit.activeTokens') }}</div>
+                <div class="mt-1 font-mono tabular-nums text-themed">{{ t('admin.oauth.audit.access') }}: {{ authorization.tokenStats.activeAccessTokens }}</div>
+                <div class="mt-1 font-mono tabular-nums text-themed">{{ t('admin.oauth.audit.refreshToken') }}: {{ authorization.tokenStats.activeRefreshTokens }}</div>
               </div>
               <div class="rounded-lg bg-themed p-2 sm:col-span-2">
-                <div class="text-themed-muted">Scope</div>
+                <div class="text-themed-muted">{{ t('admin.oauth.audit.scope') }}</div>
                 <div class="mt-1 flex flex-wrap gap-1">
                   <span v-for="scope in authorization.scopes" :key="scope" class="rounded-full bg-themed-secondary px-2 py-0.5 font-mono text-2xs text-themed">
                     {{ scope }}
@@ -731,9 +723,9 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
                 </div>
               </div>
               <div class="rounded-lg bg-themed p-2 sm:col-span-2">
-                <div class="text-themed-muted">最后授权</div>
+                <div class="text-themed-muted">{{ t('admin.oauth.audit.lastAuthorized') }}</div>
                 <div class="mt-1 text-themed">{{ new Date(authorization.lastAuthorizedAt).toLocaleString() }}</div>
-                <div v-if="authorization.revokedAt" class="mt-1 text-themed-muted">撤销：{{ new Date(authorization.revokedAt).toLocaleString() }}</div>
+                <div v-if="authorization.revokedAt" class="mt-1 text-themed-muted">{{ t('admin.oauth.audit.revokedAt') }}：{{ new Date(authorization.revokedAt).toLocaleString() }}</div>
               </div>
             </div>
             <button
@@ -741,7 +733,7 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
               :disabled="Boolean(authorization.revokedAt)"
               @click="revokeOAuthAuthorization(authorization)"
             >
-              撤销授权
+              {{ t('admin.oauth.audit.revoke') }}
             </button>
           </div>
         </div>
@@ -750,20 +742,20 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
         <table class="w-full table-fixed text-sm">
           <thead>
             <tr class="border-b border-themed text-left text-2xs font-medium uppercase tracking-[0.06em] text-themed-faint">
-              <th class="w-[16%] py-3 pr-4 pl-6">用户</th>
-              <th class="w-[16%] py-3 pr-4">应用</th>
-              <th class="w-[19%] py-3 pr-4">Scope</th>
-              <th class="w-[12%] py-3 pr-4">状态</th>
-              <th class="w-[12%] py-3 pr-4">活跃 Token</th>
-              <th class="w-[15%] py-3 pr-4">最后授权</th>
-              <th class="w-[10%] py-3 pr-6">操作</th>
+              <th class="w-[16%] py-3 pr-4 pl-6">{{ t('admin.oauth.audit.user') }}</th>
+              <th class="w-[16%] py-3 pr-4">{{ t('admin.oauth.audit.app') }}</th>
+              <th class="w-[19%] py-3 pr-4">{{ t('admin.oauth.audit.scope') }}</th>
+              <th class="w-[12%] py-3 pr-4">{{ t('admin.oauth.audit.status') }}</th>
+              <th class="w-[12%] py-3 pr-4">{{ t('admin.oauth.audit.activeTokens') }}</th>
+              <th class="w-[15%] py-3 pr-4">{{ t('admin.oauth.audit.lastAuthorized') }}</th>
+              <th class="w-[10%] py-3 pr-6">{{ t('admin.oauth.app.actions') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="authorization in oauthAuthorizations" :key="authorization.id" class="border-b border-themed transition-colors last:border-0 hover:bg-themed-hover">
               <td class="py-3 pr-4 pl-6">
                 <div class="font-medium text-themed">{{ authorization.user.username }}</div>
-                <div class="break-all text-xs text-themed-muted">#{{ authorization.user.id }} · {{ authorization.user.email || '无邮箱' }}</div>
+                <div class="break-all text-xs text-themed-muted">#{{ authorization.user.id }} · {{ authorization.user.email || t('admin.oauth.audit.noEmail') }}</div>
               </td>
               <td class="py-3 pr-4">
                 <div class="font-medium text-themed">{{ authorization.app.name }}</div>
@@ -783,8 +775,8 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
                 <div v-if="authorization.revokedAt" class="mt-1 text-xs text-themed-muted">{{ new Date(authorization.revokedAt).toLocaleString() }}</div>
               </td>
               <td class="py-3 pr-4 font-mono tabular-nums text-themed">
-                <div>Access: {{ authorization.tokenStats.activeAccessTokens }}</div>
-                <div>Refresh: {{ authorization.tokenStats.activeRefreshTokens }}</div>
+                <div>{{ t('admin.oauth.audit.access') }}: {{ authorization.tokenStats.activeAccessTokens }}</div>
+                <div>{{ t('admin.oauth.audit.refreshToken') }}: {{ authorization.tokenStats.activeRefreshTokens }}</div>
               </td>
               <td class="py-3 pr-4 text-themed-muted">{{ new Date(authorization.lastAuthorizedAt).toLocaleString() }}</td>
               <td class="py-3 pr-6">
@@ -793,22 +785,22 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
                   :disabled="Boolean(authorization.revokedAt)"
                   @click="revokeOAuthAuthorization(authorization)"
                 >
-                  撤销授权
+                  {{ t('admin.oauth.audit.revoke') }}
                 </button>
               </td>
             </tr>
             <tr v-if="oauthAuthorizations.length === 0">
-              <td colspan="7" class="py-8 text-center text-themed-muted">暂无 OAuth 授权记录。</td>
+              <td colspan="7" class="py-8 text-center text-themed-muted">{{ t('admin.oauth.audit.empty') }}</td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <div class="flex flex-col gap-3 border-t border-themed px-6 py-4 text-sm text-themed-muted md:flex-row md:items-center md:justify-between">
-        <div>共 <span class="font-mono tabular-nums text-themed">{{ oauthAuthorizationTotal }}</span> 条，当前第 <span class="font-mono tabular-nums text-themed">{{ oauthAuthorizationFilters.page }}</span> / <span class="font-mono tabular-nums text-themed">{{ oauthAuthorizationTotalPages }}</span> 页</div>
+        <div>{{ t('admin.oauth.audit.countSummary', { count: oauthAuthorizationTotal, page: oauthAuthorizationFilters.page, pages: oauthAuthorizationTotalPages }) }}</div>
         <div class="flex gap-2">
-          <button class="btn-secondary btn-sm" :disabled="oauthAuthorizationFilters.page <= 1" @click="setOAuthAuthorizationPage(oauthAuthorizationFilters.page - 1)">上一页</button>
-          <button class="btn-secondary btn-sm" :disabled="oauthAuthorizationFilters.page >= oauthAuthorizationTotalPages" @click="setOAuthAuthorizationPage(oauthAuthorizationFilters.page + 1)">下一页</button>
+          <button class="btn-secondary btn-sm" :disabled="oauthAuthorizationFilters.page <= 1" @click="setOAuthAuthorizationPage(oauthAuthorizationFilters.page - 1)">{{ t('admin.oauth.audit.previous') }}</button>
+          <button class="btn-secondary btn-sm" :disabled="oauthAuthorizationFilters.page >= oauthAuthorizationTotalPages" @click="setOAuthAuthorizationPage(oauthAuthorizationFilters.page + 1)">{{ t('admin.oauth.audit.next') }}</button>
         </div>
       </div>
     </div>
@@ -819,7 +811,7 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
         <div v-if="showModal" class="modal-overlay">
           <div class="modal-backdrop" @click="showModal = false"></div>
 
-          <div v-dialog-focus @keydown.esc.stop="showModal = false" :aria-busy="formLoading" class="modal-content">
+          <div v-dialog-focus :aria-busy="formLoading" class="modal-content" @keydown.esc.stop="showModal = false">
             <div class="modal-header">
               <div class="flex min-w-0 items-center gap-3">
                 <div
@@ -845,7 +837,8 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
               <div class="modal-body">
                 <div>
                   <label for="oauth-config-client-id" class="block text-sm text-themed-secondary mb-1.5">{{ t('admin.oauth.clientId') }} *</label>
-                  <input id="oauth-config-client-id"
+                  <input
+                    id="oauth-config-client-id"
                     v-model="form.clientId"
                     type="text"
                     class="input"
@@ -857,7 +850,8 @@ function formatScopeAccess(access: PublicApiScopeMetadata['access']): string {
                   <label for="oauth-config-client-secret" class="block text-sm text-themed-secondary mb-1.5">
                     {{ t('admin.oauth.clientSecret') }} {{ editProvider && configs[editProvider]?.configured ? t('admin.oauth.leaveEmptyUnchanged') : '*' }}
                   </label>
-                  <input id="oauth-config-client-secret"
+                  <input
+                    id="oauth-config-client-secret"
                     v-model="form.clientSecret"
                     type="password"
                     class="input"

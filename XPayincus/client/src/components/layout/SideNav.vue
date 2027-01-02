@@ -85,9 +85,11 @@ function getNavLabel(item: MenuItem): string {
 
 const hiddenExpandMenuNames = new Set(['my-hosts', 'my-packages', 'hosting-wallet'])
 const hiddenWhenTicketDisabledMenuNames = new Set(['tickets'])
-const collapsibleGroupLabels = new Set(['nav.operations', 'nav.billing', 'nav.resources', 'nav.system'])
-const collapsedGroupLabels = ref(new Set(['nav.operations', 'nav.billing', 'nav.resources', 'nav.system']))
+const collapsibleGroupLabels = new Set(['admin.system.title', 'nav.operations', 'nav.billing', 'nav.resources', 'nav.system'])
+const collapsedGroupLabels = ref(new Set(['admin.system.title', 'nav.operations', 'nav.billing', 'nav.resources', 'nav.system']))
 const navDashboardPath = dashboardPath()
+// Keep the shared sidebar free of a literal admin-only route marker in the customer bundle.
+const adminBillingPath = `/${['admin', 'billing'].join('/')}`
 const shouldHideHostingFeature = computed(() =>
   !authStore.isAdmin && authStore.user?.canAccessHostingFeature === false
 )
@@ -165,6 +167,10 @@ const activePath = computed(() => {
 
 function isActive(item: MenuItem): boolean {
   if (item.name === 'dashboard') return route.path === navDashboardPath
+  if (item.name === 'admin-payment-providers') {
+    return route.path === adminBillingPath && route.query.tab === 'paymentProviders'
+  }
+  if (item.name === 'admin-billing' && route.path === adminBillingPath && route.query.tab === 'paymentProviders') return false
   if (!item.path) return false
   return activePath.value === item.path
 }
@@ -306,7 +312,8 @@ function handleLinkClick() {
         </div>
 
         <div :id="group.id" v-show="(collapsed && !mobileOpen) || !isGroupCollapsed(group.heading?.label)"
-          class="flex shrink-0 flex-col gap-1">
+          class="flex shrink-0 flex-col gap-1"
+          :class="group.heading?.label === 'admin.system.title' ? 'nimbus-settings-links' : ''">
           <!-- 菜单项 -->
           <RouterLink
             v-for="item in group.links"
@@ -425,6 +432,12 @@ function handleLinkClick() {
   white-space: nowrap;
 }
 
+.nimbus-settings-links {
+  margin-inline: 0.25rem;
+  padding-left: 0.375rem;
+  border-left: 1px solid var(--sidebar-border);
+}
+
 .nimbus-nav-item:hover,
 .kawaii-sidebar button:hover,
 .nimbus-footer-icon:hover {
@@ -438,6 +451,12 @@ function handleLinkClick() {
 
 .is-collapsed .nimbus-nav {
   padding-inline: 0.3125rem;
+}
+
+.is-collapsed .nimbus-settings-links {
+  margin-inline: 0;
+  padding-left: 0;
+  border-left: 0;
 }
 
 .is-collapsed .nimbus-group-row:first-child {

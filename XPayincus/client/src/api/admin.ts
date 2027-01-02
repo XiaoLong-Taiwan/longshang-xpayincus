@@ -2058,6 +2058,29 @@ const api = {
       providerResponse?: string
     }> =>
       http.post('/system-config/smtp/send-test', { to }),
+    getMailTemplateCatalog: (): Promise<{
+      presets: Record<string, { label: string; subject: string; body: string; variables: string[] }>
+      branding: { logo_url: string; company_name: string; support_email: string; business_statement: string }
+    }> => http.get('/system-config/mail/templates/catalog'),
+    previewMailTemplate: (data: {
+      kind: string
+      template: { subject: string; body: string } | null
+      branding: { logo_url: string; company_name: string; support_email: string; business_statement: string }
+    }): Promise<{ subject: string; html: string }> =>
+      http.post('/system-config/mail/templates/preview', data),
+    sendMailTemplateTest: (data: {
+      to: string
+      kind: string
+      template: { subject: string; body: string } | null
+      branding: { logo_url: string; company_name: string; support_email: string; business_statement: string }
+    }): Promise<{
+      success: boolean
+      error?: string
+      providerMessageId?: string
+      acceptedRecipientCount?: number
+      rejectedRecipientCount?: number
+      pendingRecipientCount?: number
+    }> => http.post('/system-config/mail/templates/test', data),
     list: (): Promise<{ configs: Array<{ id: number; key: string; value: string; type: string; label: string | null; description: string | null }> }> =>
       http.get('/system-config'),
     getDefaultQuota: (): Promise<{ quota: { hostLimit: number; friendLimit: number; packageLimit: number } }> =>

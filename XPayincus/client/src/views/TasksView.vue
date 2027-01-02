@@ -174,79 +174,119 @@ onUnmounted(() => { sequence++; if (timer) clearInterval(timer) })
 
 <template>
   <div class="space-y-5">
-    <header class="page-header"><div><h1 class="page-title">{{ t('operations.title') }}</h1><p class="page-description">{{ t('operations.description') }}</p></div><button class="btn btn-secondary" :disabled="loading" @click="load()">{{ t('operations.refresh') }}</button></header>
+    <header class="page-header">
+      <div class="min-w-0">
+        <h1 class="page-title">{{ t('operations.title') }}</h1>
+        <p class="page-description">{{ t('operations.description') }}</p>
+      </div>
+      <button class="btn btn-secondary shrink-0" :disabled="loading" @click="load()">{{ t('operations.refresh') }}</button>
+    </header>
     <component :is="route.meta.operationsSummary" v-if="route.meta.operationsSummary" />
-    <form class="card grid gap-3 p-4 sm:grid-cols-3 xl:grid-cols-6" @submit.prevent="applyFilters">
-      <label class="text-sm text-themed-secondary">{{ t('operations.status') }}
-        <select v-model="status" class="input mt-1 w-full" @change="applyFilters">
-          <option value="">{{ t('operations.all') }}</option>
-          <option v-for="value in statuses" :key="value" :value="value">{{ taskLabel('taskStatuses', value) }}</option>
-        </select>
-      </label>
-      <label class="text-sm text-themed-secondary">{{ t('operations.kind') }}
-        <select v-model="kind" class="input mt-1 w-full" @change="applyFilters">
-          <option value="">{{ t('operations.all') }}</option>
-          <option v-for="value in kinds" :key="value" :value="value">{{ taskLabel('taskKinds', value) }}</option>
-        </select>
-      </label>
-      <label class="text-sm text-themed-secondary">{{ t('taskCenter.source') }}
-        <select v-model="source" class="input mt-1 w-full" @change="applyFilters">
-          <option value="">{{ t('operations.all') }}</option>
-          <option v-for="value in sources" :key="value" :value="value">{{ t(`taskCenter.sources.${value}`) }}</option>
-        </select>
-      </label>
-      <label class="text-sm text-themed-secondary sm:col-span-2">{{ t('taskCenter.find') }}
-        <input v-model="search" class="input mt-1 w-full" type="search" maxlength="100" @search="applyFilters" />
-      </label>
-      <div class="flex flex-wrap items-end gap-2">
-        <button type="submit" class="btn btn-primary">{{ t('taskCenter.search') }}</button>
-        <button type="button" class="btn btn-secondary" @click="clearFilters">{{ t('taskCenter.reset') }}</button>
+    <form class="card space-y-4 p-4 sm:p-5" @submit.prevent="applyFilters">
+      <div>
+        <h2 class="text-sm font-semibold text-themed">{{ t('common.filter') }}</h2>
+        <p class="mt-1 text-xs text-themed-muted">{{ t('taskCenter.find') }}</p>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-12">
+        <label class="grid min-w-0 gap-1 text-sm text-themed-secondary xl:col-span-2">{{ t('operations.status') }}
+          <select v-model="status" class="input w-full" @change="applyFilters">
+            <option value="">{{ t('operations.all') }}</option>
+            <option v-for="value in statuses" :key="value" :value="value">{{ taskLabel('taskStatuses', value) }}</option>
+          </select>
+        </label>
+        <label class="grid min-w-0 gap-1 text-sm text-themed-secondary xl:col-span-2">{{ t('operations.kind') }}
+          <select v-model="kind" class="input w-full" @change="applyFilters">
+            <option value="">{{ t('operations.all') }}</option>
+            <option v-for="value in kinds" :key="value" :value="value">{{ taskLabel('taskKinds', value) }}</option>
+          </select>
+        </label>
+        <label class="grid min-w-0 gap-1 text-sm text-themed-secondary xl:col-span-2">{{ t('taskCenter.source') }}
+          <select v-model="source" class="input w-full" @change="applyFilters">
+            <option value="">{{ t('operations.all') }}</option>
+            <option v-for="value in sources" :key="value" :value="value">{{ t(`taskCenter.sources.${value}`) }}</option>
+          </select>
+        </label>
+        <label class="grid min-w-0 gap-1 text-sm text-themed-secondary sm:col-span-2 xl:col-span-4">{{ t('taskCenter.find') }}
+          <input v-model="search" class="input w-full" type="search" maxlength="100" @search="applyFilters" />
+        </label>
+        <div class="flex min-w-0 flex-wrap items-end justify-end gap-2 sm:col-span-2 xl:col-span-2">
+          <button type="submit" class="btn btn-primary flex-1 sm:flex-none">{{ t('taskCenter.search') }}</button>
+          <button type="button" class="btn btn-secondary flex-1 sm:flex-none" @click="clearFilters">{{ t('taskCenter.reset') }}</button>
+        </div>
       </div>
     </form>
-    <p v-if="lastRefresh" class="text-xs text-themed-muted">{{ t('opsUX.checked', { time: formatDate(lastRefresh, locale) }) }}</p>
-    <p v-if="loading" class="text-themed-muted" role="status">{{ t('operations.loading') }}</p>
-    <p v-if="error" class="text-red-500" role="alert">{{ error }} <button class="btn btn-secondary ml-2" :disabled="loading" @click="load()">{{ t('operations.retry') }}</button></p>
-    <p v-if="retryNotice" class="text-green-600" role="status">{{ retryNotice }}</p>
-    <p v-if="showEmpty">{{ t('operations.empty') }}</p>
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-themed-muted">
+      <p v-if="lastRefresh">{{ t('opsUX.checked', { time: formatDate(lastRefresh, locale) }) }}</p>
+      <p v-if="total > 0">{{ t('listControls.total', { count: total }) }}</p>
+    </div>
+    <p v-if="loading" class="card p-4 text-themed-muted" role="status">{{ t('operations.loading') }}</p>
+    <p v-if="error" class="card border-rose-500/40 p-4 text-rose-600" role="alert">{{ error }} <button class="btn btn-secondary ml-2" :disabled="loading" @click="load()">{{ t('operations.retry') }}</button></p>
+    <p v-if="retryNotice" class="card border-green-500/40 p-4 text-green-600" role="status">{{ retryNotice }}</p>
+    <p v-if="showEmpty" class="card p-8 text-center text-themed-muted">{{ t('operations.empty') }}</p>
     <div class="space-y-3 lg:hidden">
-      <article v-for="item in items" :key="item.id" class="card p-4 space-y-2 break-words">
-        <h2 class="font-semibold">{{ item.name || item.id }}</h2>
-        <p class="text-xs text-themed-muted">{{ sourceLabel(item) }} · <code>{{ item.id }}</code></p><p>{{ taskLabel('taskKinds', item.kind) }} · <span :class="{ 'text-amber-600': item.status === 'REVIEW_REQUIRED', 'text-rose-600': item.status === 'FAILED' }">{{ taskLabel('taskStatuses', item.status) }}</span> · {{ progress(item.progress) }}</p>
-        <p>{{ t('operations.updated') }}: {{ formatDate(item.updatedAt, locale) }}</p><p v-if="item.error || item.errorDetail || item.errorCode" class="text-red-500">{{ taskError(item) }}</p><p v-if="taskErrorMeta(item)" class="text-xs text-themed-muted">{{ taskErrorMeta(item) }}</p>
-        <button class="btn btn-secondary" type="button" @click="openDetail(item)">{{ t('common.details') }}</button>
-        <RouterLink v-if="item.instanceId" :to="instanceDetailPath(item.instanceId)" class="btn btn-secondary">{{ t('operations.instance') }} #{{ item.instanceId }}</RouterLink>
-        <button v-if="item.canRetry" class="btn btn-secondary" :disabled="retrying !== null || !!error || loading" @click="retryProvisioning(item)">{{ retrying === item.instanceId ? t('operations.retrying') : t('operations.provisioningRetry') }}</button>
+      <article v-for="item in items" :key="item.id" class="card space-y-4 p-4 break-words">
+        <header class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="truncate font-semibold text-themed">{{ item.name || item.id }}</h2>
+            <p class="mt-1 break-all text-xs text-themed-muted">{{ sourceLabel(item) }} · <code>{{ item.id }}</code></p>
+          </div>
+          <span class="badge shrink-0" :class="item.status === 'FAILED' ? 'badge-error' : item.status === 'REVIEW_REQUIRED' ? 'badge-warning' : 'badge-muted'">{{ taskLabel('taskStatuses', item.status) }}</span>
+        </header>
+        <dl class="grid grid-cols-2 gap-3 border-y border-themed py-3 text-sm">
+          <div><dt class="text-xs text-themed-muted">{{ t('operations.kind') }}</dt><dd class="mt-1 text-themed">{{ taskLabel('taskKinds', item.kind) }}</dd></div>
+          <div><dt class="text-xs text-themed-muted">{{ t('operations.progress') }}</dt><dd class="mt-1 text-themed">{{ progress(item.progress) }}</dd></div>
+          <div class="col-span-2"><dt class="text-xs text-themed-muted">{{ t('operations.updated') }}</dt><dd class="mt-1 text-themed">{{ formatDate(item.updatedAt, locale) }}</dd></div>
+        </dl>
+        <div class="space-y-1 text-sm">
+          <p class="text-xs text-themed-muted">{{ t('operations.result') }}</p>
+          <p :class="{ 'text-rose-600': item.error || item.errorDetail || item.errorCode }">{{ taskError(item) }}</p>
+          <p v-if="taskErrorMeta(item)" class="text-xs text-themed-muted">{{ taskErrorMeta(item) }}</p>
+        </div>
+        <div class="flex flex-wrap gap-2 border-t border-themed pt-3">
+          <button class="btn btn-secondary" type="button" @click="openDetail(item)">{{ t('common.details') }}</button>
+          <RouterLink v-if="item.instanceId" :to="instanceDetailPath(item.instanceId)" class="btn btn-secondary">{{ t('operations.instance') }} #{{ item.instanceId }}</RouterLink>
+          <button v-if="item.canRetry" class="btn btn-secondary" :disabled="retrying !== null || !!error || loading" @click="retryProvisioning(item)">{{ retrying === item.instanceId ? t('operations.retrying') : t('operations.provisioningRetry') }}</button>
+        </div>
       </article>
     </div>
-    <div class="hidden overflow-hidden rounded-xl border border-themed lg:block">
+    <div class="hidden overflow-hidden rounded-xl border border-themed bg-themed-surface lg:block">
       <table class="w-full table-fixed text-sm">
+        <colgroup>
+          <col class="w-[28%]" />
+          <col class="w-[14%]" />
+          <col class="w-[15%]" />
+          <col class="w-[13%]" />
+          <col class="w-[18%]" />
+          <col class="w-[12%]" />
+        </colgroup>
         <thead>
-          <tr>
-            <th class="w-[26%] p-3 text-left">{{ t('operations.name') }}</th>
-            <th class="w-[18%] p-3 text-left">{{ t('operations.kind') }}</th>
-            <th class="w-[18%] p-3 text-left">{{ t('operations.status') }}</th>
-            <th class="w-[14%] p-3 text-left">{{ t('operations.progress') }}</th>
-            <th class="w-[24%] p-3 text-left">{{ t('operations.result') }}</th>
+          <tr class="border-b border-themed bg-themed-surface">
+            <th scope="col" class="p-4 text-left font-medium text-themed-muted">{{ t('operations.name') }}</th>
+            <th scope="col" class="p-4 text-left font-medium text-themed-muted">{{ t('operations.kind') }}</th>
+            <th scope="col" class="p-4 text-left font-medium text-themed-muted">{{ t('operations.status') }}</th>
+            <th scope="col" class="p-4 text-left font-medium text-themed-muted">{{ t('operations.progress') }}</th>
+            <th scope="col" class="p-4 text-left font-medium text-themed-muted">{{ t('operations.result') }}</th>
+            <th scope="col" class="p-4 text-right font-medium text-themed-muted">{{ t('common.actions') }}</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in items" :key="item.id" class="border-t border-themed">
-            <td class="p-3 break-words">
-              {{ item.name || item.id }}
-              <span class="block text-xs text-themed-muted">{{ sourceLabel(item) }} · <code>{{ item.id }}</code></span>
-              <button class="btn btn-secondary" type="button" @click="openDetail(item)">{{ t('common.details') }}</button>
-        <RouterLink v-if="item.instanceId" class="block underline" :to="instanceDetailPath(item.instanceId)">#{{ item.instanceId }}</RouterLink>
-              <time class="block text-xs text-themed-muted">{{ formatDate(item.updatedAt, locale) }}</time>
+          <tr v-for="item in items" :key="item.id" class="border-t border-themed align-top transition-colors hover:bg-themed-surface">
+            <td class="p-4">
+              <p class="truncate font-medium text-themed">{{ item.name || item.id }}</p>
+              <p class="mt-1 break-all text-xs text-themed-muted">{{ sourceLabel(item) }} · <code>{{ item.id }}</code></p>
+              <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-themed-muted">
+                <RouterLink v-if="item.instanceId" class="underline underline-offset-2" :to="instanceDetailPath(item.instanceId)">#{{ item.instanceId }}</RouterLink>
+                <time>{{ formatDate(item.updatedAt, locale) }}</time>
+              </div>
             </td>
-            <td class="p-3 break-words">{{ taskLabel('taskKinds', item.kind) }}</td>
-            <td class="p-3 break-words"><span :class="{ 'text-amber-600': item.status === 'REVIEW_REQUIRED', 'text-rose-600': item.status === 'FAILED' }">{{ taskLabel('taskStatuses', item.status) }}</span></td>
-            <td class="p-3 break-words">{{ progress(item.progress) }}</td>
-            <td class="p-3 break-words">
-              <button class="btn btn-secondary mb-2" type="button" @click="openDetail(item)">{{ t('common.details') }}</button>
-              <p>{{ taskError(item) }}</p>
+            <td class="p-4 text-themed">{{ taskLabel('taskKinds', item.kind) }}</td>
+            <td class="p-4"><span class="badge" :class="item.status === 'FAILED' ? 'badge-error' : item.status === 'REVIEW_REQUIRED' ? 'badge-warning' : 'badge-muted'">{{ taskLabel('taskStatuses', item.status) }}</span></td>
+            <td class="p-4 whitespace-nowrap text-themed">{{ progress(item.progress) }}</td>
+            <td class="p-4">
+              <p :class="{ 'text-rose-600': item.error || item.errorDetail || item.errorCode }">{{ taskError(item) }}</p>
               <span v-if="taskErrorMeta(item)" class="mt-1 block text-xs text-themed-muted">{{ taskErrorMeta(item) }}</span>
-              <button v-if="item.canRetry" class="btn btn-secondary mt-2" :disabled="retrying !== null || !!error || loading" @click="retryProvisioning(item)">{{ retrying === item.instanceId ? t('operations.retrying') : t('operations.provisioningRetry') }}</button>
             </td>
+            <td class="p-4"><div class="flex flex-wrap justify-end gap-2"><button class="btn btn-secondary btn-sm" type="button" @click="openDetail(item)">{{ t('common.details') }}</button><button v-if="item.canRetry" class="btn btn-secondary btn-sm" :disabled="retrying !== null || !!error || loading" @click="retryProvisioning(item)">{{ retrying === item.instanceId ? t('operations.retrying') : t('operations.provisioningRetry') }}</button></div></td>
           </tr>
         </tbody>
       </table>

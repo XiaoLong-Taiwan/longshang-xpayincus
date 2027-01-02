@@ -9,7 +9,6 @@ import { useToast } from '@/stores/toast'
 import type { Package } from '@/types/api'
 import { translateError } from '@/utils/errorHandler'
 import {
-  systemSettingsNavigationItems,
   systemSettingsSections,
   type SystemSettingsSectionKey
 } from '@/constants/adminSettings'
@@ -19,33 +18,7 @@ const toast = useToast()
 const route = useRoute()
 const auth = useAuthStore()
 const canSetPermissions = computed(() => auth.user?.username === 'admin')
-const lookup = ref('')
 const heading = ref<HTMLElement>()
-const sectionLinks = computed(() => {
-  const items = [
-    ...systemSettingsNavigationItems,
-    { key: 'payments', path: '/admin/payment-providers', labelKey: 'nav.paymentProviders' },
-    { key: 'oauth', path: '/admin/oauth', labelKey: 'nav.oauth' },
-    { key: 'broadcast', path: '/admin/broadcast', labelKey: 'nav.broadcast' }
-  ]
-  const query = lookup.value.trim().toLowerCase()
-  const aliases: Record<string, string> = {
-    access: '註冊 注册 帳號 邀請 代理 推薦 配額 轉移 推荐 代理 佣金 折扣 会员 VIP AFF registration transfer quota invite referral',
-    hosting: '託管 托管 代理 主機 免费 免費 赠送 hosting gift',
-    brand: '品牌 站名 頁尾 页脚 聯絡 联系 頭像 头像 logo site footer avatar',
-    security: '安全 驗證 验证 域名 白名單 白名单 captcha cloudflare turnstile whitelist',
-    mail: '郵件 通知 邮件 信箱 郵箱 邮箱 SMTP email',
-    tickets: '工單 工单 客服 自動關閉 自动关闭 圖片 图片 lsky tickets',
-    popup: '首頁 公告 通知 弹窗 彈窗 推廣 促销 popup',
-    operations: '更新 權限 权限 禮品卡 礼品卡 管理员 管理員 代理 OTA UID',
-    networkProbe: '網路 网络 測試 测试 節點 节点 代理 TCP ICMP HTTPS probe',
-    telegram: '通知 群組 群组 電報 电报 telegram bot', broadcast: '通知 广播 公告 broadcast',
-    payments: '付款 支付 通道 充值 儲值 充值 易支付 epay provider', oauth: '授權 授权 登入 登录 oauth'
-  }
-  return items.filter(item => !query || [t(item.labelKey), aliases[item.key], item.key,
-    'descriptionKey' in item && item.descriptionKey ? t(item.descriptionKey) : ''
-  ].join(' ').toLowerCase().includes(query))
-})
 
 const configStore = useConfigStore()
 
@@ -62,6 +35,7 @@ const savingQuota = ref(false)
 const savingTurnstile = ref(false)
 const savingAvatar = ref(false)
 const savingSmtp = ref(false)
+const savingMailTemplates = ref(false)
 const savingEmailDomain = ref(false)
 const savingTransfer = ref(false)
 const savingFooterLinks = ref(false)
@@ -73,6 +47,13 @@ const savingPlatformPermissions = ref(false)
 const testingSmtp = ref(false)
 const sendingTestEmail = ref(false)
 const testEmailTo = ref('')
+const mailTemplateTestRecipient = ref('')
+const mailTemplateCatalog = ref<MailTemplateCatalog | null>(null)
+const mailTemplateKind = ref<MailTemplateKind>('verification')
+const mailTemplatePreviewSubject = ref('')
+const mailTemplatePreviewHtml = ref('')
+const mailTemplatePreviewLoading = ref(false)
+const mailTemplateSending = ref(false)
 const popupPromoPackages = ref<Package[]>([])
 const popupPromoPackagesLoading = ref(false)
 const popupPromoPackagesLoaded = ref(false)
@@ -88,6 +69,26 @@ interface ConfigItem {
   label: string | null
   description: string | null
   updated_at?: string
+}
+
+type MailTemplateKind = 'verification' | 'password_reset' | 'email_binding' | 'operation_verification' | 'security_notice' | 'general_notice'
+interface MailTemplateDraft {
+  subject: string
+  body: string
+}
+interface MailBrandingConfig {
+  logo_url: string
+  company_name: string
+  support_email: string
+  business_statement: string
+}
+interface MailTemplateCatalog {
+  presets: Record<MailTemplateKind, { label: string; subject: string; body: string; variables: string[] }>
+  branding: MailBrandingConfig
+}
+
+function formatMailTemplateVariable(variable: string): string {
+  return `{{.${variable}}}`
 }
 
 interface VipBenefitLevelConfig {
@@ -180,6 +181,8 @@ const form = ref({
   smtp_password: '',
   smtp_from_email: '',
   smtp_from_name: 'Incudal',
+  mail_templates: '{}',
+  mail_branding: '{}',
   brand_name: 'Incudal',
   brand_subtitle: '基于 Incus 的低价 NAT VPS',
   brand_logo_url: '/incudal_logo.webp',
@@ -238,7 +241,7 @@ const floatConfigKeys = ['transfer_fee', 'free_site_register_gift_balance', 'aff
 const booleanConfigKeys = ['registration_enabled', 'require_invite_code', 'hosting_feature_enabled', 'hosting_market_entry_enabled', 'ticket_enabled', 'ticket_auto_close_enabled', 'free_site_mode', 'free_site_register_gift_enabled', 'turnstile_enabled', 'smtp_enabled', 'smtp_secure', 'email_domain_whitelist_enabled']
 
 // 字符串类型的配置键
-const stringConfigKeys = ['turnstile_site_key', 'turnstile_secret_key', 'avatar_api_base', 'smtp_host', 'smtp_username', 'smtp_password', 'smtp_from_email', 'smtp_from_name', 'email_allowed_domains', 'footer_contact_email', 'brand_name', 'brand_subtitle', 'brand_logo_url', 'hosting_notice']
+const stringConfigKeys = ['turnstile_site_key', 'turnstile_secret_key', 'avatar_api_base', 'smtp_host', 'smtp_username', 'smtp_password', 'smtp_from_email', 'smtp_from_name', 'mail_templates', 'mail_branding', 'email_allowed_domains', 'footer_contact_email', 'brand_name', 'brand_subtitle', 'brand_logo_url', 'hosting_notice']
 stringConfigKeys.push('popup_announcement', 'popup_promo_image_url', 'popup_promo_package_id', 'ticket_image_lsky_base_url', 'ticket_image_lsky_token', 'ticket_image_lsky_api_version', 'ticket_image_lsky_target_id')
 stringConfigKeys.push('system_update_allowed_admin_ids', 'xpayincus_gift_card_admin_ids')
 
@@ -323,6 +326,9 @@ onMounted(async () => {
     if (isPopupAnnouncementTab.value) {
       tasks.push(loadPopupPromoPackages())
     }
+    if (isMailSection.value) {
+      tasks.push(loadMailTemplateCatalog())
+    }
     await Promise.all(tasks)
   } catch (err: unknown) {
     console.error('[SystemConfigView] Failed to load configs:', err)
@@ -345,6 +351,12 @@ watch(isPopupAnnouncementTab, (active) => {
   }
 })
 
+watch(isMailSection, (active) => {
+  if (active) {
+    void loadMailTemplateCatalog()
+  }
+})
+
 async function loadConfigs() {
   loading.value = true
   readFailed.value = false
@@ -356,7 +368,7 @@ async function loadConfigs() {
       access: [...registrationKeys, ...affRateKeys, ...vipBenefitsKeys, ...invitePricingKeys, ...transferKeys, ...quotaKeys],
       brand: [...brandKeys, ...avatarKeys, ...footerLinkKeys], security: [...turnstileKeys, ...emailDomainKeys],
       hosting: [...hostingFeatureKeys, ...freeSiteKeys], tickets: [...ticketKeys, ...ticketImageKeys],
-      mail: smtpKeys, popup: [...popupAnnouncementKeys, ...popupPromoKeys],
+      mail: [...smtpKeys, ...mailTemplateKeys], popup: [...popupAnnouncementKeys, ...popupPromoKeys],
       operations: platformPermissionKeys, networkProbe: ['network_probe_targets']
     }
     const times = (response.configs as ConfigItem[]).filter(item => groups[currentSectionKey.value].includes(item.key))
@@ -418,6 +430,16 @@ async function loadPopupPromoPackages() {
     popupPromoPackages.value = []
   } finally {
     popupPromoPackagesLoading.value = false
+  }
+}
+
+async function loadMailTemplateCatalog(): Promise<void> {
+  if (mailTemplateCatalog.value) return
+  try {
+    mailTemplateCatalog.value = await api.systemConfig.getMailTemplateCatalog() as MailTemplateCatalog
+  } catch (error) {
+    console.error('[SystemConfigView] Failed to load mail template catalog:', error)
+    toast.error(t('admin.system.mailTemplates.loadFailed'))
   }
 }
 
@@ -651,6 +673,133 @@ async function saveSmtp() {
 }
 const hasSmtpChanges = computed(() => hasChanges(smtpKeys))
 
+const mailTemplateKeys = ['mail_templates', 'mail_branding']
+function parseMailTemplateDrafts(): Record<string, MailTemplateDraft> {
+  try {
+    const parsed = JSON.parse(form.value.mail_templates) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return Object.fromEntries(Object.entries(parsed).filter(([, value]) => {
+      return Boolean(value && typeof value === 'object' && typeof (value as MailTemplateDraft).subject === 'string' && typeof (value as MailTemplateDraft).body === 'string')
+    })) as Record<string, MailTemplateDraft>
+  } catch {
+    return {}
+  }
+}
+
+function getMailBrandingDraft(): MailBrandingConfig {
+  const defaults = mailTemplateCatalog.value?.branding || {
+    logo_url: '',
+    company_name: form.value.brand_name || 'Incudal',
+    support_email: form.value.footer_contact_email || '',
+    business_statement: ''
+  }
+  try {
+    const parsed = JSON.parse(form.value.mail_branding) as Partial<MailBrandingConfig>
+    return {
+      logo_url: typeof parsed.logo_url === 'string' ? parsed.logo_url : defaults.logo_url,
+      company_name: typeof parsed.company_name === 'string' ? parsed.company_name : defaults.company_name,
+      support_email: typeof parsed.support_email === 'string' ? parsed.support_email : defaults.support_email,
+      business_statement: typeof parsed.business_statement === 'string' ? parsed.business_statement : defaults.business_statement
+    }
+  } catch {
+    return { ...defaults }
+  }
+}
+
+const selectedMailTemplate = computed<MailTemplateDraft>(() => {
+  const drafts = parseMailTemplateDrafts()
+  const preset = mailTemplateCatalog.value?.presets[mailTemplateKind.value]
+  return drafts[mailTemplateKind.value] || {
+    subject: preset?.subject || '',
+    body: preset?.body || ''
+  }
+})
+
+function updateMailTemplateDraft(patch: Partial<MailTemplateDraft>): void {
+  const drafts = parseMailTemplateDrafts()
+  drafts[mailTemplateKind.value] = { ...selectedMailTemplate.value, ...patch }
+  form.value.mail_templates = JSON.stringify(drafts)
+}
+
+function updateMailBranding(patch: Partial<MailBrandingConfig>): void {
+  form.value.mail_branding = JSON.stringify({ ...getMailBrandingDraft(), ...patch })
+}
+
+function updateMailTemplateSubject(event: Event): void {
+  updateMailTemplateDraft({ subject: (event.target as HTMLInputElement).value })
+}
+
+function updateMailTemplateBody(event: Event): void {
+  updateMailTemplateDraft({ body: (event.target as HTMLTextAreaElement).value })
+}
+
+function updateMailBrandingField(field: keyof MailBrandingConfig, event: Event): void {
+  updateMailBranding({ [field]: (event.target as HTMLInputElement | HTMLTextAreaElement).value })
+}
+
+function applyMailTemplateDefaults(): void {
+  if (!mailTemplateCatalog.value) return
+  const drafts = Object.fromEntries(Object.entries(mailTemplateCatalog.value.presets).map(([kind, preset]) => [kind, { subject: preset.subject, body: preset.body }]))
+  form.value.mail_templates = JSON.stringify(drafts)
+}
+
+function resetSelectedMailTemplate(): void {
+  const drafts = parseMailTemplateDrafts()
+  delete drafts[mailTemplateKind.value]
+  form.value.mail_templates = JSON.stringify(drafts)
+}
+
+async function saveMailTemplates(): Promise<void> {
+  await saveConfigGroup(mailTemplateKeys, savingMailTemplates)
+}
+const hasMailTemplateChanges = computed(() => hasChanges(mailTemplateKeys))
+
+function sandboxMailPreview(html: string): string {
+  const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http: data:; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer">`
+  return /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, opening => `${opening}${policy}`) : `${policy}${html}`
+}
+
+async function previewMailTemplate(): Promise<void> {
+  if (!mailTemplateCatalog.value) return
+  mailTemplatePreviewLoading.value = true
+  try {
+    const result = await api.systemConfig.previewMailTemplate({
+      kind: mailTemplateKind.value,
+      template: selectedMailTemplate.value,
+      branding: getMailBrandingDraft()
+    })
+    mailTemplatePreviewSubject.value = result.subject
+    mailTemplatePreviewHtml.value = sandboxMailPreview(result.html)
+  } catch (err: any) {
+    toast.error(t('admin.system.mailTemplates.previewFailed') + ': ' + (err?.message || String(err)))
+  } finally {
+    mailTemplatePreviewLoading.value = false
+  }
+}
+
+async function sendMailTemplateTest(): Promise<void> {
+  const recipient = mailTemplateTestRecipient.value.trim()
+  if (!recipient || !recipient.includes('@')) {
+    toast.error(t('admin.system.mailTemplates.invalidRecipient'))
+    return
+  }
+  mailTemplateSending.value = true
+  try {
+    const result = await api.systemConfig.sendMailTemplateTest({
+      to: recipient,
+      kind: mailTemplateKind.value,
+      template: selectedMailTemplate.value,
+      branding: getMailBrandingDraft()
+    })
+    if (!result.success) throw new Error(result.error || t('admin.system.mailTemplates.sendFailed'))
+    toast.success(t('admin.system.mailTemplates.sent', { email: recipient }))
+  } catch (err: any) {
+    toast.error(t('admin.system.mailTemplates.sendFailed') + ': ' + (err?.message || String(err)))
+  } finally {
+    mailTemplateSending.value = false
+  }
+}
+
 // 邮箱域名白名单保存
 const emailDomainKeys = ['email_domain_whitelist_enabled', 'email_allowed_domains']
 async function saveEmailDomain() {
@@ -706,21 +855,6 @@ async function sendTestEmail() {
       </div>
     </div>
 
-    <div class="space-y-3">
-      <label class="block max-w-xl text-sm font-medium">
-        {{ t('workspaceUX.find') }}
-        <input v-model="lookup" type="search" class="input mt-1" :placeholder="t('workspaceUX.hints')" @keydown.esc="lookup = ''" />
-      </label>
-      <nav class="flex flex-wrap gap-2" :aria-label="t('admin.system.title')">
-        <RouterLink v-for="item in sectionLinks" :key="item.path" :to="item.path"
-          class="btn text-sm" :class="route.path === item.path ? 'btn-primary' : 'btn-secondary'">
-          {{ t(item.labelKey) }}
-          <span v-if="item.key === 'operations' && !canSetPermissions"> · {{ t('workspaceUX.readOnly') }}</span>
-          <span v-if="item.path === route.path && dirtyCount"> · {{ dirtyCount }}</span>
-        </RouterLink>
-        <span v-if="!sectionLinks.length" role="status">{{ t('workspaceUX.noMatches') }}</span>
-      </nav>
-    </div>
     <div v-if="initialized" class="flex flex-wrap items-center gap-3 text-sm text-themed-muted" role="status">
       <strong>{{ t(currentSection.labelKey) }}</strong>
       <span>{{ t('workspaceUX.unsaved', { count: dirtyCount }) }}</span>
@@ -2070,6 +2204,106 @@ async function sendTestEmail() {
             <p class="text-sm text-themed-muted">
               {{ t('admin.system.smtp.helpText') }}
             </p>
+          </div>
+
+          <div v-if="mailTemplateCatalog" class="mt-6 space-y-5 rounded-xl border border-themed p-5">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 class="text-themed font-semibold">{{ t('admin.system.mailTemplates.title') }}</h3>
+                <p class="mt-1 text-sm text-themed-muted">{{ t('admin.system.mailTemplates.description') }}</p>
+              </div>
+              <button
+                type="button"
+                class="btn-primary shrink-0 text-sm px-4 py-1.5"
+                :disabled="!hasMailTemplateChanges || savingMailTemplates"
+                @click="saveMailTemplates"
+              >
+                {{ savingMailTemplates ? t('admin.system.saving') : t('admin.system.save') }}
+              </button>
+            </div>
+
+            <div class="grid gap-4 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+              <div class="space-y-4">
+                <div class="rounded-lg bg-themed-secondary/40 p-4">
+                  <h4 class="text-sm font-medium text-themed">{{ t('admin.system.mailTemplates.brandTitle') }}</h4>
+                  <p class="mt-1 text-xs text-themed-muted">{{ t('admin.system.mailTemplates.brandDescription') }}</p>
+                  <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                    <label class="space-y-1.5">
+                      <span class="block text-sm text-themed-secondary">{{ t('admin.system.mailTemplates.logoUrl') }}</span>
+                      <input class="input" type="url" :value="getMailBrandingDraft().logo_url" :placeholder="t('admin.system.mailTemplates.logoPlaceholder')" @input="updateMailBrandingField('logo_url', $event)" />
+                    </label>
+                    <label class="space-y-1.5">
+                      <span class="block text-sm text-themed-secondary">{{ t('admin.system.mailTemplates.companyName') }}</span>
+                      <input class="input" type="text" :value="getMailBrandingDraft().company_name" @input="updateMailBrandingField('company_name', $event)" />
+                    </label>
+                    <label class="space-y-1.5">
+                      <span class="block text-sm text-themed-secondary">{{ t('admin.system.mailTemplates.supportEmail') }}</span>
+                      <input class="input" type="email" :value="getMailBrandingDraft().support_email" @input="updateMailBrandingField('support_email', $event)" />
+                    </label>
+                  </div>
+                  <label class="mt-3 block space-y-1.5">
+                    <span class="block text-sm text-themed-secondary">{{ t('admin.system.mailTemplates.businessStatement') }}</span>
+                    <textarea class="input min-h-[96px]" :value="getMailBrandingDraft().business_statement" @input="updateMailBrandingField('business_statement', $event)" />
+                  </label>
+                </div>
+
+                <div class="space-y-3">
+                  <label for="system-config-mail-template-kind" class="block text-sm text-themed-secondary">{{ t('admin.system.mailTemplates.templateType') }}</label>
+                  <select id="system-config-mail-template-kind" v-model="mailTemplateKind" class="input">
+                    <option v-for="(preset, kind) in mailTemplateCatalog.presets" :key="kind" :value="kind">{{ preset.label }}</option>
+                  </select>
+                  <p class="text-xs text-themed-muted">
+                    {{ t('admin.system.mailTemplates.variables') }}
+                    <code v-for="variable in mailTemplateCatalog.presets[mailTemplateKind].variables" :key="variable" class="ml-2 rounded bg-themed-secondary px-1.5 py-0.5 font-mono">{{ formatMailTemplateVariable(variable) }}</code>
+                  </p>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="btn-secondary btn-sm" @click="applyMailTemplateDefaults">{{ t('admin.system.mailTemplates.applyDefaults') }}</button>
+                  <button type="button" class="btn-ghost btn-sm" :disabled="!parseMailTemplateDrafts()[mailTemplateKind]" @click="resetSelectedMailTemplate">{{ t('admin.system.mailTemplates.reset') }}</button>
+                </div>
+              </div>
+
+              <div class="space-y-3">
+                <label class="block space-y-1.5">
+                  <span class="block text-sm text-themed-secondary">{{ t('admin.system.mailTemplates.subject') }}</span>
+                  <input class="input" type="text" maxlength="500" :value="selectedMailTemplate.subject" @input="updateMailTemplateSubject" />
+                </label>
+                <label class="block space-y-1.5">
+                  <span class="block text-sm text-themed-secondary">{{ t('admin.system.mailTemplates.body') }}</span>
+                  <textarea class="input min-h-[260px] font-mono text-xs" maxlength="20000" :value="selectedMailTemplate.body" @input="updateMailTemplateBody" />
+                </label>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="btn-secondary" :disabled="mailTemplatePreviewLoading" @click="previewMailTemplate">
+                    {{ mailTemplatePreviewLoading ? t('admin.system.mailTemplates.previewing') : t('admin.system.mailTemplates.preview') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="mailTemplatePreviewHtml" class="space-y-3 rounded-lg border border-themed p-4">
+              <div class="text-sm font-medium text-themed">{{ mailTemplatePreviewSubject }}</div>
+              <iframe
+                :title="t('admin.system.mailTemplates.preview')"
+                sandbox=""
+                referrerpolicy="no-referrer"
+                :srcdoc="mailTemplatePreviewHtml"
+                class="h-[420px] max-h-[65vh] w-full rounded-lg border border-themed bg-white"
+              />
+            </div>
+
+            <div class="space-y-3 rounded-lg bg-themed-secondary/30 p-4">
+              <div>
+                <h4 class="text-sm font-medium text-themed">{{ t('admin.system.mailTemplates.testTitle') }}</h4>
+                <p class="mt-1 text-xs text-themed-muted">{{ t('admin.system.mailTemplates.testDescription') }}</p>
+              </div>
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <input v-model="mailTemplateTestRecipient" class="input flex-1" type="email" :placeholder="t('admin.system.mailTemplates.recipientPlaceholder')" :disabled="mailTemplateSending" />
+                <button type="button" class="btn-secondary whitespace-nowrap" :disabled="mailTemplateSending || !mailTemplateTestRecipient || !form.smtp_host || !form.smtp_username" @click="sendMailTemplateTest">
+                  {{ mailTemplateSending ? t('admin.system.mailTemplates.sending') : t('admin.system.mailTemplates.send') }}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 

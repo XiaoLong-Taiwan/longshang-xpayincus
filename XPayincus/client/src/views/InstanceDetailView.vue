@@ -2647,7 +2647,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
             <Power v-if="!isAdminEntry" class="instance-power-icon hidden" aria-hidden="true" />
             <select
               v-model="powerAction"
-              class="btn-secondary"
+              class="btn-secondary instance-power-select"
               :aria-label="$t('instance.detail.actions.powerMenu')"
               :disabled="isOperationDisabled || (!isRunning && !isStopped)"
               @change="handlePowerAction"
@@ -3067,7 +3067,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
                   class="border-t border-themed pt-4"
                 >
                   <div class="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-                    <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:w-auto lg:min-w-0 lg:flex-1">
 	                      <button
 	                        class="btn-secondary touch-target w-full sm:w-auto"
 	                        :disabled="isOperationDisabled"
@@ -3108,7 +3108,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
 
 	                    <button
 	                      :disabled="destroyButtonDisabled || isOperationDisabled"
-	                      class="btn-danger touch-target w-full lg:w-auto"
+	                      class="btn-danger touch-target w-full shrink-0 whitespace-nowrap lg:w-auto"
 	                      :class="(destroyButtonDisabled || isOperationDisabled) ? 'opacity-50 cursor-not-allowed' : ''"
 	                      @click="showDestroyModal = true"
 	                    >
@@ -3885,6 +3885,44 @@ function formatShortDate(dateStr: string | null | undefined): string {
   padding-inline-end: 1.5rem;
 }
 
+.instance-power-control > select.instance-power-select {
+  min-width: 9.5rem;
+  padding-inline: 0.75rem 2.25rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--foreground);
+  background-color: var(--control-bg);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.instance-power-control > select.instance-power-select:not(:disabled):hover {
+  border-color: var(--border-hover);
+  background-color: var(--muted);
+}
+
+.instance-power-control > select.instance-power-select:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 28%, transparent);
+}
+
+.instance-power-select option {
+  padding: 0.45rem 0.75rem;
+  color: var(--foreground);
+  background-color: var(--popover);
+}
+
+.instance-power-select optgroup {
+  padding-block: 0.35rem 0.2rem;
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+
+.instance-power-select option:checked {
+  color: var(--primary-foreground);
+  background-color: var(--primary);
+}
+
 @media (max-width: 639px) {
   .instance-detail-actions > button,
   .instance-power-control > select,
@@ -3956,6 +3994,11 @@ function formatShortDate(dateStr: string | null | undefined): string {
     background-image: none;
     padding-inline: 2rem;
     text-align: center;
+  }
+
+  .instance-user-actions .instance-power-control > select.instance-power-select {
+    min-width: 0;
+    padding-inline: 2rem;
   }
 
   .instance-user-actions .instance-power-control > svg {

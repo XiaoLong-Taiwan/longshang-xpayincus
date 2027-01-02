@@ -245,7 +245,7 @@ onMounted(() => {
 .public-drawer .nav-link { min-height: 3rem; padding-inline: 1rem; }
 .drawer-actions { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 @media (min-width: 1024px) {
-  .site-bar { border-width: 1px; border-radius: var(--radius); }
+  .site-bar { border: 0 !important; }
 }
 @media (max-width: 1023px) {
   .nav-link, .account-button { font-size: .875rem; }

@@ -53,6 +53,267 @@ const CONFIG_CACHE_TTL = 60000 // 缓存时间：1 分钟
 const DEFAULT_BRAND_NAME = 'Incudal'
 const DEFAULT_BRAND_LOGO_URL = '/incudal_logo.webp'
 
+export type MailTemplateKind =
+    | 'verification'
+    | 'password_reset'
+    | 'email_binding'
+    | 'operation_verification'
+    | 'security_notice'
+    | 'general_notice'
+
+export interface MailTemplateDraft {
+    subject: string
+    body: string
+}
+
+export interface MailBrandingConfig {
+    logo_url: string
+    company_name: string
+    support_email: string
+    business_statement: string
+}
+
+interface MailTemplatePreset extends MailTemplateDraft {
+    variables: string[]
+    label: string
+}
+
+const DEFAULT_MAIL_BRANDING: MailBrandingConfig = {
+    logo_url: '',
+    company_name: '',
+    support_email: '',
+    business_statement: '本郵件由系統自動發送，請勿直接回覆。若非本人操作，請忽略本郵件並檢查帳戶安全。'
+}
+
+const MAIL_TEMPLATE_PRESETS: Record<MailTemplateKind, MailTemplatePreset> = {
+    verification: {
+        label: '電子郵件驗證',
+        subject: '{{.SystemName}} 電子郵件驗證',
+        body: '<p>{{.Intro}}</p><div class="mail-highlight" style="margin:24px 0;padding:20px 16px;background:#f5f5f5;border:1px solid #dedede;border-radius:8px;text-align:center;"><strong style="font-family:Courier New,monospace;font-size:32px;line-height:1.4;letter-spacing:6px;">{{.Code}}</strong></div><p class="mail-muted" style="font-size:13px;line-height:1.8;">此驗證碼將於 {{.Minutes}} 分鐘後失效。請勿將驗證碼提供給任何人。若非本人操作，請忽略本郵件。</p>',
+        variables: ['SystemName', 'Intro', 'Code', 'Minutes']
+    },
+    password_reset: {
+        label: '密碼重設',
+        subject: '{{.SystemName}} 密碼重設驗證',
+        body: '<p>我們已收到重設 {{.SystemName}} 帳戶密碼的申請。</p><div class="mail-highlight" style="margin:24px 0;padding:20px 16px;background:#f5f5f5;border:1px solid #dedede;border-radius:8px;text-align:center;"><strong style="font-family:Courier New,monospace;font-size:32px;line-height:1.4;letter-spacing:6px;">{{.Code}}</strong></div><p class="mail-muted" style="font-size:13px;line-height:1.8;">此驗證碼將於 {{.Minutes}} 分鐘後失效。若您未申請重設密碼，請忽略本郵件。</p>',
+        variables: ['SystemName', 'Code', 'Minutes']
+    },
+    email_binding: {
+        label: '信箱綁定',
+        subject: '{{.SystemName}} 信箱綁定驗證',
+        body: '<p>{{.Intro}}</p><div class="mail-highlight" style="margin:24px 0;padding:20px 16px;background:#f5f5f5;border:1px solid #dedede;border-radius:8px;text-align:center;"><strong style="font-family:Courier New,monospace;font-size:32px;line-height:1.4;letter-spacing:6px;">{{.Code}}</strong></div><p class="mail-muted" style="font-size:13px;line-height:1.8;">此驗證碼將於 {{.Minutes}} 分鐘後失效。若非本人操作，請忽略本郵件。</p>',
+        variables: ['SystemName', 'Intro', 'Code', 'Minutes']
+    },
+    operation_verification: {
+        label: '敏感操作驗證',
+        subject: '{{.SystemName}} 敏感操作驗證',
+        body: '<p>{{.Intro}}</p><div class="mail-highlight" style="margin:24px 0;padding:20px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;text-align:center;"><strong style="font-family:Courier New,monospace;font-size:32px;line-height:1.4;letter-spacing:6px;">{{.Code}}</strong></div><p class="mail-muted" style="font-size:13px;line-height:1.8;">此驗證碼將於 {{.Minutes}} 分鐘後失效。請勿將驗證碼提供給任何人。</p>',
+        variables: ['SystemName', 'Intro', 'Code', 'Minutes']
+    },
+    security_notice: {
+        label: '帳戶安全通知',
+        subject: '{{.SystemName}} 帳戶安全通知',
+        body: '<p>系統偵測到您的帳戶有新的安全活動。</p><div class="mail-highlight" style="margin:24px 0;padding:18px 20px;background:#f5f5f5;border:1px solid #dedede;border-left:3px solid #1d4ed8;border-radius:8px;font-weight:600;">{{.Event}}</div><p class="mail-muted" style="font-size:13px;">若非本人操作，請立即登入帳戶、變更密碼並檢查安全設定。</p>',
+        variables: ['SystemName', 'Event']
+    },
+    general_notice: {
+        label: '一般通知',
+        subject: '{{.SystemName}} 服務通知',
+        body: '<div class="mail-highlight" style="padding:20px;background:#f5f5f5;border:1px solid #dedede;border-radius:8px;white-space:pre-wrap;">{{.Event}}</div>',
+        variables: ['SystemName', 'Event']
+    }
+}
+
+const MAIL_TEMPLATE_KINDS = Object.keys(MAIL_TEMPLATE_PRESETS) as MailTemplateKind[]
+const mailTemplateVariablePattern = /{{\.([A-Za-z][A-Za-z0-9]*)}}/g
+const emailAddressPattern = /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/
+
+export function getMailTemplateCatalog(): { presets: Record<MailTemplateKind, MailTemplatePreset>; branding: MailBrandingConfig } {
+    return { presets: MAIL_TEMPLATE_PRESETS, branding: DEFAULT_MAIL_BRANDING }
+}
+
+function parseJsonObject(value: string | null): Record<string, unknown> | null {
+    if (!value?.trim()) return {}
+    try {
+        const parsed: unknown = JSON.parse(value)
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? parsed as Record<string, unknown>
+            : null
+    } catch {
+        return null
+    }
+}
+
+function normalizeMailTemplateDraft(value: unknown): MailTemplateDraft | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+    const draft = value as Record<string, unknown>
+    if (typeof draft.subject !== 'string' || typeof draft.body !== 'string') return null
+    return { subject: draft.subject, body: draft.body }
+}
+
+function isSafeTemplateSource(kind: string, draft: MailTemplateDraft): boolean {
+    const preset = MAIL_TEMPLATE_PRESETS[kind as MailTemplateKind]
+    if (!preset || !draft.subject.trim() || !draft.body.trim()) return false
+    if (draft.subject.length > 500 || draft.body.length > 20000 || /[\r\n]/.test(draft.subject)) return false
+    if (/<script\b/i.test(draft.body) || /javascript\s*:/i.test(draft.body)) return false
+    for (const source of [draft.subject, draft.body]) {
+        for (const match of source.matchAll(mailTemplateVariablePattern)) {
+            if (!preset.variables.includes(match[1])) return false
+        }
+        const withoutVariables = source.replace(mailTemplateVariablePattern, '')
+        if (withoutVariables.includes('{{') || withoutVariables.includes('}}')) return false
+    }
+    return true
+}
+
+export function validateMailTemplatesConfig(raw: string): boolean {
+    const parsed = parseJsonObject(raw)
+    if (!parsed) return false
+    return Object.entries(parsed).every(([kind, value]) => {
+        const draft = normalizeMailTemplateDraft(value)
+        return draft !== null && isSafeTemplateSource(kind, draft)
+    })
+}
+
+export function validateMailBrandingConfig(raw: string): boolean {
+    const parsed = parseJsonObject(raw)
+    if (!parsed) return false
+    const values = { ...DEFAULT_MAIL_BRANDING, ...parsed } as Record<string, unknown>
+    if (typeof values.logo_url !== 'string' || typeof values.company_name !== 'string' || typeof values.support_email !== 'string' || typeof values.business_statement !== 'string') return false
+    if (values.company_name.length > 200 || values.business_statement.length > 4000 || values.logo_url.length > 2048 || values.support_email.length > 254) return false
+    if (values.logo_url && !/^https:\/\/[^\s]+$/i.test(values.logo_url)) return false
+    if (values.support_email && !emailAddressPattern.test(values.support_email)) return false
+    return !/[\r\n]/.test(`${values.company_name}${values.support_email}${values.logo_url}`)
+}
+
+function escapeTemplateValue(value: unknown): string {
+    return escapeHtml(String(value ?? ''))
+}
+
+function renderTemplateSource(source: string, values: Record<string, unknown>, escapeValues: boolean): string {
+    return source.replace(mailTemplateVariablePattern, (_match, key: string) => escapeValues ? escapeTemplateValue(values[key]) : String(values[key] ?? ''))
+}
+
+function stripHtml(value: string): string {
+    return value
+        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/p>|<\/div>|<\/tr>|<\/li>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#039;/gi, "'")
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+}
+
+function normalizeMailBranding(raw: string | null, fallback: { brandName: string; brandLogoUrl: string; supportEmail?: string | null }): MailBrandingConfig {
+    const parsed = parseJsonObject(raw) || {}
+    const branding = { ...DEFAULT_MAIL_BRANDING, ...parsed } as Record<string, unknown>
+    return {
+        logo_url: typeof branding.logo_url === 'string' && branding.logo_url ? branding.logo_url : (/^https?:\/\//i.test(fallback.brandLogoUrl) ? fallback.brandLogoUrl : ''),
+        company_name: typeof branding.company_name === 'string' && branding.company_name.trim() ? branding.company_name.trim() : fallback.brandName,
+        support_email: typeof branding.support_email === 'string' && branding.support_email.trim() ? branding.support_email.trim() : fallback.supportEmail?.trim() || '',
+        business_statement: typeof branding.business_statement === 'string' && branding.business_statement.trim() ? branding.business_statement.trim() : DEFAULT_MAIL_BRANDING.business_statement
+    }
+}
+
+function renderBrandedTemplateHtml(subject: string, body: string, branding: MailBrandingConfig): string {
+    const logo = branding.logo_url && /^https?:\/\//i.test(branding.logo_url)
+        ? `<img src="${escapeHtml(branding.logo_url)}" alt="${escapeHtml(branding.company_name)}" width="48" height="48" style="display:block;width:48px;height:48px;object-fit:contain;border-radius:8px;margin:0 0 12px;">`
+        : ''
+    const support = branding.support_email
+        ? `<p style="margin:0 0 8px;">客服信箱 <a href="mailto:${escapeHtml(branding.support_email)}">${escapeHtml(branding.support_email)}</a></p>`
+        : ''
+    return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><style>body{margin:0}p{margin:0 0 18px}a{color:#1d4ed8;overflow-wrap:anywhere}.mail-content{overflow-wrap:anywhere;word-break:break-word}.mail-content p:last-child{margin-bottom:0}@media only screen and (max-width:480px){.mail-outer{padding:16px 12px!important}.mail-padding{padding:24px 20px!important}.mail-title{font-size:22px!important}}@media(prefers-color-scheme:dark){.mail-background{background:#111!important}.mail-card{background:#191919!important;border-color:#353535!important}.mail-text{color:#ededed!important}.mail-muted{color:#b0b0b0!important}.mail-rule{border-color:#353535!important}.mail-highlight{background:#252525!important;border-color:#353535!important;color:#ededed!important}a{color:#93b4f5}}</style></head><body class="mail-background" style="margin:0;background:#f5f5f5;color:#202020;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang TC','Microsoft JhengHei',Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="mail-outer" align="center" style="padding:40px 16px"><table role="presentation" class="mail-card" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#fff;border:1px solid #dedede;border-radius:8px;border-spacing:0"><tr><td class="mail-padding mail-rule" style="padding:24px 32px;border-bottom:1px solid #ededed">${logo}<p class="mail-text" style="margin:0;font-size:16px;line-height:24px;font-weight:700;color:#202020">${escapeHtml(branding.company_name)}</p></td></tr><tr><td class="mail-padding mail-text" style="padding:32px;color:#202020"><h1 class="mail-title" style="margin:0 0 24px;font-size:24px;line-height:1.35;font-weight:650;letter-spacing:-.5px">${escapeHtml(subject)}</h1><div class="mail-content" style="font-size:15px;line-height:1.8">${body}</div></td></tr><tr><td class="mail-padding mail-rule mail-muted" style="padding:20px 32px;border-top:1px solid #ededed;color:#626262;font-size:12px;line-height:20px"><p style="margin:0 0 8px;font-weight:600">${escapeHtml(branding.company_name)}</p><p style="margin:0 0 8px;white-space:pre-line">${escapeHtml(branding.business_statement)}</p>${support}<p style="margin:0">${escapeHtml(branding.company_name)}</p></td></tr></table></td></tr></table></body></html>`
+}
+
+interface RenderedMailTemplate {
+    subject: string
+    html: string
+    text: string
+}
+
+async function getConfiguredMailBranding(fallback: { brandName: string; brandLogoUrl: string; supportEmail?: string | null }): Promise<MailBrandingConfig> {
+    const [raw, supportEmail] = await Promise.all([
+        getSystemConfig('mail_branding'),
+        getSystemConfig('footer_contact_email')
+    ])
+    return normalizeMailBranding(raw, { ...fallback, supportEmail })
+}
+
+function renderMailTemplateDraft(kind: MailTemplateKind, draft: MailTemplateDraft, values: Record<string, unknown>, branding: MailBrandingConfig): RenderedMailTemplate {
+    if (!isSafeTemplateSource(kind, draft)) throw new Error('Invalid email template')
+    const subject = renderTemplateSource(draft.subject, values, false).trim()
+    if (!subject || subject.length > 500 || /[\r\n]/.test(subject)) throw new Error('Invalid email template subject')
+    const body = renderTemplateSource(draft.body, values, true)
+    return {
+        subject,
+        html: renderBrandedTemplateHtml(subject, body, branding),
+        text: `${subject}\n\n${stripHtml(renderTemplateSource(draft.body, values, false))}\n\n${branding.business_statement}`
+    }
+}
+
+async function renderConfiguredMailTemplate(kind: MailTemplateKind, values: Record<string, unknown>, fallback: RenderedMailTemplate, brand: { brandName: string; brandLogoUrl: string; supportEmail?: string | null }): Promise<RenderedMailTemplate> {
+    const raw = await getSystemConfig('mail_templates')
+    const parsed = parseJsonObject(raw)
+    const draft = normalizeMailTemplateDraft(parsed?.[kind])
+    if (!draft || !isSafeTemplateSource(kind, draft)) return fallback
+    try {
+        const branding = await getConfiguredMailBranding(brand)
+        return renderMailTemplateDraft(kind, draft, values, branding)
+    } catch {
+        return fallback
+    }
+}
+
+function sampleMailTemplateValues(kind: MailTemplateKind): Record<string, string> {
+    return {
+        SystemName: 'Incudal',
+        Intro: kind === 'operation_verification' ? '您正在執行一項敏感操作，請使用以下驗證碼確認。' : '請使用以下驗證碼完成本次操作。',
+        Code: '123456',
+        Minutes: '10',
+        Event: '從新裝置與新 IP 位址登入'
+    }
+}
+
+export function previewMailTemplate(kind: MailTemplateKind, draft: MailTemplateDraft | null, branding: MailBrandingConfig): { subject: string; html: string } {
+    if (!MAIL_TEMPLATE_KINDS.includes(kind) || !validateMailBrandingConfig(JSON.stringify(branding))) throw new Error('Invalid email template branding')
+    const source = draft || MAIL_TEMPLATE_PRESETS[kind]
+    const rendered = renderMailTemplateDraft(kind, source, sampleMailTemplateValues(kind), branding)
+    return { subject: rendered.subject, html: rendered.html }
+}
+
+export async function sendMailTemplateTest(to: string, kind: MailTemplateKind, draft: MailTemplateDraft | null, branding: MailBrandingConfig): Promise<SmtpTestDeliveryResult> {
+    if (!emailAddressPattern.test(to) || /[\r\n]/.test(to) || !MAIL_TEMPLATE_KINDS.includes(kind) || !validateMailBrandingConfig(JSON.stringify(branding))) return buildFailedSmtpTestDeliveryResult('Invalid email template or recipient')
+    const { config } = await getMailContext()
+    if (!config.host || !config.username || !config.password || !config.fromEmail) return buildFailedSmtpTestDeliveryResult('SMTP configuration incomplete. Please fill in host, username, password, and sender email.')
+    const template = draft || MAIL_TEMPLATE_PRESETS[kind]
+    let rendered: RenderedMailTemplate
+    try {
+        rendered = renderMailTemplateDraft(kind, template, sampleMailTemplateValues(kind), branding)
+    } catch (error) {
+        return buildFailedSmtpTestDeliveryResult(error instanceof Error ? error.message : 'Invalid email template')
+    }
+    const testTransporter = nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, auth: { user: config.username, pass: config.password }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 30000 })
+    try {
+        const info = await testTransporter.sendMail({
+            from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
+            to,
+            subject: rendered.subject,
+            text: rendered.text,
+            html: rendered.html
+        })
+        return { success: true, ...buildSmtpTestDeliveryInfo(info) }
+    } catch (error) {
+        return buildFailedSmtpTestDeliveryResult(error instanceof Error ? error.message : 'Failed to send test email')
+    }
+}
+
 async function getMailBrandName(): Promise<string> {
     const configuredName = await getSystemConfig('brand_name')
     const brandName = configuredName?.trim()
@@ -622,12 +883,21 @@ export async function sendNotificationEmail(
         if (!transporter) return { success: false, error: 'SMTP not configured' }
         const { config, brandName, brandLogoUrl } = await getMailContext()
         const options = { title, paragraphs: message.split('\n'), brandName, brandLogoUrl }
-        const info = await transporter.sendMail({
-            from: { name: config.fromName || brandName, address: config.fromEmail },
-            to: { address: email, name: '' },
+        const fallback = {
             subject: formatBrandSubject(brandName, title),
             html: generateEmailHtml(options),
             text: generateEmailText(options)
+        }
+        const rendered = await renderConfiguredMailTemplate('general_notice', {
+            SystemName: brandName,
+            Event: message
+        }, fallback, { brandName, brandLogoUrl })
+        const info = await transporter.sendMail({
+            from: { name: config.fromName || brandName, address: config.fromEmail },
+            to: { address: email, name: '' },
+            subject: rendered.subject,
+            html: rendered.html,
+            text: rendered.text
         })
         if (!info.accepted?.length || info.rejected?.length || info.pending?.length) {
             return { success: false, error: 'SMTP did not accept notification recipient' }
@@ -680,12 +950,29 @@ export async function sendVerificationEmail(
             brandLogoUrl
         }
 
-        const info = await transporter.sendMail({
-            from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
-            to: email,
+        const templateKind: MailTemplateKind = purpose === 'reset_password'
+            ? 'password_reset'
+            : purpose === 'change_email'
+                ? 'email_binding'
+                : 'verification'
+        const fallback = {
             subject: formatBrandSubject(brandName, `${copy.code} ${code}`),
             text: generateEmailText(content),
             html: generateEmailHtml(content)
+        }
+        const rendered = await renderConfiguredMailTemplate(templateKind, {
+            SystemName: brandName,
+            Intro: copy[purpose](brandName),
+            Code: code,
+            Minutes: expiresInMinutes
+        }, fallback, { brandName, brandLogoUrl })
+
+        const info = await transporter.sendMail({
+            from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
+            to: email,
+            subject: rendered.subject,
+            text: rendered.text,
+            html: rendered.html
         })
 
         // SMTP transports can resolve sendMail while still reporting a rejected
@@ -873,12 +1160,22 @@ export async function sendLoginAlertEmail(
             brandLogoUrl
         }
 
-        await transporter.sendMail({
-            from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
-            to: email,
+        const fallback = {
             subject: formatBrandSubject(brandName, `${copy.security} · ${alertTitle}`),
             text: generateEmailText(content),
             html: generateEmailHtml(content)
+        }
+        const rendered = await renderConfiguredMailTemplate('security_notice', {
+            SystemName: brandName,
+            Event: `${alertTitle} · ${copy.loginTime} ${formatDateTime(data.loginTime, locale)} · ${copy.ip} ${data.ip} · ${copy.agent} ${data.userAgent}`
+        }, fallback, { brandName, brandLogoUrl })
+
+        await transporter.sendMail({
+            from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
+            to: email,
+            subject: rendered.subject,
+            text: rendered.text,
+            html: rendered.html
         })
 
         return { success: true }
@@ -927,12 +1224,24 @@ export async function sendOperationVerificationEmail(
             brandLogoUrl
         }
 
-        await transporter.sendMail({
-            from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
-            to: email,
+        const fallback = {
             subject: formatBrandSubject(brandName, `${copy.code} ${data.code}`),
             text: generateEmailText(content),
             html: generateEmailHtml(content)
+        }
+        const rendered = await renderConfiguredMailTemplate('operation_verification', {
+            SystemName: brandName,
+            Intro: copy.confirm(data.operationName),
+            Code: data.code,
+            Minutes: data.expiresInMinutes
+        }, fallback, { brandName, brandLogoUrl })
+
+        await transporter.sendMail({
+            from: config.fromName ? `"${config.fromName}" <${config.fromEmail}>` : config.fromEmail,
+            to: email,
+            subject: rendered.subject,
+            text: rendered.text,
+            html: rendered.html
         })
 
         return { success: true }

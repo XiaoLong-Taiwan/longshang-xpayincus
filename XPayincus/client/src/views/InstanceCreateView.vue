@@ -44,6 +44,7 @@ import { translateError } from '@/utils/errorHandler'
 import { freeSiteCopy, getFreeSiteBillingCycleLabel } from '@/utils/freeSiteFun'
 import { getVipBadgeInlineStyle, normalizeVipBadgeStyle, type VipBadgeStyle } from '@/utils/vipBadge'
 import InstancePurchaseStepper from '@/components/instances/InstancePurchaseStepper.vue'
+import { Cpu, HardDrive, Image, MapPin, PackageOpen, ReceiptText, Server, Tag, Wallet } from 'lucide-vue-next'
 
 interface ImageOption {
   value: string
@@ -1424,19 +1425,77 @@ async function handleSubmit(): Promise<void> {
       <span class="min-w-0 truncate">{{ summaryExpanded ? t('common.close') : t('instanceUX.summary') }} · {{ selectedPackage?.name || '—' }}</span>
       <strong class="shrink-0">{{ summaryPrice }} {{ summaryExpanded ? '−' : '+' }}</strong>
     </button>
-    <aside id="purchase-summary" class="card min-w-0 space-y-3 p-4 text-sm [overflow-wrap:anywhere]" :aria-label="t('instanceUX.summary')">
-      <h2 class="font-semibold text-themed">{{ t('instanceUX.summary') }}</h2>
-      <p>{{ selectedPackage?.name || '—' }} · {{ selectedPlan?.name || '—' }}</p>
-      <p v-if="selectedHost">{{ selectedHost.location || selectedHost.countryCode }} · {{ selectedHost.name }} · {{ selectedHost.architecture }}</p>
-      <p v-if="selectedPackage && (!isPaidPackage || selectedPlan)">CPU {{ form.cpu }}% · {{ t('instance.memory') }} {{ formatMemory(form.memory) }} · {{ t('instance.disk') }} {{ formatDisk(form.disk) }}</p>
-      <p v-if="form.image">{{ form.image }}</p>
-      <p v-if="form.name">{{ form.name }}</p>
-      <div v-if="selectedPlan && planPriceInfo" class="space-y-2 border-t border-themed pt-3">
-        <p>{{ getBillingCycleLabel(selectedPlan.billingCycle) }}</p>
-        <p>{{ t('instanceUX.setupFee') }} · ¥0.00</p>
-        <p>{{ t('instanceUX.renewBase') }} · ¥{{ planPriceInfo.originalPrice.toFixed(2) }}</p>
+    <aside id="purchase-summary" class="purchase-summary-card card min-w-0 space-y-4 p-4 text-sm [overflow-wrap:anywhere]" :aria-label="t('instanceUX.summary')">
+      <div class="purchase-summary-hero">
+        <div class="purchase-summary-icon" aria-hidden="true">
+          <PackageOpen :size="19" />
+        </div>
+        <div class="min-w-0">
+          <p class="purchase-summary-kicker">{{ t('instanceUX.summary') }}</p>
+          <h2 class="truncate text-base font-semibold text-themed">{{ selectedPackage?.name || '—' }}</h2>
+          <p class="mt-0.5 truncate text-xs text-themed-muted">{{ selectedPlan?.name || t('instanceUX.packageStep') }}</p>
+        </div>
       </div>
-      <p class="font-semibold text-themed">{{ pricingLabel }} · {{ summaryPrice }}</p>
+
+      <div class="purchase-summary-details">
+        <div v-if="selectedHost" class="purchase-summary-item">
+          <span class="purchase-summary-item-icon" aria-hidden="true"><MapPin :size="15" /></span>
+          <div class="min-w-0">
+            <span class="purchase-summary-item-label">{{ selectedHost.location || selectedHost.countryCode }}</span>
+            <strong class="block break-words text-themed">{{ selectedHost.name }}<span v-if="selectedHost.architecture" class="font-normal text-themed-muted"> · {{ selectedHost.architecture }}</span></strong>
+          </div>
+        </div>
+
+        <div v-if="selectedPackage && (!isPaidPackage || selectedPlan)" class="purchase-summary-resource-grid">
+          <div class="purchase-summary-resource">
+            <Cpu :size="15" aria-hidden="true" />
+            <span><small>CPU</small><strong>{{ form.cpu }}%</strong></span>
+          </div>
+          <div class="purchase-summary-resource">
+            <Server :size="15" aria-hidden="true" />
+            <span><small>{{ t('instance.memory') }}</small><strong>{{ formatMemory(form.memory) }}</strong></span>
+          </div>
+          <div class="purchase-summary-resource">
+            <HardDrive :size="15" aria-hidden="true" />
+            <span><small>{{ t('instance.disk') }}</small><strong>{{ formatDisk(form.disk) }}</strong></span>
+          </div>
+        </div>
+
+        <div v-if="form.image" class="purchase-summary-item">
+          <span class="purchase-summary-item-icon" aria-hidden="true"><Image :size="15" /></span>
+          <div class="min-w-0">
+            <span class="purchase-summary-item-label">{{ t('instance.image') }}</span>
+            <strong class="block break-words text-themed">{{ form.image }}</strong>
+          </div>
+        </div>
+
+        <div v-if="form.name" class="purchase-summary-item">
+          <span class="purchase-summary-item-icon" aria-hidden="true"><Tag :size="15" /></span>
+          <div class="min-w-0">
+            <span class="purchase-summary-item-label">{{ t('instance.name') }}</span>
+            <strong class="block break-words text-themed">{{ form.name }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="selectedPlan && planPriceInfo" class="purchase-summary-price-box">
+        <div class="flex items-center justify-between gap-2">
+          <span class="purchase-summary-item-label flex items-center gap-1.5"><ReceiptText :size="14" aria-hidden="true" />{{ t('instanceUX.price') }}</span>
+          <span class="purchase-summary-cycle">{{ getBillingCycleLabel(selectedPlan.billingCycle) }}</span>
+        </div>
+        <dl class="purchase-summary-price-rows">
+          <div><dt>{{ t('instanceUX.setupFee') }}</dt><dd>¥0.00</dd></div>
+          <div><dt>{{ t('instanceUX.renewBase') }}</dt><dd>¥{{ planPriceInfo.originalPrice.toFixed(2) }}</dd></div>
+        </dl>
+        <div class="purchase-summary-total">
+          <span class="flex items-center gap-1.5"><Wallet :size="15" aria-hidden="true" />{{ pricingLabel }}</span>
+          <strong>{{ summaryPrice }}</strong>
+        </div>
+      </div>
+      <div v-else class="purchase-summary-awaiting">
+        <ReceiptText :size="15" aria-hidden="true" />
+        <span>{{ pricingLabel }} · {{ summaryPrice }}</span>
+      </div>
     </aside>
     <form ref="rightPanelScrollRef" :inert="submitting || sourceLoading" class="min-h-0 space-y-4 overflow-y-auto min-w-0 overscroll-y-contain" @submit.prevent>
       <div class="mx-auto w-full max-w-5xl space-y-4 pb-4">
@@ -1801,7 +1860,7 @@ async function handleSubmit(): Promise<void> {
       :active-step="activeStep"
       :blocker="purchaseBlocker"
       :paid="isPaidPackage"
-      class="mx-auto w-full max-w-5xl shrink-0"
+      class="w-full min-w-0 shrink-0"
       :can-continue="canContinuePurchase"
       :can-submit="canSubmit"
       :submitting="submitting"
@@ -1914,15 +1973,208 @@ async function handleSubmit(): Promise<void> {
 </template>
 
 <style scoped>
+.purchase-summary-card {
+  border-color: color-mix(in srgb, var(--border) 82%, transparent);
+  background: color-mix(in srgb, var(--card) 92%, var(--muted));
+  box-shadow: var(--surface-shadow);
+}
+
+.purchase-summary-hero {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.25rem;
+}
+
+.purchase-summary-icon {
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
+  border-radius: 0.875rem;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.purchase-summary-kicker,
+.purchase-summary-item-label {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+}
+
+.purchase-summary-kicker {
+  margin-bottom: 0.125rem;
+  text-transform: uppercase;
+}
+
+.purchase-summary-details {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.purchase-summary-item {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.625rem 0.6875rem;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--muted) 52%, transparent);
+}
+
+.purchase-summary-item-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-top: 0.125rem;
+  color: var(--primary);
+}
+
+.purchase-summary-resource-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.purchase-summary-resource {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  padding: 0.625rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 0.75rem;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+}
+
+.purchase-summary-resource span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.purchase-summary-resource small {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.625rem;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.purchase-summary-resource strong {
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.purchase-summary-price-box {
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--border));
+  border-radius: 0.875rem;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 10%, var(--card)), var(--card));
+}
+
+.purchase-summary-cycle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 999px;
+  color: var(--foreground);
+  background: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.purchase-summary-price-rows {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.75rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.purchase-summary-price-rows > div,
+.purchase-summary-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.purchase-summary-price-rows dt {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.purchase-summary-price-rows dd {
+  color: var(--foreground);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-summary-total {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.purchase-summary-total strong {
+  color: var(--foreground);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.purchase-summary-awaiting {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.875rem;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  font-size: 0.75rem;
+}
+
 .purchase-stage { container-type: inline-size; }
 .purchase-layout {
   height: 100%;
   display: grid;
   grid-template: "form" minmax(0, 1fr) "toggle" auto "steps" auto / minmax(0, 1fr);
 }
-.purchase-layout > form { grid-area: form; }
+.purchase-layout > form { grid-area: form; min-width: 0; }
 .purchase-summary-toggle { grid-area: toggle; display: flex; }
-.purchase-layout > .purchase-stepper { grid-area: steps; }
+.purchase-layout > .purchase-stepper {
+  grid-area: steps;
+  width: calc(100% - 0.25rem);
+  max-width: calc(64rem - 0.25rem);
+  min-width: 0;
+  justify-self: start;
+  margin-inline: 0;
+  box-sizing: border-box;
+}
 #purchase-summary { grid-area: form; overflow-y: auto; display: none; }
 @container (min-width: 38rem) {
   .purchase-layout { grid-template: "toggle" auto "form" minmax(0, 1fr) "steps" auto / minmax(0, 1fr); }

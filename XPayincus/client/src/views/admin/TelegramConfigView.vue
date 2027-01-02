@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '@/api/admin'
 import { useToast } from '@/stores/toast'
 import type { TelegramAdminBinding, TelegramAdminBindingsResponse } from '@/types/api'
-import { systemSettingsNavigationItems } from '@/constants/adminSettings'
 import { buildPublicApiUrl, getFrontendOrigin } from '@/utils/api-url'
 
-const route = useRoute()
 const toast = useToast()
 const { t } = useI18n()
 
@@ -547,20 +544,6 @@ async function testChannel(id: number) {
         <h1 class="page-title">{{ t('telegramConfig.title') }}</h1>
         <p class="page-description">{{ t('telegramConfig.description') }}</p>
       </div>
-    </div>
-
-    <div class="flex gap-1 overflow-x-auto border-b border-themed-border">
-      <router-link
-        v-for="item in systemSettingsNavigationItems"
-        :key="item.path"
-        :to="item.path"
-        class="shrink-0 border-b-2 px-4 py-3 text-sm font-medium transition-colors duration-150"
-        :class="route.path === item.path
-          ? 'border-primary-500 text-primary-600 dark:text-primary-400'
-          : 'border-transparent text-themed-muted hover:text-themed'"
-      >
-        {{ t(item.labelKey) }}
-      </router-link>
     </div>
 
     <div v-if="loading" class="card p-6 animate-pulse">

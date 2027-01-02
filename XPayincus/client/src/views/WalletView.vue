@@ -22,6 +22,7 @@ import TermsOfServiceModal from '@/components/TermsOfServiceModal.vue'
 import { freeSiteCopy } from '@/utils/freeSiteFun'
 import { instanceDetailPath, walletPath } from '@/utils/app-paths'
 import { useReveal } from '@/composables/useReveal'
+import { Activity, ArrowRight, ChartColumn, CreditCard, History, Share2, Wallet } from 'lucide-vue-next'
 
 const revealRoot = ref<HTMLElement | null>(null)
 useReveal(revealRoot)
@@ -366,7 +367,7 @@ function switchTab(tab: WalletTab, sync = true) {
 
 function openRechargeModal() {
   if (configStore.freeSiteMode) return
-  rechargeAmount.value = 10
+  if (!rechargeAmount.value || rechargeAmount.value <= 0) rechargeAmount.value = 10
   agreedToTerms.value = false
   agreedToNoRefund.value = false
   agreedToRechargeNotice.value = false
@@ -590,11 +591,6 @@ const pendingRechargeCount = computed(() => rechargeRecords.value.filter(rec => 
 const completedRechargeCount = computed(() => rechargeRecords.value.filter(rec => rec.status === 'completed').length)
 const expiredRechargeCount = computed(() => rechargeRecords.value.filter(rec => rec.status === 'pending' && isOrderExpired(rec.expiredAt)).length)
 const affPendingWithdrawalCount = computed(() => affWithdrawals.value.filter(withdrawal => withdrawal.status === 'pending').length)
-const balanceMetrics = computed<WalletMetric[]>(() => [
-  { label: configStore.freeSiteMode ? freeSiteCopy.walletTotalRecharge : t('wallet.totalRecharge'), value: formatMoney(balance.value.totalRecharge), tone: 'emerald' },
-  { label: configStore.freeSiteMode ? freeSiteCopy.walletTotalConsume : t('wallet.totalConsume'), value: formatMoney(balance.value.totalConsume), tone: 'rose' },
-  { label: configStore.freeSiteMode ? freeSiteCopy.walletDestroyedValue : t('wallet.totalDestroyedValue'), value: formatMoney(balance.value.destroyedValue), tone: 'slate' }
-])
 const logMetrics = computed<WalletMetric[]>(() => [
   { label: configStore.freeSiteMode ? freeSiteCopy.walletTotalRecharge : t('wallet.totalRecharge'), value: formatMoney(logsPositiveAmount.value), tone: 'emerald' },
   { label: configStore.freeSiteMode ? freeSiteCopy.walletTotalConsume : t('wallet.totalConsume'), value: formatMoney(logsNegativeAmount.value), tone: 'rose' }
@@ -861,50 +857,118 @@ function formatAmount() {
       <button class="btn btn-secondary" :disabled="loading" @click="loadBalance">{{ t('common.retry') }}</button>
     </div>
 
-    <!-- 账户余额 TAB -->
-    <div v-show="activeTab === 'balance'" id="wallet-panel-balance" role="tabpanel" tabindex="0" aria-labelledby="wallet-tab-balance" class="space-y-6">
-      <div data-reveal class="card min-w-0 p-4 sm:p-6">
-        <div v-if="loading" class="animate-pulse space-y-6">
-          <div class="h-3 w-24 rounded bg-themed-secondary"></div>
-          <div class="h-12 w-64 max-w-full rounded bg-themed-secondary"></div>
-          <div class="grid gap-3 sm:grid-cols-3">
-            <div v-for="i in 3" :key="i" class="h-32 rounded-xl bg-themed-secondary"></div>
+    <!-- 帳戶餘額 TAB -->
+    <div v-show="activeTab === 'balance'" id="wallet-panel-balance" role="tabpanel" tabindex="0" aria-labelledby="wallet-tab-balance" class="wallet-balance-panel space-y-5">
+      <div v-if="loading" class="wallet-summary-grid animate-pulse" aria-label="loading">
+        <div v-for="i in 3" :key="i" class="wallet-stat-card wallet-stat-card-skeleton"></div>
+      </div>
+      <div v-else-if="balanceChecked" class="wallet-summary-grid" data-reveal>
+        <article class="wallet-stat-card">
+          <div class="wallet-stat-icon wallet-stat-icon--emerald" aria-hidden="true"><Wallet :size="17" /></div>
+          <div class="min-w-0">
+            <p class="wallet-stat-label">{{ configStore.freeSiteMode ? freeSiteCopy.walletCurrentBalance : $t('wallet.currentBalance') }}</p>
+            <strong class="wallet-stat-value">{{ formatMoney(balance.balance) }}</strong>
+            <span class="wallet-stat-hint">{{ $t('wallet.balanceAfter') }}</span>
           </div>
-        </div>
-        <div v-else-if="balanceChecked">
-          <div class="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-            <div class="max-w-3xl">
-              <div class="text-sm font-medium text-themed-muted">
-                {{ configStore.freeSiteMode ? freeSiteCopy.walletCurrentBalance : $t('wallet.currentBalance') }}
+        </article>
+        <article class="wallet-stat-card">
+          <div class="wallet-stat-icon wallet-stat-icon--blue" aria-hidden="true"><ChartColumn :size="17" /></div>
+          <div class="min-w-0">
+            <p class="wallet-stat-label">{{ configStore.freeSiteMode ? freeSiteCopy.walletTotalRecharge : $t('wallet.totalRecharge') }}</p>
+            <strong class="wallet-stat-value">{{ formatMoney(balance.totalRecharge) }}</strong>
+            <span class="wallet-stat-hint">{{ $t('wallet.actualAmount') }}</span>
+          </div>
+        </article>
+        <article class="wallet-stat-card">
+          <div class="wallet-stat-icon wallet-stat-icon--violet" aria-hidden="true"><Activity :size="17" /></div>
+          <div class="min-w-0">
+            <p class="wallet-stat-label">{{ configStore.freeSiteMode ? freeSiteCopy.walletTotalConsume : $t('wallet.totalConsume') }}</p>
+            <strong class="wallet-stat-value">{{ formatMoney(balance.totalConsume) }}</strong>
+            <span class="wallet-stat-hint">{{ $t('wallet.totalDestroyedValue') }} · {{ formatMoney(balance.destroyedValue) }}</span>
+          </div>
+        </article>
+      </div>
+
+      <section v-if="!configStore.freeSiteMode" class="wallet-recharge-card" data-reveal>
+        <header class="wallet-card-heading">
+          <div class="flex min-w-0 items-center gap-3">
+            <div class="wallet-heading-icon wallet-heading-icon--emerald" aria-hidden="true"><Wallet :size="18" /></div>
+            <div class="min-w-0">
+              <h2 class="wallet-card-title">{{ $t('wallet.recharge') }}</h2>
+              <p class="wallet-card-subtitle">{{ $t('wallet.description') }}</p>
+            </div>
+          </div>
+          <button class="btn btn-secondary shrink-0" type="button" @click="switchTab('records')">
+            <History :size="15" aria-hidden="true" />
+            {{ $t('wallet.tabs.records') }}
+          </button>
+        </header>
+
+        <div class="wallet-recharge-body">
+          <div class="wallet-section-label">{{ $t('wallet.amountLabel') }}</div>
+          <div class="wallet-amount-grid">
+            <button
+              v-for="amount in [10, 50, 100, 200]"
+              :key="amount"
+              type="button"
+              class="wallet-amount-option"
+              :aria-pressed="rechargeAmount === amount"
+              @click="rechargeAmount = amount"
+            >
+              <strong>¥{{ amount.toLocaleString() }}</strong>
+              <span>{{ $t('wallet.payableAmount') }} ¥{{ amount.toLocaleString() }}</span>
+            </button>
+          </div>
+
+          <div class="wallet-custom-amount">
+            <label for="wallet-inline-recharge-amount" class="wallet-section-label">{{ $t('wallet.amountLabel') }}</label>
+            <div class="wallet-custom-amount-row">
+              <div class="relative min-w-0 flex-1">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 font-medium text-themed-muted">¥</span>
+                <input
+                  id="wallet-inline-recharge-amount"
+                  v-model.number="rechargeAmount"
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  class="input w-full pl-8 font-mono tabular-nums"
+                  @blur="formatAmount"
+                />
               </div>
-              <div class="mt-2 text-3xl font-semibold tracking-tight text-themed tabular-nums sm:text-4xl">
-                {{ formatMoney(balance.balance) }}
+              <div class="wallet-payable-amount">
+                <span>{{ $t('wallet.payableAmount') }}</span>
+                <strong>{{ formatMoney(rechargeAmount) }}</strong>
               </div>
-              <p class="mt-4 max-w-2xl text-sm leading-6 text-themed-muted">
-                {{ configStore.freeSiteMode ? freeSiteCopy.walletDescription : $t('wallet.description') }}
-              </p>
             </div>
           </div>
 
-          <div class="mt-8 grid gap-3 lg:grid-cols-3">
-            <div
-              v-for="metric in balanceMetrics"
-              :key="metric.label"
-              class="min-w-0 rounded-md border border-themed bg-themed p-4"
-            >
-              <div class="flex items-center gap-2">
-                <span class="h-2 w-2 shrink-0 rounded-full bg-current" :class="metricColors[metric.tone]"></span>
-                <div class="text-sm font-medium text-themed-muted">
-                  {{ metric.label }}
-                </div>
-              </div>
-              <div class="mt-2 text-xl font-semibold tracking-tight text-themed tabular-nums sm:text-2xl">
-                {{ metric.value }}
+          <div class="wallet-payment-callout">
+            <div class="flex min-w-0 items-center gap-3">
+              <div class="wallet-inline-icon wallet-inline-icon--blue" aria-hidden="true"><CreditCard :size="17" /></div>
+              <div class="min-w-0">
+                <p class="font-semibold text-themed">{{ $t('wallet.paymentMethod') }}</p>
+                <p class="mt-0.5 text-xs text-themed-muted">{{ $t('wallet.paymentMethodType') }}</p>
               </div>
             </div>
+            <button class="btn btn-primary shrink-0" type="button" @click="openRechargeModal">
+              {{ $t('wallet.pay') }}
+              <ArrowRight :size="15" aria-hidden="true" />
+            </button>
           </div>
         </div>
-      </div>
+      </section>
+
+      <section v-if="!configStore.freeSiteMode" class="wallet-referral-card" data-reveal>
+        <div class="wallet-inline-icon wallet-inline-icon--amber" aria-hidden="true"><Share2 :size="17" /></div>
+        <div class="min-w-0 flex-1">
+          <h2 class="wallet-referral-title">{{ $t('aff.title') }}</h2>
+          <p class="wallet-referral-description">{{ $t('aff.balanceHint') }}</p>
+        </div>
+        <button class="btn btn-secondary shrink-0" type="button" @click="switchTab('aff')">
+          {{ $t('common.details') }}
+          <ArrowRight :size="15" aria-hidden="true" />
+        </button>
+      </section>
     </div>
 
     <!-- 余额明细 TAB -->
@@ -2123,6 +2187,322 @@ function formatAmount() {
 .wallet-page,
 .modal-body {
   overflow-wrap: anywhere;
+}
+
+.wallet-balance-panel {
+  min-width: 0;
+}
+
+.wallet-summary-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border) 86%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--card) 94%, var(--muted));
+  box-shadow: var(--surface-shadow);
+}
+
+.wallet-stat-card {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 7.25rem;
+  padding: 1rem 1.125rem;
+  border-right: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+}
+
+.wallet-stat-card:last-child {
+  border-right: 0;
+}
+
+.wallet-stat-card-skeleton {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--muted) 55%, transparent), color-mix(in srgb, var(--card) 80%, transparent), color-mix(in srgb, var(--muted) 55%, transparent));
+  background-size: 220% 100%;
+  animation: wallet-shimmer 1.35s ease-in-out infinite;
+}
+
+.wallet-stat-icon,
+.wallet-heading-icon,
+.wallet-inline-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.625rem;
+}
+
+.wallet-stat-icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+.wallet-heading-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.wallet-inline-icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+.wallet-stat-icon--emerald,
+.wallet-heading-icon--emerald {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, var(--card));
+}
+
+.wallet-stat-icon--blue,
+.wallet-inline-icon--blue {
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) 14%, var(--card));
+}
+
+.wallet-stat-icon--violet {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+}
+
+.wallet-inline-icon--amber {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, var(--card));
+}
+
+.wallet-stat-label,
+.wallet-section-label {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.wallet-stat-value {
+  display: block;
+  margin-top: 0.45rem;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: clamp(1.1rem, 1.7vw, 1.45rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.wallet-stat-hint {
+  display: block;
+  margin-top: 0.5rem;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+
+.wallet-recharge-card,
+.wallet-referral-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border) 86%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--card) 94%, var(--muted));
+  box-shadow: var(--surface-shadow);
+}
+
+.wallet-card-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.125rem 1.25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+}
+
+.wallet-card-title {
+  color: var(--foreground);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.wallet-card-subtitle {
+  margin-top: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.wallet-recharge-body {
+  display: grid;
+  gap: 1.125rem;
+  padding: 1.25rem;
+}
+
+.wallet-amount-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.wallet-amount-option {
+  display: flex;
+  min-width: 0;
+  min-height: 5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+  border-radius: 0.625rem;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--muted) 58%, transparent);
+  text-align: left;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.wallet-amount-option:hover {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+  transform: translateY(-1px);
+}
+
+.wallet-amount-option[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--primary) 72%, var(--border));
+  background: color-mix(in srgb, var(--primary) 13%, var(--card));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+.wallet-amount-option strong {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.wallet-amount-option span {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wallet-custom-amount {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.wallet-custom-amount-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.wallet-payable-amount {
+  display: flex;
+  min-width: 10rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+  border-radius: 0.625rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.wallet-payable-amount strong {
+  color: var(--foreground);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-payment-callout {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+}
+
+.wallet-referral-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+}
+
+.wallet-referral-title {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.wallet-referral-description {
+  display: -webkit-box;
+  margin-top: 0.25rem;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@keyframes wallet-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (max-width: 767px) {
+  .wallet-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .wallet-stat-card {
+    min-height: 5.75rem;
+    border-right: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  }
+
+  .wallet-stat-card:last-child {
+    border-bottom: 0;
+  }
+
+  .wallet-amount-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .wallet-card-heading,
+  .wallet-payment-callout,
+  .wallet-referral-card,
+  .wallet-custom-amount-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .wallet-card-heading .btn,
+  .wallet-payment-callout .btn,
+  .wallet-referral-card .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .wallet-payable-amount {
+    min-width: 0;
+  }
 }
 
 .wallet-tag {

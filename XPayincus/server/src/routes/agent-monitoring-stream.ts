@@ -32,8 +32,10 @@ export default async function agentMonitoringStreamRoutes(fastify: FastifyInstan
     const userId = request.user.id
     const ownInstance = { userId, status: { not: 'deleted' as const } }
     const packageLabel = { id: true, name: true } as const
+    // Monitoring visibility is the only access rule for this overview. Hosts should
+    // remain discoverable even before a user purchases an instance or package.
     const hosts = await prisma.host.findMany({
-      where: { monitoringVisible: true, OR: [{ userId }, { instances: { some: ownInstance } }] },
+      where: { monitoringVisible: true },
       orderBy: { id: 'asc' },
       select: {
         id: true,

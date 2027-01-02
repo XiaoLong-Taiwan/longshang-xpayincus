@@ -96,8 +96,16 @@ function goToStep(step: Step): void {
 </template>
 
 <style scoped>
+.purchase-stepper {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 .purchase-stepper-footer {
   background: var(--kawaii-surface);
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .purchase-stepper-footer button.btn-primary {

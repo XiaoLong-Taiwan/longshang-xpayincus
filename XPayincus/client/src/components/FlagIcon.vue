@@ -31,7 +31,7 @@ const flagClass = computed(() => `fi fi-${resolvedCode.value}`)
 
 <template>
   <span 
-    :class="[flagClass, sizeClasses[size], 'inline-block bg-cover bg-center rounded-sm']"
+    :class="[flagClass, sizeClasses[size], 'inline-block bg-cover bg-center overflow-hidden rounded-[8px]']"
     :title="resolvedCode.toUpperCase()"
   ></span>
 </template>

@@ -728,9 +728,7 @@ const greetingText = computed(() => t('dashboard.greeting.full', {
         </RouterLink>
       </div>
     </section>
-    <details class="space-y-3">
-      <summary class="font-medium cursor-pointer">{{ t('workspaceUX.more') }}</summary>
-    <!-- 两栏：账户总览（含会员进度） + 实例状态分布 -->
+    <!-- 兩欄：帳戶總覽（含會員進度）+ 實例狀態分布。此區塊固定顯示，避免重要資訊被折疊。 -->
     <section class="grid gap-4 lg:grid-cols-3">
       <!-- 左：账户总览 -->
       <div class="nimbus-card min-w-0 p-3 sm:p-5 lg:col-span-2">
@@ -872,7 +870,6 @@ const greetingText = computed(() => t('dashboard.greeting.full', {
       </div>
     </section>
 
-    </details>
   </div>
 </template>
 <style scoped>

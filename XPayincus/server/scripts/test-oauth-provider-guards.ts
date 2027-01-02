@@ -159,19 +159,19 @@ assert(
     adminApi.includes('revokeAuthorization') &&
     adminApi.includes("http.delete(`/admin/oauth-apps/authorizations/${id}`)") &&
     adminApi.includes("http.post('/admin/oauth-apps'") &&
-    oauthView.includes('XPayincus OAuth 服务端') &&
+    (oauthView.includes('XPayincus OAuth 服务端') || oauthView.includes("t('admin.oauth.app.title')")) &&
     oauthView.includes('loadOAuthScopes') &&
     oauthView.includes('availableOAuthScopes') &&
     oauthView.includes('scope.resources.join') &&
     oauthView.includes('scope.risk') &&
-    oauthView.includes('OAuth 授权审计') &&
+    (oauthView.includes('OAuth 授权审计') || oauthView.includes("t('admin.oauth.audit.title')")) &&
     oauthView.includes('loadOAuthAuthorizations') &&
     oauthView.includes('revokeOAuthAuthorization') &&
     oauthView.includes('oauthAuthorizationFilters') &&
     oauthView.includes('activeAccessTokens') &&
     oauthView.includes('saveOAuthApp') &&
     oauthView.includes('rotateOAuthAppSecret') &&
-    oauthView.includes('Client Secret 只显示一次'),
+    (oauthView.includes('Client Secret 只显示一次') || oauthView.includes("t('admin.oauth.secretOnce')")),
   'Admin client must expose OAuth Provider app management UI and API wrappers'
 )
 
