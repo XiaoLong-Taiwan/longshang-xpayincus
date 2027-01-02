@@ -434,7 +434,7 @@ CLI 停止的範圍僅限本 Compose 面板；操作人員須另外停止外部�
 
 ## 密鑰、憑證與更新限制
 
-- 若使用管理端加密備份，請從同版 GitHub Release 下載 `xpb.py` 及 `xpb.py.sha256`，先核對來源和校驗值。依[離線復原手冊](https://github.com/XiaoLong-Taiwan/longshang-xpayincus/blob/v1.0.49/XPayincus/deploy/compose/PANEL_BACKUP.md)驗證舊備份，再做隔離還原演練。舊版的小型備份可能只有空封存，驗證失敗時請保留原件並從來源資料庫重新備份。
+- 若使用管理端加密備份，請從同版 GitHub Release 下載 `xpb.py` 及 `xpb.py.sha256`，先核對來源和校驗值。依[離線復原手冊](https://github.com/XiaoLong-Taiwan/longshang-xpayincus/blob/v1.0.50/XPayincus/deploy/compose/PANEL_BACKUP.md)驗證舊備份，再做隔離還原演練。舊版的小型備份可能只有空封存，驗證失敗時請保留原件並從來源資料庫重新備份。
 - DB archive 不含 `.env`、`secrets/`、`certs/`、`config/`、Incus 實例資料、ZFS、RFW 或任何外部儲存檔案。請另外安全備份配置、密鑰及憑證，並離機保存。
 - **必須保存原 `secrets/encryption_key` 的值**（舊 systemd 部署為 `ENCRYPTION_KEY`）：程式以其原字串雜湊成 AES 金鑰，重新產生、改字元或多加空白都無法解密舊 DB 的加密資料。DB dump 無法補回遺失的金鑰。移機時不要因重新 `init` 而使用新金鑰；應在 API 第一次啟動前放回原值，勿將舊 env 檔整行 `ENCRYPTION_KEY=...` 或引號當作 secret 內容。
 - 同時保存原 `jwt_secret`、`cookie_secret`、`admin_password` 與 `.env`。JWT／cookie 密鑰變動會使既有登入失效；`admin_password` 僅供初始建立使用，匯入既有管理員後不會重設其 DB 密碼。保留五個原 secret 是標準移機方式，CLI 不會替匯入資料重加密或重設管理員。
