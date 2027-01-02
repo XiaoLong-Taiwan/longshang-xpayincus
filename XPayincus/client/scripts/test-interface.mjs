@@ -460,7 +460,12 @@ try {
     assert.equal(await brand.inputValue(), 'Unsaved brand')
     assert.deepEqual(settings.writes, [{ method: 'PUT', name: '/system-config', keys: ['footer_contact_email'] }])
     page.once('dialog', dialog => dialog.dismiss())
-    await page.locator('#console-side-nav a[href="/admin/settings/mail"]').click()
+    const mailSettingsLink = page.locator('#console-side-nav a[href="/admin/settings/mail"]')
+    if (!await mailSettingsLink.isVisible()) {
+      await page.locator('button[aria-controls="console-side-nav"]:visible').first().click()
+      await mailSettingsLink.waitFor()
+    }
+    await mailSettingsLink.click()
     assert.equal(await brand.inputValue(), 'Unsaved brand')
     await layout(settings, [[320,568],[767,1024],[768,1024],[1024,768],[1920,1080]])
     await finish(settings)
