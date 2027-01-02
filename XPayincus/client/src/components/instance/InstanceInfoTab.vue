@@ -38,6 +38,7 @@ interface Props {
   statsLoading: boolean
   trafficData?: TrafficData | null
   trafficLoading?: boolean
+  lastChecked?: Date
   showPassword: Record<string, boolean>
   instancePassword?: Record<string, string | null>
   canEditConfig?: boolean
@@ -50,6 +51,7 @@ interface Emits {
   (e: 'toggle-password', instanceId: number): void
   (e: 'change-password'): void
   (e: 'copy', text: string): void
+  (e: 'toggle-addresses'): void
   (e: 'edit-config'): void
   (e: 'redeem'): void
 }
@@ -237,9 +239,25 @@ function formatBandwidth(bandwidth: string | null | undefined): string {
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <!-- Basic Info -->
     <div class="card shadow-pop p-5 rounded-2xl border-2 border-themed">
-      <h2 class="text-themed font-semibold text-sm mb-4">
-        {{ t('instance.detail.info.title') }}
-      </h2>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-themed font-semibold text-sm">
+          {{ t('instance.detail.info.title') }}
+        </h2>
+        <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+          <time v-if="lastChecked" class="text-xs text-themed-muted" :datetime="lastChecked.toISOString()">
+            {{ t('instanceUX.lastChecked') }} · {{ lastChecked.toLocaleTimeString() }}
+          </time>
+          <button
+            v-if="ipv4Address || ipv6Address"
+            type="button"
+            class="text-xs text-themed-muted hover:text-themed"
+            :aria-pressed="!maskAddresses"
+            @click="emit('toggle-addresses')"
+          >
+            {{ t(maskAddresses ? 'instanceUX.showIP' : 'instanceUX.hideIP') }}
+          </button>
+        </div>
+      </div>
       <dl class="space-y-3 text-sm">
         <div class="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <dt class="shrink-0 whitespace-nowrap text-themed-muted">{{ t('instance.detail.info.instanceId') }}</dt>

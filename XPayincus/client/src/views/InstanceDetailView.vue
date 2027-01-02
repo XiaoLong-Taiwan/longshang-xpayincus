@@ -41,7 +41,7 @@ import TerminalModal from '@/components/instance/TerminalModal.vue'
 import InstanceDisplayIcon from '@/components/InstanceDisplayIcon.vue'
 import InstanceBadgeModal from '@/components/instance/InstanceBadgeModal.vue'
 import AnnouncementIcon from '@/components/icons/AnnouncementIcon.vue'
-import { instancePowerStatus, publicIPv4, publicIPv6 } from '@/utils/instanceUX'
+import { instancePowerStatus } from '@/utils/instanceUX'
 import { translateError } from '@/utils/errorHandler'
 import { freeSiteCopy, getFreeSiteBillingCycleLabel, getFreeSiteBillingCycleShort } from '@/utils/freeSiteFun'
 import type { Instance, InstanceWithDetails, Snapshot, UserQuota, UpdateInstanceRequest, Package, CloudInitState, CloudInitStatusResponse } from '@/types/api'
@@ -152,10 +152,6 @@ function isInstanceDetailRouteName(name: unknown): boolean {
 
 // 实例数据
 const instance = ref<InstanceWithDetails | null>(null)
-const addresses = computed(() => {
-  if (!instance.value) return []
-  return [publicIPv4(instance.value), publicIPv6(instance.value)].filter((ip): ip is string => !!ip)
-})
 const loading = ref<boolean>(true)
 const loadError = ref<string>('')
 const actionLoading = ref<string>('')
@@ -2815,16 +2811,6 @@ function formatShortDate(dateStr: string | null | undefined): string {
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-themed px-3 py-2 text-sm">
-        <span class="font-mono">#{{ instance.id }}</span>
-        <time v-if="lastChecked" :datetime="lastChecked.toISOString()">{{ t('instanceUX.lastChecked') }} · {{ lastChecked.toLocaleTimeString() }}</time>
-        <span v-if="instance.expires_at">{{ t('instance.expireAt') }} · {{ new Date(instance.expires_at).toLocaleString() }}</span>
-        <button v-if="addresses.length" type="button" class="btn-ghost btn-sm touch-target" :aria-pressed="!maskAddresses" @click="maskAddresses = !maskAddresses">
-          {{ t(maskAddresses ? 'instanceUX.showIP' : 'instanceUX.hideIP') }}
-        </button>
-        <button v-for="(ip, index) in addresses" :key="index" type="button" class="btn-ghost btn-sm touch-target max-w-full break-all text-left"
-          @click="copyToClipboard(ip)">{{ t('common.copy') }} {{ ip.includes(':') ? 'IPv6' : 'IPv4' }} · {{ maskAddresses ? '••••' : ip }}</button>
-      </div>
       <select class="input min-h-11 w-full lg:hidden" :aria-label="t('instanceUX.sections')" :value="activeTab"
         @change="setDetailTab(($event.target as HTMLSelectElement).value as TabType)">
         <option v-for="tab in visibleTabs" :key="tab.key" :value="tab.key">{{ t(tab.labelKey) }}</option>
@@ -3127,6 +3113,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
               :stats-loading="statsLoading"
               :traffic-data="trafficData"
               :traffic-loading="trafficLoading"
+              :last-checked="lastChecked"
               :show-password="showPassword"
               :instance-password="instancePassword"
               :can-edit-config="instance.isHostOwner === true"
@@ -3134,6 +3121,7 @@ function formatShortDate(dateStr: string | null | undefined): string {
               :monitoring-sample="instanceMonitoring.sample.value"
               :monitoring-status="instanceMonitoring.status.value"
               @toggle-password="togglePasswordVisibility"
+              @toggle-addresses="maskAddresses = !maskAddresses"
               @change-password="showChangePassword = true"
               @copy="copyToClipboard"
               @edit-config="openConfigEditModal"
