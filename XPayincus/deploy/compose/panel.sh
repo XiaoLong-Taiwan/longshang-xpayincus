@@ -418,6 +418,11 @@ admin_rescue() {
   { exec 8<>/dev/tty; } 2>/dev/null || die '管理員救援需要可用的 /dev/tty；請在部署主機的互動終端執行。'
   check_secrets
   "${compose[@]}" config --quiet || die 'Compose 設定檢查未通過，未執行管理員救援。'
+  "${compose[@]}" exec -T api sh -eu -c '
+    test -r scripts/reset-admin-password.ts
+    grep -Fq RESET_ADMIN_PASSWORD_STDIN scripts/reset-admin-password.ts
+    grep -Fq RESET_ADMIN_REQUIRE_ADMIN_ROLE scripts/reset-admin-password.ts
+  ' || die '目前 API 映像未包含受控管理員救援腳本；請先以本次提交的來源重建或拉取 API 映像，再重試。'
   printf '%s\n' '這是本機管理員救援。它會重設指定管理員密碼、停用該帳戶 2FA 並撤銷既有登入 sessions。' >&8
   printf '%s\n' '完成登入後，請立即在管理端重新啟用 2FA。此操作不會建立新的管理員帳戶。' >&8
   printf '管理員帳號 [admin]：' >&8

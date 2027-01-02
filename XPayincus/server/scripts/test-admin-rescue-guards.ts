@@ -18,6 +18,7 @@ assert.ok(panel.includes('RESET_ADMIN_USERNAME') && panel.includes('RESET_ADMIN_
 assert.ok(panel.includes('RESET_ADMIN_PASSWORD_STDIN=1') && panel.includes('printf \'%s\\n\' "$password" |'), 'password must be sent through stdin instead of argv')
 assert.ok(!panel.includes('-e RESET_ADMIN_PASSWORD=') && !panel.includes('RESET_ADMIN_PASSWORD="$password"'), 'password must not be placed in docker exec arguments')
 assert.ok(panel.includes('api sh -eu -c') && panel.includes('gosu node node --import tsx scripts/reset-admin-password.ts'), 'rescue must work with the published API image')
+assert.ok(panel.includes('grep -Fq RESET_ADMIN_PASSWORD_STDIN scripts/reset-admin-password.ts') && panel.includes('grep -Fq RESET_ADMIN_REQUIRE_ADMIN_ROLE scripts/reset-admin-password.ts'), 'rescue must reject an API image without the guarded script')
 assert.ok(panel.includes('cat /run/secrets/postgres_password') && panel.includes('cat /run/secrets/jwt_secret') && panel.includes('cat /run/secrets/cookie_secret') && panel.includes('cat /run/secrets/encryption_key'), 'rescue must load runtime secrets inside the API container')
 assert.ok(panel.includes('export DATABASE_URL=') && panel.includes('export JWT_SECRET=') && panel.includes('ENCRYPTION_KEY='), 'rescue must configure runtime database and signing secrets')
 
