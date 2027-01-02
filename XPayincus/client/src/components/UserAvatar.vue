@@ -120,14 +120,14 @@ const sizeStyle = computed(() => ({
     :key="avatarUrl"
     :src="avatarUrl"
     :alt="username"
-    class="shrink-0 rounded-full"
+    class="shrink-0 rounded-lg"
     :style="sizeStyle"
     loading="lazy"
     @error="failedUrl = avatarUrl"
   />
   <span
     v-else
-    class="inline-flex shrink-0 items-center justify-center rounded-full bg-accent/10 font-semibold text-primary"
+    class="inline-flex shrink-0 items-center justify-center rounded-lg bg-accent/10 font-semibold text-primary"
     role="img" :aria-label="username || initial"
     :style="{ ...sizeStyle, fontSize: size * 0.5 + 'px' }"
   >
